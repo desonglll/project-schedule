@@ -6,6 +6,7 @@ import {
   DragOverlay,
   type DragStartEvent,
   KeyboardSensor,
+  MeasuringStrategy,
   PointerSensor,
   useSensor,
   useSensors,
@@ -15,8 +16,8 @@ import {
   sortableKeyboardCoordinates,
   verticalListSortingStrategy,
 } from '@dnd-kit/sortable';
-import { ArrowUpToLine, CalendarClock, CheckCircle2, ChevronRight, Inbox } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { ArrowUpToLine, CheckCircle2, ChevronRight, Inbox } from 'lucide-react';
+import { useCallback, useMemo, useState } from 'react';
 import { formatLocalIsoDate } from '@/domain/deadline';
 import {
   partitionScheduleTasks,
@@ -32,8 +33,9 @@ import {
 } from '@/domain/task';
 import {
   computeDragIntent,
+  type DragIntent,
   DroppableZone,
-  EmptyQueueDropRail,
+  ScheduleHeaderDropBar,
   TaskDragPreview,
 } from './TaskDragPrimitives';
 import { TaskRow } from './TaskRow';
@@ -54,6 +56,17 @@ interface TaskListProps {
   onReorderByDrop: (activeId: string, overId: string) => void;
 }
 
+const MEASURING_CONFIG = {
+  droppable: {
+    strategy: MeasuringStrategy.BeforeDragging,
+  },
+};
+
+const DROP_ANIMATION = {
+  duration: 160,
+  easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
+};
+
 export function TaskList({
   tasks,
   filter,
@@ -71,11 +84,11 @@ export function TaskList({
 }: TaskListProps) {
   const [completedExpanded, setCompletedExpanded] = useState(true);
   const [draggingId, setDraggingId] = useState<string | null>(null);
-  const [overId, setOverId] = useState<string | null>(null);
+  const [dragIntent, setDragIntent] = useState<DragIntent | null>(null);
   const todayIso = useMemo(() => formatLocalIsoDate(), []);
 
   const sensors = useSensors(
-    useSensor(PointerSensor, { activationConstraint: { distance: 5 } }),
+    useSensor(PointerSensor, { activationConstraint: { distance: 2 } }),
     useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
   );
 
@@ -106,46 +119,51 @@ export function TaskList({
     [visibleTasks],
   );
 
-  const activeSortableIds = useMemo(
-    () => [...queued.map((t) => t.id), ...scheduled.map((t) => t.id)],
-    [queued, scheduled],
-  );
+  const queuedIds = useMemo(() => queued.map((t) => t.id), [queued]);
 
   const draggingTask = useMemo(
     () => (draggingId ? (tasks.find((t) => t.id === draggingId) ?? null) : null),
     [tasks, draggingId],
   );
 
-  const dragIntent = useMemo(
-    () => computeDragIntent(draggingTask, overId, queued, scheduled),
-    [draggingTask, overId, queued, scheduled],
-  );
-
   const dragEnabled = !normalizedQuery && (filter === 'all' || filter === 'active');
 
-  const handleDragStart = (event: DragStartEvent) => {
+  const handleDragStart = useCallback((event: DragStartEvent) => {
     setDraggingId(String(event.active.id));
-    setOverId(null);
-  };
+    setDragIntent(null);
+  }, []);
 
-  const handleDragOver = (event: DragOverEvent) => {
-    setOverId(event.over ? String(event.over.id) : null);
-  };
+  const handleDragOver = useCallback(
+    (event: DragOverEvent) => {
+      const nextOverId = event.over ? String(event.over.id) : null;
+      const nextIntent = computeDragIntent(draggingTask, nextOverId, queued, scheduled);
+      setDragIntent((prev) => {
+        if (prev?.label === nextIntent?.label && prev?.tone === nextIntent?.tone) {
+          return prev;
+        }
+        return nextIntent;
+      });
+    },
+    [draggingTask, queued, scheduled],
+  );
 
-  const handleDragEnd = (event: DragEndEvent) => {
+  const handleDragEnd = useCallback(
+    (event: DragEndEvent) => {
+      setDraggingId(null);
+      setDragIntent(null);
+      const { active, over } = event;
+      if (!over || active.id === over.id) {
+        return;
+      }
+      onReorderByDrop(String(active.id), String(over.id));
+    },
+    [onReorderByDrop],
+  );
+
+  const handleDragCancel = useCallback(() => {
     setDraggingId(null);
-    setOverId(null);
-    const { active, over } = event;
-    if (!over || active.id === over.id) {
-      return;
-    }
-    onReorderByDrop(String(active.id), String(over.id));
-  };
-
-  const handleDragCancel = () => {
-    setDraggingId(null);
-    setOverId(null);
-  };
+    setDragIntent(null);
+  }, []);
 
   if (visibleTasks.length === 0) {
     return (
@@ -163,8 +181,8 @@ export function TaskList({
     );
   }
 
-  const showEmptyQueueRail =
-    dragEnabled && draggingTask !== null && !isTaskQueued(draggingTask) && queued.length === 0;
+  const isDraggingQueued = draggingTask !== null && isTaskQueued(draggingTask);
+  const isDraggingScheduled = draggingTask !== null && !isDraggingQueued;
 
   return (
     <div className="space-y-4">
@@ -172,27 +190,26 @@ export function TaskList({
         <DndContext
           sensors={sensors}
           collisionDetection={closestCenter}
+          measuring={MEASURING_CONFIG}
           onDragStart={handleDragStart}
           onDragOver={handleDragOver}
           onDragEnd={handleDragEnd}
           onDragCancel={handleDragCancel}
         >
-          <SortableContext items={activeSortableIds} strategy={verticalListSortingStrategy}>
-            <section className="overflow-hidden rounded-[var(--radius-card)] border border-line bg-surface shadow-[var(--shadow-card)]">
-              {showEmptyQueueRail && <EmptyQueueDropRail />}
-
-              {queued.length > 0 && (
-                <DroppableZone id={QUEUE_DROP_ZONE_ID} activeTone="queue">
-                  <div className="flex items-center justify-between border-b border-queue-line/70 bg-queue-bg/65 px-3.5 py-2">
-                    <div className="flex items-center gap-1.5 text-[var(--text-caption)] font-medium text-queue-fg">
-                      <ArrowUpToLine className="h-3.5 w-3.5" />
-                      <span>插队优先</span>
-                      <span className="tabular-nums opacity-75">· {queued.length}</span>
-                    </div>
-                    <span className="text-[var(--text-micro)] text-queue-fg/80">
-                      {dragEnabled ? '拖拽或点 #顺位 调整 · 点 × 恢复排期' : '置顶于自动排期之前'}
-                    </span>
+          <section className="overflow-hidden rounded-[var(--radius-card)] border border-line bg-surface shadow-[var(--shadow-card)]">
+            {queued.length > 0 && (
+              <DroppableZone id={QUEUE_DROP_ZONE_ID} activeTone="queue">
+                <div className="flex h-9 items-center justify-between border-b border-queue-line/70 bg-queue-bg/65 px-3.5">
+                  <div className="flex items-center gap-1.5 text-[var(--text-caption)] font-medium text-queue-fg">
+                    <ArrowUpToLine className="h-3.5 w-3.5" />
+                    <span>插队优先</span>
+                    <span className="tabular-nums opacity-75">· {queued.length}</span>
                   </div>
+                  <span className="text-[var(--text-micro)] text-queue-fg/80">
+                    {dragEnabled ? '拖拽或点 #顺位 调整 · 点 × 恢复排期' : '置顶于自动排期之前'}
+                  </span>
+                </div>
+                <SortableContext items={queuedIds} strategy={verticalListSortingStrategy}>
                   <ul className="divide-y divide-line">
                     {queued.map((task, index) => (
                       <TaskRow
@@ -201,7 +218,7 @@ export function TaskList({
                         todayIso={todayIso}
                         queuedIndex={index}
                         queuedCount={queued.length}
-                        sortable={dragEnabled}
+                        dragMode={dragEnabled ? 'sortable' : 'none'}
                         isHighlighted={highlightedTaskId === task.id}
                         highlightSeq={highlightSeq}
                         onToggleComplete={onToggleComplete}
@@ -214,54 +231,47 @@ export function TaskList({
                       />
                     ))}
                   </ul>
-                </DroppableZone>
-              )}
+                </SortableContext>
+              </DroppableZone>
+            )}
 
-              {scheduled.length > 0 && (
-                <DroppableZone
-                  id={SCHEDULE_DROP_ZONE_ID}
-                  activeTone="schedule"
-                  className={queued.length > 0 ? 'border-t border-line' : ''}
-                >
-                  <div className="flex items-center justify-between border-b border-line bg-surface-subtle px-3.5 py-2">
-                    <div className="flex items-center gap-1.5 text-[var(--text-caption)] font-medium text-ink-secondary">
-                      <CalendarClock className="h-3.5 w-3.5" />
-                      <span>按截止日期排期</span>
-                      <span className="tabular-nums text-ink-muted">· {scheduled.length}</span>
-                    </div>
-                    <span className="text-[var(--text-micro)] text-ink-muted">
-                      {draggingTask && isTaskQueued(draggingTask)
-                        ? '松开即可移出插队，恢复按截止日期排序'
-                        : dragEnabled
-                          ? '最早截止优先 · 拖拽或点「插队」可提前'
-                          : '最早截止优先'}
-                    </span>
-                  </div>
-                  <ul className="divide-y divide-line">
-                    {scheduled.map((task) => (
-                      <TaskRow
-                        key={task.id}
-                        task={task}
-                        todayIso={todayIso}
-                        sortable={dragEnabled}
-                        isHighlighted={highlightedTaskId === task.id}
-                        highlightSeq={highlightSeq}
-                        onToggleComplete={onToggleComplete}
-                        onSetStatus={onSetStatus}
-                        onUpdateTask={onUpdateTask}
-                        onDeleteTask={onDeleteTask}
-                        onJumpToFront={onJumpToFront}
-                        onReleaseFromQueue={onReleaseFromQueue}
-                        onMoveInQueue={onMoveInQueue}
-                      />
-                    ))}
-                  </ul>
-                </DroppableZone>
-              )}
-            </section>
-          </SortableContext>
+            {scheduled.length > 0 && (
+              <DroppableZone
+                id={SCHEDULE_DROP_ZONE_ID}
+                activeTone="schedule"
+                className={queued.length > 0 ? 'border-t border-line' : ''}
+              >
+                <ScheduleHeaderDropBar
+                  count={scheduled.length}
+                  dragEnabled={dragEnabled}
+                  isDraggingScheduled={isDraggingScheduled}
+                  isDraggingQueued={isDraggingQueued}
+                  allowDropToQueue={dragEnabled && queued.length === 0}
+                />
+                <ul className="divide-y divide-line">
+                  {scheduled.map((task) => (
+                    <TaskRow
+                      key={task.id}
+                      task={task}
+                      todayIso={todayIso}
+                      dragMode={dragEnabled ? 'draggable' : 'none'}
+                      isHighlighted={highlightedTaskId === task.id}
+                      highlightSeq={highlightSeq}
+                      onToggleComplete={onToggleComplete}
+                      onSetStatus={onSetStatus}
+                      onUpdateTask={onUpdateTask}
+                      onDeleteTask={onDeleteTask}
+                      onJumpToFront={onJumpToFront}
+                      onReleaseFromQueue={onReleaseFromQueue}
+                      onMoveInQueue={onMoveInQueue}
+                    />
+                  ))}
+                </ul>
+              </DroppableZone>
+            )}
+          </section>
 
-          <DragOverlay dropAnimation={{ duration: 180, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' }}>
+          <DragOverlay dropAnimation={DROP_ANIMATION}>
             {draggingTask ? (
               <TaskDragPreview task={draggingTask} todayIso={todayIso} intent={dragIntent} />
             ) : null}
@@ -275,7 +285,7 @@ export function TaskList({
             type="button"
             onClick={() => setCompletedExpanded((prev) => !prev)}
             aria-expanded={completedExpanded}
-            className="flex w-full items-center justify-between bg-surface-subtle px-3.5 py-2 text-left transition-colors hover:bg-surface-hover"
+            className="flex h-9 w-full items-center justify-between bg-surface-subtle px-3.5 text-left transition-colors hover:bg-surface-hover"
           >
             <div className="flex items-center gap-1.5 text-[var(--text-caption)] font-medium text-ink-secondary">
               <ChevronRight
@@ -304,6 +314,7 @@ export function TaskList({
                     key={task.id}
                     task={task}
                     todayIso={todayIso}
+                    dragMode="none"
                     isHighlighted={highlightedTaskId === task.id}
                     highlightSeq={highlightSeq}
                     onToggleComplete={onToggleComplete}

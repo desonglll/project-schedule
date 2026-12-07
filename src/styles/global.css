@@ -115,20 +115,20 @@
 }
 
 .animate-row-enter {
-  animation: row-enter 200ms var(--ease-spring) both;
+  animation: row-enter 180ms var(--ease-spring) backwards;
 }
 
 .animate-row-highlight {
-  animation: row-highlight 1100ms var(--ease-spring) both;
+  animation: row-highlight 950ms var(--ease-spring) forwards;
 }
 
 .animate-check-pop {
-  animation: check-pop 220ms var(--ease-spring) both;
+  animation: check-pop 200ms var(--ease-spring);
 }
 
 .animate-check-draw {
   stroke-dasharray: 18;
-  animation: check-draw 200ms var(--ease-spring) both;
+  animation: check-draw 180ms var(--ease-spring) backwards;
 }
 
 .animate-live-pulse {

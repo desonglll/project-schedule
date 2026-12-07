@@ -1,6 +1,6 @@
 import { useDroppable } from '@dnd-kit/core';
-import { ArrowUpToLine, Calendar, GripVertical, RotateCcw } from 'lucide-react';
-import type { ReactNode } from 'react';
+import { ArrowUpToLine, Calendar, CalendarClock, GripVertical, RotateCcw } from 'lucide-react';
+import { memo, type ReactNode } from 'react';
 import { describeDeadline } from '@/domain/deadline';
 import { QUEUE_DROP_ZONE_ID, SCHEDULE_DROP_ZONE_ID } from '@/domain/scheduleSort';
 import { isTaskQueued, type ScheduleTask } from '@/domain/task';
@@ -75,24 +75,68 @@ export function DroppableZone({ id, activeTone, className = '', children }: Drop
   );
 }
 
-export function EmptyQueueDropRail() {
-  const { setNodeRef, isOver } = useDroppable({ id: QUEUE_DROP_ZONE_ID });
+interface ScheduleHeaderDropBarProps {
+  count: number;
+  dragEnabled: boolean;
+  isDraggingScheduled: boolean;
+  isDraggingQueued: boolean;
+  allowDropToQueue: boolean;
+}
+
+/**
+ * Fixed-height (h-9) header bar that transforms in-place into a queue drop target
+ * when dragging a scheduled task with an empty queue — 0px layout shift on drag start.
+ */
+export function ScheduleHeaderDropBar({
+  count,
+  dragEnabled,
+  isDraggingScheduled,
+  isDraggingQueued,
+  allowDropToQueue,
+}: ScheduleHeaderDropBarProps) {
+  const { setNodeRef, isOver } = useDroppable({
+    id: QUEUE_DROP_ZONE_ID,
+    disabled: !allowDropToQueue,
+  });
+
+  if (allowDropToQueue && isDraggingScheduled) {
+    return (
+      <div
+        ref={setNodeRef}
+        className={`flex h-9 items-center justify-center gap-1.5 border-b px-3.5 text-[var(--text-caption)] font-medium transition-colors ${
+          isOver
+            ? 'border-queue-fg bg-queue-bg text-queue-fg'
+            : 'border-queue-line bg-queue-bg/70 text-queue-fg'
+        }`}
+      >
+        <ArrowUpToLine className="h-3.5 w-3.5" />
+        <span>{isOver ? '松开即可置顶插队至 #1' : '拖到此处置顶插队至 #1'}</span>
+      </div>
+    );
+  }
+
   return (
     <div
-      ref={setNodeRef}
-      className={`animate-row-enter flex items-center justify-center gap-2 border-b border-dashed px-4 py-2.5 text-[var(--text-caption)] font-medium transition-colors ${
-        isOver
-          ? 'border-queue-fg bg-queue-bg text-queue-fg'
-          : 'border-queue-line bg-queue-bg/50 text-queue-fg/85'
-      }`}
+      ref={allowDropToQueue ? setNodeRef : undefined}
+      className="flex h-9 items-center justify-between border-b border-line bg-surface-subtle px-3.5"
     >
-      <ArrowUpToLine className="h-3.5 w-3.5" />
-      <span>{isOver ? '松开即可置顶插队至 #1' : '拖至此处置顶插队'}</span>
+      <div className="flex items-center gap-1.5 text-[var(--text-caption)] font-medium text-ink-secondary">
+        <CalendarClock className="h-3.5 w-3.5" />
+        <span>按截止日期排期</span>
+        <span className="tabular-nums text-ink-muted">· {count}</span>
+      </div>
+      <span className="text-[var(--text-micro)] text-ink-muted">
+        {isDraggingQueued
+          ? '松开即可移出插队，恢复按截止日期排序'
+          : dragEnabled
+            ? '最早截止优先 · 拖拽或点「插队」可提前'
+            : '最早截止优先'}
+      </span>
     </div>
   );
 }
 
-export function TaskDragPreview({
+export const TaskDragPreview = memo(function TaskDragPreview({
   task,
   todayIso,
   intent,
@@ -103,7 +147,7 @@ export function TaskDragPreview({
 }) {
   const meta = describeDeadline(task.deadline, todayIso);
   return (
-    <div className="flex items-center justify-between gap-3 rounded-[var(--radius-card)] border border-line-strong bg-surface px-3.5 py-3 shadow-[var(--shadow-drag)] ring-1 ring-ink-primary/5">
+    <div className="flex items-center justify-between gap-3 rounded-[var(--radius-card)] border border-line-strong bg-surface px-3.5 py-3 shadow-[var(--shadow-drag)] will-change-transform">
       <div className="flex min-w-0 items-center gap-2.5">
         <GripVertical className="h-4 w-4 shrink-0 text-ink-secondary" />
         <span className="truncate text-[var(--text-body)] font-medium text-ink-primary">
@@ -135,4 +179,4 @@ export function TaskDragPreview({
       </div>
     </div>
   );
-}
+});

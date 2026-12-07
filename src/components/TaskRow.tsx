@@ -1,7 +1,17 @@
+import { type DraggableAttributes, useDraggable, useDroppable } from '@dnd-kit/core';
+import type { SyntheticListenerMap } from '@dnd-kit/core/dist/hooks/utilities';
 import { useSortable } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
 import { GripVertical, Pencil } from 'lucide-react';
-import { type KeyboardEvent, useEffect, useRef, useState } from 'react';
+import {
+  type CSSProperties,
+  type KeyboardEvent,
+  memo,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+} from 'react';
 import {
   isTaskCompleted,
   isTaskQueued,
@@ -12,12 +22,12 @@ import {
 import { QueueRankBadge } from './QueueRankBadge';
 import { TaskRowActions } from './TaskRowActions';
 
-interface TaskRowProps {
+export interface TaskRowProps {
   task: ScheduleTask;
   todayIso: string;
   queuedIndex?: number;
   queuedCount?: number;
-  sortable?: boolean;
+  dragMode?: 'none' | 'sortable' | 'draggable';
   isHighlighted?: boolean;
   highlightSeq?: number;
   onToggleComplete: (taskId: string) => void;
@@ -29,14 +39,76 @@ interface TaskRowProps {
   onMoveInQueue: (taskId: string, delta: -1 | 1) => void;
 }
 
-export function TaskRow({
+interface DragBindings {
+  setRef?: (node: HTMLLIElement | null) => void;
+  style?: CSSProperties;
+  isDragging?: boolean;
+  attributes?: DraggableAttributes;
+  listeners?: SyntheticListenerMap;
+}
+
+export const TaskRow = memo(function TaskRow(props: TaskRowProps) {
+  const completed = isTaskCompleted(props.task);
+  if (completed || props.dragMode === 'none' || !props.dragMode) {
+    return <TaskRowBody {...props} />;
+  }
+  if (props.dragMode === 'sortable') {
+    return <SortableTaskRow {...props} />;
+  }
+  return <DraggableTaskRow {...props} />;
+});
+
+function SortableTaskRow(props: TaskRowProps) {
+  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
+    id: props.task.id,
+  });
+
+  const style: CSSProperties = {
+    transform: CSS.Translate.toString(transform),
+    transition,
+    willChange: transform ? 'transform' : undefined,
+  };
+
+  return (
+    <TaskRowBody
+      {...props}
+      drag={{ setRef: setNodeRef, style, isDragging, attributes, listeners }}
+    />
+  );
+}
+
+function DraggableTaskRow(props: TaskRowProps) {
+  const {
+    attributes,
+    listeners,
+    setNodeRef: setDragRef,
+    isDragging,
+  } = useDraggable({
+    id: props.task.id,
+  });
+  const { setNodeRef: setDropRef } = useDroppable({
+    id: props.task.id,
+  });
+
+  const setRef = useCallback(
+    (node: HTMLLIElement | null) => {
+      setDragRef(node);
+      setDropRef(node);
+    },
+    [setDragRef, setDropRef],
+  );
+
+  return <TaskRowBody {...props} drag={{ setRef, isDragging, attributes, listeners }} />;
+}
+
+function TaskRowBody({
   task,
   todayIso,
   queuedIndex = -1,
   queuedCount = 0,
-  sortable = false,
   isHighlighted = false,
   highlightSeq = 0,
+  drag,
   onToggleComplete,
   onSetStatus,
   onUpdateTask,
@@ -44,7 +116,7 @@ export function TaskRow({
   onJumpToFront,
   onReleaseFromQueue,
   onMoveInQueue,
-}: TaskRowProps) {
+}: TaskRowProps & { drag?: DragBindings }) {
   const [editingTitle, setEditingTitle] = useState(false);
   const [draftTitle, setDraftTitle] = useState(task.title);
   const titleInputRef = useRef<HTMLInputElement>(null);
@@ -52,16 +124,7 @@ export function TaskRow({
   const completed = isTaskCompleted(task);
   const queued = isTaskQueued(task);
   const inProgress = task.status === 'in_progress';
-
-  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
-    id: task.id,
-    disabled: !sortable || completed,
-  });
-
-  const sortableStyle = {
-    transform: CSS.Transform.toString(transform),
-    transition,
-  };
+  const isDragging = drag?.isDragging ?? false;
 
   useEffect(() => {
     setDraftTitle(task.title);
@@ -103,14 +166,14 @@ export function TaskRow({
 
   return (
     <li
-      ref={setNodeRef}
-      style={sortableStyle}
-      className={`animate-row-enter group relative flex flex-col gap-2.5 px-3.5 py-3 transition-colors sm:flex-row sm:items-center sm:justify-between ${
+      ref={drag?.setRef}
+      style={drag?.style}
+      className={`group relative flex flex-col gap-2.5 px-3.5 py-3 sm:flex-row sm:items-center sm:justify-between ${
         isDragging
           ? 'bg-surface-subtle/90 opacity-30'
           : queued && !completed
-            ? 'bg-queue-bg/20 hover:bg-queue-bg/40'
-            : 'hover:bg-surface-hover/70'
+            ? 'bg-queue-bg/20 transition-colors hover:bg-queue-bg/40'
+            : 'transition-colors hover:bg-surface-hover/70'
       }`}
     >
       {isHighlighted && (
@@ -129,14 +192,14 @@ export function TaskRow({
       )}
 
       <div className="relative flex min-w-0 flex-1 items-start gap-2.5 sm:items-center">
-        {sortable && !completed && (
+        {drag && (
           <button
             type="button"
-            {...attributes}
-            {...listeners}
+            {...drag.attributes}
+            {...drag.listeners}
             aria-label="拖拽调整任务顺位"
-            title="拖拽可插队、调整顺位或恢复排期"
-            className="mt-0.5 cursor-grab touch-none rounded p-0.5 text-ink-muted opacity-40 transition-opacity hover:text-ink-primary group-hover:opacity-100 active:cursor-grabbing sm:mt-0"
+            title="按住拖拽可插队、调整顺位或恢复排期"
+            className="mt-0.5 cursor-grab touch-none rounded p-0.5 text-ink-muted opacity-45 transition-opacity hover:text-ink-primary group-hover:opacity-100 active:cursor-grabbing sm:mt-0"
           >
             <GripVertical className="h-4 w-4" />
           </button>
@@ -153,7 +216,7 @@ export function TaskRow({
             className="peer sr-only"
           />
           <span
-            className={`flex h-[18px] w-[18px] items-center justify-center rounded-[5px] border transition-all duration-150 peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-progress-fg active:scale-90 ${
+            className={`flex h-[18px] w-[18px] items-center justify-center rounded-[5px] border transition-colors duration-150 peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-progress-fg active:scale-90 ${
               completed
                 ? 'animate-check-pop border-done-fg bg-done-fg text-white'
                 : 'border-line-strong bg-surface hover:border-ink-primary'
