@@ -1,0 +1,57 @@
+@theme {
+  /* Surface & Canvas Tokens */
+  --color-canvas: #f6f6f3;
+  --color-surface: #ffffff;
+  --color-surface-subtle: #fafaf8;
+  --color-surface-hover: #f3f3ef;
+
+  /* Border Tokens */
+  --color-line: #e6e5df;
+  --color-line-strong: #d4d3cb;
+
+  /* Ink / Typography Tokens */
+  --color-ink-primary: #18181b;
+  --color-ink-secondary: #52525b;
+  --color-ink-muted: #8a8a93;
+
+  /* Brand & Semantic Tokens (low-saturation, restrained) */
+  --color-accent: #1f2937;
+  --color-accent-hover: #111827;
+
+  --color-progress-fg: #1d4ed8;
+  --color-progress-bg: #eff4ff;
+  --color-progress-line: #dbe7fe;
+
+  --color-queue-fg: #9a5b13;
+  --color-queue-bg: #fef9ee;
+  --color-queue-line: #f3dfba;
+
+  --color-overdue-fg: #b42336;
+  --color-overdue-bg: #fef2f3;
+  --color-overdue-line: #f8d4d9;
+
+  --color-today-fg: #b54708;
+  --color-today-bg: #fff6ed;
+  --color-today-line: #f9dbbf;
+
+  --color-done-fg: #1f6f43;
+  --color-done-bg: #f0f9f4;
+  --color-done-line: #cbead7;
+
+  /* Four-tier Typography Scale */
+  --text-heading: 1.25rem;
+  --text-body: 0.875rem;
+  --text-caption: 0.75rem;
+  --text-micro: 0.6875rem;
+
+  /* Radius & Elevation */
+  --radius-card: 12px;
+  --radius-control: 8px;
+  --radius-pill: 9999px;
+  --shadow-card: 0 1px 2px rgba(24, 24, 27, 0.04);
+  --shadow-floating: 0 8px 24px rgba(24, 24, 27, 0.08);
+
+  --font-sans:
+    -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Hiragino Sans GB",
+    "Microsoft YaHei", "Inter", system-ui, sans-serif;
+}
