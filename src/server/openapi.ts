@@ -92,6 +92,16 @@ export function buildOpenApiSpec(serverUrl: string = 'http://127.0.0.1:3456') {
                     properties: {
                       ok: { type: 'boolean' },
                       timestamp: { type: 'string', format: 'date-time' },
+                      dataFile: { type: 'string', description: '当前生效的排期数据文件绝对路径' },
+                      defaultDataFile: {
+                        type: 'string',
+                        description: '标准默认数据文件路径（~/.project-schedule/schedule.json）',
+                      },
+                      storageSource: {
+                        type: 'string',
+                        enum: ['flag', 'env', 'default'],
+                        description: '数据路径解析来源',
+                      },
                     },
                   },
                 },
@@ -174,6 +184,7 @@ export function buildOpenApiSpec(serverUrl: string = 'http://127.0.0.1:3456') {
                         items: { $ref: '#/components/schemas/ScheduleTask' },
                       },
                       count: { type: 'integer' },
+                      dataFile: { type: 'string', description: '服务端当前使用的排期数据文件路径' },
                     },
                   },
                 },

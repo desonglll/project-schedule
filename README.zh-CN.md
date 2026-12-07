@@ -71,6 +71,35 @@ sch add "整理周报" --deadline +3d --json
 sch list --filter active --json
 sch status starter-2 in_progress --json
 sch stats --json
+# 查看当前生效的数据文件路径（只读）
+sch path
+sch path --json
 ```
+
+---
+
+## 数据存储位置与同步规范
+
+Project Schedule 为 Web UI、REST API 与所有语言版本的 `sch` CLI 规定了统一的标准存储位置：
+
+| 使用场景                      | 存储位置                                                                                          | 说明                                                                                            |
+| ----------------------------- | ------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
+| **标准共享文件（CLI / API）** | `~/.project-schedule/schedule.json`（Windows 为 `%USERPROFILE%\.project-schedule\schedule.json`） | 原子写入 JSON（`version: 1`），`sch`、`bun run server` 与 `sch serve` 默认共用此文件。          |
+| **Web UI（启动服务端时）**    | 自动同步至上述标准共享文件                                                                        | 点击页面顶部的存储状态徽章可直接查看并复制当前文件路径。                                        |
+| **Web UI（仅跑前端开发时）**  | 浏览器 `localStorage`（键名 `project-schedule:state:v1`）                                         | 受浏览器同源策略隔离（`localhost:5173` 与 `127.0.0.1:3456` 独立）；启动服务端后会自动迁移保留。 |
+
+**路径解析优先级**（TS CLI / Jai CLI / API 严格一致）：
+
+1. `--data <path>` 命令行参数
+2. `SCHEDULE_DATA_FILE` 环境变量
+3. 标准默认路径：`~/.project-schedule/schedule.json`
+
+**防数据丢失保护**：
+
+- 随时运行 `sch path` 查看当前生效路径与任务数（纯只读，不会新建或修改文件）。
+- 浏览器中已有自建任务时，首次连上刚初始化的本地服务会自动将浏览器任务**迁移写入**标准文件，绝不会用示例数据覆盖。
+- 若磁盘已有 `schedule.json` 但内容损坏，拒绝静默覆盖；浏览器 `localStorage` 异常时自动备份原文至 `project-schedule:state:v1:backup`。
+
+---
 
 完整 REST API 与发布流水线说明见英文主文档 [README.md](./README.md) 与 [openapi.json](./openapi.json)。

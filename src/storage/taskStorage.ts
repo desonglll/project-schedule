@@ -9,6 +9,7 @@ import {
 } from '@/domain/task';
 
 export const STORAGE_KEY = 'project-schedule:state:v1';
+export const STORAGE_BACKUP_KEY = 'project-schedule:state:v1:backup';
 export const STORAGE_SCHEMA_VERSION = 1;
 
 const TASK_FILTERS = ['all', 'active', 'in_progress', 'todo', 'done'] as const;
@@ -32,12 +33,14 @@ const persistedStateSchema = z.object({
   version: z.literal(STORAGE_SCHEMA_VERSION),
   tasks: z.array(scheduleTaskSchema),
   filter: z.enum(TASK_FILTERS).default('all'),
+  dirtySinceApiSync: z.boolean().optional(),
 });
 
 export interface PersistedScheduleState {
   version: typeof STORAGE_SCHEMA_VERSION;
   tasks: ScheduleTask[];
   filter: TaskFilter;
+  dirtySinceApiSync?: boolean;
 }
 
 export interface KeyValueStorage {
@@ -57,6 +60,32 @@ function getDefaultStorage(): KeyValueStorage | null {
   }
 }
 
+function backupRawStorage(storage: KeyValueStorage, raw: string): void {
+  try {
+    storage.setItem(STORAGE_BACKUP_KEY, raw);
+  } catch {
+    // Ignore quota/access errors during backup
+  }
+}
+
+function tryRecoverTasksFromParsed(parsed: unknown): ScheduleTask[] | null {
+  if (!parsed || typeof parsed !== 'object') {
+    return null;
+  }
+  const maybeTasks = (parsed as { tasks?: unknown }).tasks;
+  if (!Array.isArray(maybeTasks)) {
+    return null;
+  }
+  const recovered: ScheduleTask[] = [];
+  for (const item of maybeTasks) {
+    const res = scheduleTaskSchema.safeParse(item);
+    if (res.success) {
+      recovered.push(res.data);
+    }
+  }
+  return recovered.length > 0 ? normalizeQueueOrders(recovered) : null;
+}
+
 export function loadScheduleState(
   storage: KeyValueStorage | null = getDefaultStorage(),
 ): PersistedScheduleState {
@@ -64,28 +93,45 @@ export function loadScheduleState(
     version: STORAGE_SCHEMA_VERSION,
     tasks: createStarterTasks(),
     filter: 'all',
+    dirtySinceApiSync: false,
   };
 
   if (!storage) {
     return fallback;
   }
 
+  let raw: string | null = null;
   try {
-    const raw = storage.getItem(STORAGE_KEY);
+    raw = storage.getItem(STORAGE_KEY);
     if (!raw) {
       return fallback;
     }
     const parsedJson: unknown = JSON.parse(raw);
     const result = persistedStateSchema.safeParse(parsedJson);
-    if (!result.success) {
-      return fallback;
+    if (result.success) {
+      return {
+        version: STORAGE_SCHEMA_VERSION,
+        tasks: normalizeQueueOrders(result.data.tasks),
+        filter: result.data.filter,
+        dirtySinceApiSync: result.data.dirtySinceApiSync ?? false,
+      };
     }
-    return {
-      version: STORAGE_SCHEMA_VERSION,
-      tasks: normalizeQueueOrders(result.data.tasks),
-      filter: result.data.filter,
-    };
+
+    backupRawStorage(storage, raw);
+    const recovered = tryRecoverTasksFromParsed(parsedJson);
+    if (recovered) {
+      return {
+        version: STORAGE_SCHEMA_VERSION,
+        tasks: recovered,
+        filter: 'all',
+        dirtySinceApiSync: true,
+      };
+    }
+    return fallback;
   } catch {
+    if (raw) {
+      backupRawStorage(storage, raw);
+    }
     return fallback;
   }
 }
@@ -101,6 +147,7 @@ export function saveScheduleState(
     version: STORAGE_SCHEMA_VERSION,
     tasks: state.tasks,
     filter: state.filter,
+    dirtySinceApiSync: state.dirtySinceApiSync ?? false,
   };
   try {
     storage.setItem(STORAGE_KEY, JSON.stringify(payload));

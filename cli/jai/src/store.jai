@@ -2,6 +2,20 @@
 
 DATA_FILE_VERSION :: 1;
 
+Data_File_Resolution :: struct {
+    data_file:         string;
+    default_data_file: string;
+    source:            string; // "flag" | "env" | "default"
+}
+
+Data_File_Info :: struct {
+    data_file:         string;
+    default_data_file: string;
+    source:            string;
+    exists:            bool;
+    task_count:        s64;
+}
+
 get_env_string :: (name: string) -> string, bool {
     #if OS == .WINDOWS {
         return "", false;
@@ -14,18 +28,31 @@ get_env_string :: (name: string) -> string, bool {
     }
 }
 
-resolve_data_file_path :: (override_path: string) -> string {
-    trimmed := trim(override_path);
-    if trimmed.count > 0 return copy_string(trimmed);
-
-    env_path, env_ok := get_env_string("SCHEDULE_DATA_FILE");
-    if env_ok && trim(env_path).count > 0 return trim(env_path);
-
+get_default_data_file_path :: () -> string {
     home, home_ok := System.get_home_directory();
     if home_ok && home.count > 0 {
         return sprint("%/.project-schedule/schedule.json", trim_right(home, "/\\"));
     }
     return "schedule.json";
+}
+
+resolve_data_file_location :: (override_path: string) -> Data_File_Resolution {
+    default_path := get_default_data_file_path();
+    trimmed := trim(override_path);
+    if trimmed.count > 0 {
+        return .{ data_file = copy_string(trimmed), default_data_file = default_path, source = "flag" };
+    }
+
+    env_path, env_ok := get_env_string("SCHEDULE_DATA_FILE");
+    if env_ok && trim(env_path).count > 0 {
+        return .{ data_file = trim(env_path), default_data_file = default_path, source = "env" };
+    }
+
+    return .{ data_file = default_path, default_data_file = default_path, source = "default" };
+}
+
+resolve_data_file_path :: (override_path: string) -> string {
+    return resolve_data_file_location(override_path).data_file;
 }
 
 append_task_json :: (sb: *String_Builder, t: Schedule_Task, indent: string) {
@@ -151,32 +178,75 @@ write_tasks_to_file :: (file_path: string, tasks: [] Schedule_Task, now_ms: s64,
     return true;
 }
 
-read_tasks_from_file :: (file_path: string, now_ms: s64, tz_offset_min: s64) -> [..] Schedule_Task {
+try_parse_tasks_file :: (file_path: string, now_ms: s64, tz_offset_min: s64) -> [..] Schedule_Task, bool {
+    result: [..] Schedule_Task;
+    raw, read_ok := read_entire_file(file_path, log_errors = false);
+    if !read_ok return result, false;
+
+    root, parse_ok := json_parse(raw);
+    if !parse_ok || !root || root.kind != .OBJECT return result, false;
+
+    ver := json_get(root, "version");
+    tasks_val := json_get(root, "tasks");
+    if !ver || ver.kind != .NUMBER || ver.number_value != DATA_FILE_VERSION || !tasks_val || tasks_val.kind != .ARRAY {
+        return result, false;
+    }
+
+    for tasks_val.array_values {
+        task, ok := parse_task_from_json(it, now_ms, tz_offset_min);
+        if ok array_add(*result, task);
+    }
+    normalize_queue_orders(result, tz_offset_min);
+    return result, true;
+}
+
+inspect_data_file_location :: (override_path: string, now_ms: s64, tz_offset_min: s64) -> Data_File_Info {
+    loc := resolve_data_file_location(override_path);
+    info := Data_File_Info.{
+        data_file = loc.data_file,
+        default_data_file = loc.default_data_file,
+        source = loc.source,
+        exists = false,
+        task_count = 0,
+    };
+    if File_Utilities.file_exists(loc.data_file) {
+        info.exists = true;
+        tasks, ok := try_parse_tasks_file(loc.data_file, now_ms, tz_offset_min);
+        if ok info.task_count = tasks.count;
+    }
+    return info;
+}
+
+read_tasks_from_file :: (
+    file_path: string,
+    now_ms: s64,
+    tz_offset_min: s64,
+    source: string = "default",
+    json_mode: bool = false,
+) -> [..] Schedule_Task {
     if !File_Utilities.file_exists(file_path) {
+        if source == "default" {
+            legacy_path := "data/schedule.json";
+            if File_Utilities.file_exists(legacy_path) {
+                migrated, mig_ok := try_parse_tasks_file(legacy_path, now_ms, tz_offset_min);
+                if mig_ok {
+                    write_tasks_to_file(file_path, migrated, now_ms, tz_offset_min);
+                    return migrated;
+                }
+            }
+        }
         starter := create_starter_tasks(now_ms, tz_offset_min);
         write_tasks_to_file(file_path, starter, now_ms, tz_offset_min);
         return starter;
     }
 
-    raw, read_ok := read_entire_file(file_path, log_errors = false);
-    if read_ok {
-        root, parse_ok := json_parse(raw);
-        if parse_ok && root && root.kind == .OBJECT {
-            ver := json_get(root, "version");
-            tasks_val := json_get(root, "tasks");
-            if ver && ver.kind == .NUMBER && ver.number_value == DATA_FILE_VERSION && tasks_val && tasks_val.kind == .ARRAY {
-                result: [..] Schedule_Task;
-                for tasks_val.array_values {
-                    task, ok := parse_task_from_json(it, now_ms, tz_offset_min);
-                    if ok array_add(*result, task);
-                }
-                normalize_queue_orders(result, tz_offset_min);
-                return result;
-            }
-        }
-    }
+    parsed, ok := try_parse_tasks_file(file_path, now_ms, tz_offset_min);
+    if ok return parsed;
 
-    starter := create_starter_tasks(now_ms, tz_offset_min);
-    write_tasks_to_file(file_path, starter, now_ms, tz_offset_min);
-    return starter;
+    emit_error_and_exit(
+        "CORRUPT_DATA_FILE",
+        sprint("Data file is invalid or corrupted (refusing to overwrite): %", file_path),
+        json_mode,
+    );
+    return parsed;
 }

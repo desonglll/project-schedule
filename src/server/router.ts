@@ -161,7 +161,13 @@ export function createScheduleServer(options: { dataFile?: string; webDir?: stri
       const pathname = url.pathname.replace(/\/+$/, '') || '/';
 
       if (method === 'GET' && pathname === '/health') {
-        sendJson(res, 200, { ok: true, timestamp: new Date().toISOString() });
+        sendJson(res, 200, {
+          ok: true,
+          timestamp: new Date().toISOString(),
+          dataFile: store.filePath,
+          defaultDataFile: store.defaultFilePath,
+          storageSource: store.source,
+        });
         return;
       }
 
@@ -205,7 +211,7 @@ export function createScheduleServer(options: { dataFile?: string; webDir?: stri
             queued,
             q,
           });
-          sendJson(res, 200, { tasks, count: tasks.length });
+          sendJson(res, 200, { tasks, count: tasks.length, dataFile: store.filePath });
           return;
         }
 
@@ -226,7 +232,7 @@ export function createScheduleServer(options: { dataFile?: string; webDir?: stri
       if (method === 'PUT' && pathname === '/api/v1/tasks/sync') {
         const body = parseOrThrow(syncTasksBodySchema, await readJsonBody(req));
         const tasks = await service.replaceAllTasks(body.tasks);
-        sendJson(res, 200, { tasks, count: tasks.length });
+        sendJson(res, 200, { tasks, count: tasks.length, dataFile: store.filePath });
         return;
       }
 

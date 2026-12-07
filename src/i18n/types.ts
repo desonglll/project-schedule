@@ -142,6 +142,20 @@ export interface MessageCatalog {
     panelTitle: string;
     closeAria: string;
   };
+  storage: {
+    badgeTitle: string;
+    panelTitle: string;
+    closeAria: string;
+    modeApiTitle: string;
+    modeLocalTitle: string;
+    activeFileLabel: string;
+    standardFileLabel: string;
+    browserStorageLabel: string;
+    localOnlyHint: string;
+    copyPath: string;
+    copied: string;
+    exportBackup: string;
+  };
   toast: {
     undo: string;
     dismissAria: string;
@@ -156,6 +170,9 @@ export interface MessageCatalog {
     importedTasks: (count: number) => string;
     resetStarter: string;
     undone: string;
+    migratedToFile: string;
+    mergedLocalTasks: (count: number) => string;
+    copiedPath: string;
   };
 }
 

@@ -12,17 +12,36 @@ async function fetchWithTimeout(input: string, init?: RequestInit): Promise<Resp
   }
 }
 
-export async function fetchRemoteTasks(): Promise<ScheduleTask[] | null> {
+export interface RemoteScheduleSnapshot {
+  tasks: ScheduleTask[];
+  dataFile: string | null;
+}
+
+export async function fetchRemoteSchedule(): Promise<RemoteScheduleSnapshot | null> {
   try {
     const response = await fetchWithTimeout('/api/v1/tasks');
     if (!response.ok) {
       return null;
     }
-    const payload = (await response.json()) as { tasks?: ScheduleTask[] };
-    return Array.isArray(payload.tasks) ? payload.tasks : null;
+    const payload = (await response.json()) as {
+      tasks?: ScheduleTask[];
+      dataFile?: string;
+    };
+    if (!Array.isArray(payload.tasks)) {
+      return null;
+    }
+    return {
+      tasks: payload.tasks,
+      dataFile: typeof payload.dataFile === 'string' ? payload.dataFile : null,
+    };
   } catch {
     return null;
   }
+}
+
+export async function fetchRemoteTasks(): Promise<ScheduleTask[] | null> {
+  const snapshot = await fetchRemoteSchedule();
+  return snapshot ? snapshot.tasks : null;
 }
 
 export async function syncRemoteTasks(tasks: readonly ScheduleTask[]): Promise<boolean> {

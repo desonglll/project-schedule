@@ -157,6 +157,22 @@ export function toggleTaskCompletion(
   return transitionTaskStatus(task, 'done', nowIso);
 }
 
+export const STARTER_TASK_IDS = ['starter-1', 'starter-2', 'starter-3', 'starter-4'] as const;
+
+export function isStarterTaskId(id: string): boolean {
+  return (STARTER_TASK_IDS as readonly string[]).includes(id);
+}
+
+export function isUntouchedStarterTasks(tasks: readonly ScheduleTask[]): boolean {
+  if (tasks.length !== STARTER_TASK_IDS.length) {
+    return false;
+  }
+  return STARTER_TASK_IDS.every((starterId) => {
+    const task = tasks.find((item) => item.id === starterId);
+    return task !== undefined && task.createdAt === task.updatedAt;
+  });
+}
+
 export function createStarterTasks(
   now: Date = new Date(),
   locale: DomainLocale = 'en',

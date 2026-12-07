@@ -92,6 +92,29 @@ encode_clear_completed_envelope :: (removed: s64, tasks: [] Schedule_Task) -> st
     return builder_to_string(*sb);
 }
 
+encode_data_file_info_envelope :: (info: Data_File_Info) -> string {
+    sb: String_Builder;
+    append(*sb, "{\n  \"dataFile\": ");
+    json_append_escaped_string(*sb, info.data_file);
+    append(*sb, ",\n  \"defaultDataFile\": ");
+    json_append_escaped_string(*sb, info.default_data_file);
+    append(*sb, ",\n  \"source\": ");
+    json_append_escaped_string(*sb, info.source);
+    print_to_builder(*sb, ",\n  \"exists\": %,\n  \"taskCount\": %\n}", ifx info.exists then "true" else "false", info.task_count);
+    return builder_to_string(*sb);
+}
+
+format_data_file_info_text :: (info: Data_File_Info) -> string {
+    exists_label := ifx info.exists then sprint("yes (% tasks)", info.task_count) else "no (will initialize on first command)";
+    return sprint(
+        "Data file: %\nDefault:   %\nSource:    %\nExists:    %\nOverride:  --data <path> or SCHEDULE_DATA_FILE",
+        info.data_file,
+        info.default_data_file,
+        info.source,
+        exists_label,
+    );
+}
+
 encode_stats_envelope :: (s: Schedule_Stats) -> string {
     return sprint(
         "{\n  \"stats\": {\n    \"total\": %,\n    \"active\": %,\n    \"inProgress\": %,\n    \"todo\": %,\n    \"done\": %,\n    \"queued\": %,\n    \"overdue\": %,\n    \"dueToday\": %\n  }\n}",
@@ -150,6 +173,7 @@ sch (Jai native) — Project Schedule CLI (项目排期命令行工具，支持�
   delete <id>            删除任务
   clear-completed        清理所有已完成任务
   stats                  查看排期统计摘要
+  path                   查看当前数据文件存储路径、来源与任务数（不修改文件）
   update [vX.Y.Z]        检查并升级 sch 到最新版本（支持 --check / --force / --out <路径>）
 
 示例:

@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import { fetchRemoteTasks, syncRemoteTasks } from '@/api/scheduleApi';
+import { fetchRemoteSchedule, syncRemoteTasks } from '@/api/scheduleApi';
 import {
   addTaskWithQueueHandling,
   jumpTaskInQueue,
@@ -22,6 +22,7 @@ import {
   type UpdateTaskPatch,
 } from '@/domain/task';
 import { getMessages } from '@/i18n';
+import { reconcileScheduleSync } from '@/storage/syncReconcile';
 import { loadScheduleState, parseImportedTasks, saveScheduleState } from '@/storage/taskStorage';
 import { useLocaleStore } from '@/store/useLocaleStore';
 
@@ -42,6 +43,8 @@ interface TaskStoreState {
   searchQuery: string;
   lastSavedAt: string | null;
   syncMode: 'local' | 'api';
+  storagePath: string | null;
+  dirtySinceApiSync: boolean;
   highlightedTaskId: string | null;
   highlightSeq: number;
   toast: ToastNotice | null;
@@ -68,17 +71,33 @@ interface TaskStoreState {
 
 const initialPersisted = loadScheduleState();
 let nextToastId = 1;
+let latestMutationSeq = 0;
 
 function persistAndStamp(
   tasks: ScheduleTask[],
   filter: TaskFilter,
   syncTasksToApi: boolean = true,
 ): string | null {
-  const saved = saveScheduleState({ tasks, filter });
+  const dirty = syncTasksToApi ? true : useTaskStore.getState().dirtySinceApiSync;
+  const saved = saveScheduleState({ tasks, filter, dirtySinceApiSync: dirty });
   if (syncTasksToApi && typeof window !== 'undefined') {
+    const seq = ++latestMutationSeq;
     void syncRemoteTasks(tasks).then((ok) => {
-      if (ok && useTaskStore.getState().syncMode !== 'api') {
-        useTaskStore.setState({ syncMode: 'api' });
+      if (ok) {
+        const current = useTaskStore.getState();
+        const stillLatest = seq === latestMutationSeq;
+        if (stillLatest) {
+          saveScheduleState({
+            tasks: current.tasks,
+            filter: current.filter,
+            dirtySinceApiSync: false,
+          });
+          useTaskStore.setState({ syncMode: 'api', dirtySinceApiSync: false });
+        } else if (current.syncMode !== 'api') {
+          useTaskStore.setState({ syncMode: 'api' });
+        }
+      } else {
+        useTaskStore.setState({ dirtySinceApiSync: true });
       }
     });
   }
@@ -103,23 +122,51 @@ export const useTaskStore = create<TaskStoreState>((set, get) => ({
   searchQuery: '',
   lastSavedAt: null,
   syncMode: 'local',
+  storagePath: null,
+  dirtySinceApiSync: initialPersisted.dirtySinceApiSync ?? false,
   highlightedTaskId: null,
   highlightSeq: 0,
   toast: null,
   undoSnapshot: null,
 
   hydrateFromApi: async () => {
-    const remoteTasks = await fetchRemoteTasks();
-    if (!remoteTasks) {
+    const snapshot = await fetchRemoteSchedule();
+    if (!snapshot) {
       return;
     }
-    const filter = get().filter;
-    saveScheduleState({ tasks: remoteTasks, filter });
-    set({
-      tasks: remoteTasks,
-      syncMode: 'api',
-      lastSavedAt: new Date().toISOString(),
+    const { tasks: localTasks, filter, dirtySinceApiSync } = get();
+    const reconciled = reconcileScheduleSync({
+      localTasks,
+      remoteTasks: snapshot.tasks,
+      dirtySinceApiSync,
     });
+
+    let finalTasks = reconciled.tasks;
+    let nextDirty = false;
+    let notice: ToastNotice | null = null;
+
+    if (reconciled.action === 'push_local' || reconciled.action === 'merge_and_push') {
+      const pushed = await syncRemoteTasks(finalTasks);
+      nextDirty = !pushed;
+      if (pushed) {
+        notice =
+          reconciled.action === 'push_local'
+            ? makeToast(tToast().migratedToFile, { tone: 'success' })
+            : makeToast(tToast().mergedLocalTasks(reconciled.mergedCount), { tone: 'success' });
+      }
+    } else {
+      finalTasks = reconciled.tasks;
+    }
+
+    saveScheduleState({ tasks: finalTasks, filter, dirtySinceApiSync: nextDirty });
+    set((state) => ({
+      tasks: finalTasks,
+      syncMode: 'api',
+      storagePath: snapshot.dataFile ?? state.storagePath,
+      dirtySinceApiSync: nextDirty,
+      lastSavedAt: new Date().toISOString(),
+      toast: notice ?? state.toast,
+    }));
   },
 
   addTask: (input) => {

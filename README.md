@@ -162,6 +162,30 @@ Full machine-readable specification: [`openapi.json`](./openapi.json) or `GET /o
 
 ---
 
+## Data Storage & Sync Standard
+
+Project Schedule uses a single canonical file as the source of truth across the Web UI, REST API, and all `sch` CLI implementations:
+
+| Surface                     | Storage Location                                                                                 | Scope / Notes                                                                                                     |
+| --------------------------- | ------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------- |
+| **Standard File (CLI/API)** | `~/.project-schedule/schedule.json` (`%USERPROFILE%\.project-schedule\schedule.json` on Windows) | Atomic JSON writes (`version: 1`). Shared across `sch`, `bun run server`, and `sch serve`.                        |
+| **Web UI (with server)**    | Syncs automatically with the standard file via `/api/v1/tasks`                                   | Click the storage pill in the header to inspect/copy the exact file path.                                         |
+| **Web UI (frontend-only)**  | Browser `localStorage` (`project-schedule:state:v1`)                                             | Isolated per origin (`http://localhost:5173` vs `http://127.0.0.1:3456`). Automatically migrated when API starts. |
+
+**Path precedence** (identical across TypeScript & Jai CLIs):
+
+1. `--data <path>` CLI flag
+2. `SCHEDULE_DATA_FILE` environment variable
+3. Default standard path: `~/.project-schedule/schedule.json`
+
+**Inspect & safeguard**:
+
+- Run `sch path` (or `sch path --json`) anytime to see the exact active path, resolution source, and task count without modifying disk.
+- Connecting a browser with local tasks to a freshly initialized server **migrates your local tasks to the file** instead of overwriting them with sample tasks.
+- Existing files with invalid JSON are never silently overwritten with sample tasks.
+
+---
+
 ## Environment Variables
 
 | Variable             | Default                             | Purpose                                 |

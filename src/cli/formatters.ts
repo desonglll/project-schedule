@@ -55,6 +55,7 @@ export const CLI_HELP_TEXT = `sch — Project Schedule CLI (项目排期命令�
   delete <id>            删除任务
   clear-completed        清理所有已完成任务
   stats                  查看排期统计摘要
+  path                   查看当前数据文件存储路径、来源与任务数（不修改文件）
   openapi                导出 OpenAPI 3.1.0 JSON（可选 --out <path>）
   serve                  启动本地 HTTP API 与 OpenAPI 服务（--port 3456 --host 127.0.0.1）
   update [vX.Y.Z]        检查并升级 sch 到最新版本（支持 --check / --force / --out <路径>）

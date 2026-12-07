@@ -27,6 +27,7 @@ export function App() {
   const searchQuery = useTaskStore((state) => state.searchQuery);
   const lastSavedAt = useTaskStore((state) => state.lastSavedAt);
   const syncMode = useTaskStore((state) => state.syncMode);
+  const storagePath = useTaskStore((state) => state.storagePath);
   const highlightedTaskId = useTaskStore((state) => state.highlightedTaskId);
   const highlightSeq = useTaskStore((state) => state.highlightSeq);
   const toast = useTaskStore((state) => state.toast);
@@ -131,6 +132,7 @@ export function App() {
           now={now}
           lastSavedAt={lastSavedAt}
           syncMode={syncMode}
+          storagePath={storagePath}
           onImportJson={importTasksJson}
           onResetStarter={resetToStarterTasks}
           onSelectFilter={setFilter}

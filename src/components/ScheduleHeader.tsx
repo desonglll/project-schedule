@@ -1,4 +1,4 @@
-import { AlertCircle, Download, HardDrive, MoreHorizontal, RotateCcw, Upload } from 'lucide-react';
+import { AlertCircle, Download, MoreHorizontal, RotateCcw, Upload } from 'lucide-react';
 import { type ChangeEvent, useEffect, useRef, useState } from 'react';
 import { describeDeadline, formatLocalIsoDate } from '@/domain/deadline';
 import { isTaskCompleted, isTaskQueued, type ScheduleTask, type TaskFilter } from '@/domain/task';
@@ -7,12 +7,14 @@ import { useI18n } from '@/i18n/useI18n';
 import { serializeTasksForExport } from '@/storage/taskStorage';
 import { AppearanceMenu } from './AppearanceMenu';
 import { LanguageMenu } from './LanguageMenu';
+import { StorageStatusPopover } from './StorageStatusPopover';
 
 interface ScheduleHeaderProps {
   tasks: ScheduleTask[];
   now: Date;
   lastSavedAt: string | null;
   syncMode: 'local' | 'api';
+  storagePath: string | null;
   onImportJson: (rawJson: string) => number;
   onResetStarter: () => void;
   onSelectFilter: (filter: TaskFilter) => void;
@@ -24,6 +26,7 @@ export function ScheduleHeader({
   now,
   lastSavedAt,
   syncMode,
+  storagePath,
   onImportJson,
   onResetStarter,
   onSelectFilter,
@@ -110,19 +113,13 @@ export function ScheduleHeader({
             <h1 className="text-[var(--text-heading)] font-semibold tracking-tight text-ink-primary">
               {t.app.title}
             </h1>
-            <span className="inline-flex items-center gap-1 rounded-[var(--radius-pill)] border border-line bg-surface px-2 py-0.5 text-[var(--text-micro)] text-ink-muted">
-              <HardDrive className="h-3 w-3 shrink-0" />
-              <span className="sm:hidden">
-                {syncMode === 'api' ? t.app.syncApiShort : t.app.syncLocalShort}
-              </span>
-              <span className="hidden sm:inline">
-                {syncMode === 'api'
-                  ? t.app.syncApi
-                  : lastSavedAt
-                    ? t.app.syncSaved
-                    : t.app.syncLocal}
-              </span>
-            </span>
+            <StorageStatusPopover
+              syncMode={syncMode}
+              storagePath={storagePath}
+              lastSavedAt={lastSavedAt}
+              onExportJson={handleExport}
+              onNotify={onNotify}
+            />
           </div>
           <p className="text-[var(--text-caption)] text-ink-secondary">
             {todayFormatted}

@@ -144,6 +144,21 @@ export const zhCNMessages: MessageCatalog = {
     panelTitle: '界面语言',
     closeAria: '关闭语言菜单',
   },
+  storage: {
+    badgeTitle: '查看数据存储位置与同步状态',
+    panelTitle: '数据存储位置',
+    closeAria: '关闭数据存储信息',
+    modeApiTitle: '已同步至标准本地文件（Web / CLI / API 共享）',
+    modeLocalTitle: '仅保存在当前浏览器 localStorage（按域名端口隔离）',
+    activeFileLabel: '当前文件路径',
+    standardFileLabel: '标准共享路径',
+    browserStorageLabel: '浏览器缓存键',
+    localOnlyHint:
+      '运行 "sch serve" 或 "bun run server" 即可自动同步到标准文件，首次连接会保留本地任务不覆盖。',
+    copyPath: '复制路径',
+    copied: '已复制',
+    exportBackup: '导出 JSON 备份',
+  },
   toast: {
     undo: '撤销',
     dismissAria: '关闭提示',
@@ -158,5 +173,8 @@ export const zhCNMessages: MessageCatalog = {
     importedTasks: (count) => `已导入 ${count} 条排期任务`,
     resetStarter: '已恢复示例排期数据',
     undone: '已撤销上一步操作',
+    migratedToFile: '已将浏览器本地任务自动迁移至标准排期文件',
+    mergedLocalTasks: (count) => `已同步并保留 ${count} 条离线本地任务`,
+    copiedPath: '已复制存储路径',
   },
 };

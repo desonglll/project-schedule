@@ -105,14 +105,14 @@ resolve_or_exit :: (tasks: [] Schedule_Task, id_or_prefix: string, json_mode: bo
 handle_edit_task :: (
     opts: Cli_Options,
     id: string,
-    data_file: string,
+    loc: Data_File_Resolution,
     now_ms: s64,
     tz_offset_min: s64,
 ) {
     if opts.title.count == 0 && opts.deadline.count == 0 && opts.status.count == 0 {
         emit_error_and_exit("MISSING_ARGUMENT", "请至少指定 --title / --deadline / --status 之一", opts.json);
     }
-    tasks := read_tasks_from_file(data_file, now_ms, tz_offset_min);
+    tasks := read_tasks_from_file(loc.data_file, now_ms, tz_offset_min, loc.source, opts.json);
     idx := resolve_or_exit(tasks, id, opts.json);
     now_iso := format_utc_iso_from_ms(now_ms);
     target := *tasks[idx];
@@ -136,7 +136,7 @@ handle_edit_task :: (
     }
 
     target_id := target.id;
-    write_tasks_to_file(data_file, tasks, now_ms, tz_offset_min);
+    write_tasks_to_file(loc.data_file, tasks, now_ms, tz_offset_min);
     final_idx := resolve_or_exit(tasks, target_id, opts.json);
     final_task := tasks[final_idx];
 
@@ -176,10 +176,18 @@ main :: () {
     now_ms := now_unix_ms();
     tz_offset_min := get_local_tz_offset_minutes();
     now_iso := format_utc_iso_from_ms(now_ms);
-    data_file := resolve_data_file_path(opts.data_file);
+    loc := resolve_data_file_location(opts.data_file);
+    data_file := loc.data_file;
+
+    if cmd == "path" || cmd == "info" || cmd == "where" {
+        info := inspect_data_file_location(opts.data_file, now_ms, tz_offset_min);
+        if opts.json print("%\n", encode_data_file_info_envelope(info));
+        else print("%\n", format_data_file_info_text(info));
+        return;
+    }
 
     if cmd == "list" {
-        tasks := read_tasks_from_file(data_file, now_ms, tz_offset_min);
+        tasks := read_tasks_from_file(data_file, now_ms, tz_offset_min, loc.source, opts.json);
         sort_tasks_for_schedule(tasks, tz_offset_min);
 
         filtered: [..] Schedule_Task;
@@ -230,7 +238,7 @@ main :: () {
             active_status = st;
         }
 
-        tasks := read_tasks_from_file(data_file, now_ms, tz_offset_min);
+        tasks := read_tasks_from_file(data_file, now_ms, tz_offset_min, loc.source, opts.json);
         new_id := generate_task_id();
         new_task := Schedule_Task.{
             id = new_id,
@@ -256,7 +264,7 @@ main :: () {
 
     if cmd == "get" {
         if opts.positionals.count < 2 emit_error_and_exit("MISSING_ARGUMENT", "缺少必要参数：id", opts.json);
-        tasks := read_tasks_from_file(data_file, now_ms, tz_offset_min);
+        tasks := read_tasks_from_file(data_file, now_ms, tz_offset_min, loc.source, opts.json);
         idx := resolve_or_exit(tasks, opts.positionals[1], opts.json);
         if opts.json print("%\n", encode_single_task_envelope("task", tasks[idx]));
         else print("%\n", format_task_line(tasks[idx], now_ms, tz_offset_min));
@@ -265,7 +273,7 @@ main :: () {
 
     if cmd == "edit" {
         if opts.positionals.count < 2 emit_error_and_exit("MISSING_ARGUMENT", "缺少必要参数：id", opts.json);
-        handle_edit_task(opts, opts.positionals[1], data_file, now_ms, tz_offset_min);
+        handle_edit_task(opts, opts.positionals[1], loc, now_ms, tz_offset_min);
         return;
     }
 
@@ -273,7 +281,7 @@ main :: () {
         has_task_patch := opts.title.count > 0 || opts.deadline.count > 0 || opts.status.count > 0;
         first_arg := ifx opts.positionals.count > 1 then opts.positionals[1] else "";
         if cmd == "update" && first_arg.count > 0 && !looks_like_semver_tag(first_arg) && has_task_patch {
-            handle_edit_task(opts, first_arg, data_file, now_ms, tz_offset_min);
+            handle_edit_task(opts, first_arg, loc, now_ms, tz_offset_min);
             return;
         }
         target_ver := opts.target_version;
@@ -286,7 +294,7 @@ main :: () {
         if opts.positionals.count < 3 emit_error_and_exit("MISSING_ARGUMENT", "用法：sch status <id> <todo|in_progress|done>", opts.json);
         st, ok := parse_task_status(opts.positionals[2]);
         if !ok emit_error_and_exit("VALIDATION_ERROR", "状态必须是 todo / in_progress / done", opts.json);
-        tasks := read_tasks_from_file(data_file, now_ms, tz_offset_min);
+        tasks := read_tasks_from_file(data_file, now_ms, tz_offset_min, loc.source, opts.json);
         idx := resolve_or_exit(tasks, opts.positionals[1], opts.json);
         target_id := tasks[idx].id;
         transition_task_status(*tasks[idx], st, now_iso);
@@ -299,7 +307,7 @@ main :: () {
 
     if cmd == "done" || cmd == "reopen" || cmd == "toggle" {
         if opts.positionals.count < 2 emit_error_and_exit("MISSING_ARGUMENT", "缺少必要参数：id", opts.json);
-        tasks := read_tasks_from_file(data_file, now_ms, tz_offset_min);
+        tasks := read_tasks_from_file(data_file, now_ms, tz_offset_min, loc.source, opts.json);
         idx := resolve_or_exit(tasks, opts.positionals[1], opts.json);
         target_id := tasks[idx].id;
         if cmd == "done" transition_task_status(*tasks[idx], .DONE, now_iso);
@@ -313,7 +321,7 @@ main :: () {
 
     if cmd == "jump" {
         if opts.positionals.count < 2 emit_error_and_exit("MISSING_ARGUMENT", "缺少必要参数：id", opts.json);
-        tasks := read_tasks_from_file(data_file, now_ms, tz_offset_min);
+        tasks := read_tasks_from_file(data_file, now_ms, tz_offset_min, loc.source, opts.json);
         idx := resolve_or_exit(tasks, opts.positionals[1], opts.json);
         target_id := tasks[idx].id;
         pos := ifx opts.has_position then opts.position else 0;
@@ -327,7 +335,7 @@ main :: () {
 
     if cmd == "release" {
         if opts.positionals.count < 2 emit_error_and_exit("MISSING_ARGUMENT", "缺少必要参数：id", opts.json);
-        tasks := read_tasks_from_file(data_file, now_ms, tz_offset_min);
+        tasks := read_tasks_from_file(data_file, now_ms, tz_offset_min, loc.source, opts.json);
         idx := resolve_or_exit(tasks, opts.positionals[1], opts.json);
         target_id := tasks[idx].id;
         release_task_from_queue(tasks, target_id, now_iso, tz_offset_min);
@@ -346,7 +354,7 @@ main :: () {
         else if dir == "down" delta = 1;
         else emit_error_and_exit("VALIDATION_ERROR", "方向必须是 up 或 down", opts.json);
 
-        tasks := read_tasks_from_file(data_file, now_ms, tz_offset_min);
+        tasks := read_tasks_from_file(data_file, now_ms, tz_offset_min, loc.source, opts.json);
         idx := resolve_or_exit(tasks, opts.positionals[1], opts.json);
         target_id := tasks[idx].id;
         ok := move_queued_task(tasks, target_id, delta, now_iso, tz_offset_min);
@@ -360,7 +368,7 @@ main :: () {
 
     if cmd == "delete" {
         if opts.positionals.count < 2 emit_error_and_exit("MISSING_ARGUMENT", "缺少必要参数：id", opts.json);
-        tasks := read_tasks_from_file(data_file, now_ms, tz_offset_min);
+        tasks := read_tasks_from_file(data_file, now_ms, tz_offset_min, loc.source, opts.json);
         idx := resolve_or_exit(tasks, opts.positionals[1], opts.json);
         deleted := tasks[idx];
         array_ordered_remove_by_index(*tasks, idx);
@@ -371,7 +379,7 @@ main :: () {
     }
 
     if cmd == "clear-completed" {
-        tasks := read_tasks_from_file(data_file, now_ms, tz_offset_min);
+        tasks := read_tasks_from_file(data_file, now_ms, tz_offset_min, loc.source, opts.json);
         remaining: [..] Schedule_Task;
         for tasks {
             if it.status != .DONE array_add(*remaining, it);
@@ -384,7 +392,7 @@ main :: () {
     }
 
     if cmd == "stats" {
-        tasks := read_tasks_from_file(data_file, now_ms, tz_offset_min);
+        tasks := read_tasks_from_file(data_file, now_ms, tz_offset_min, loc.source, opts.json);
         stats := compute_stats(tasks, now_ms, tz_offset_min);
         if opts.json print("%\n", encode_stats_envelope(stats));
         else print("%\n", format_stats_text(stats));

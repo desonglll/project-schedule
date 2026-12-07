@@ -3,7 +3,7 @@ import path from 'node:path';
 import { parseArgs } from 'node:util';
 import type { ScheduleTask, TaskFilter, TaskStatus } from '../domain/task.ts';
 import { APP_NAME, APP_VERSION, CLI_NAME } from '../domain/version.ts';
-import { FileTaskStore } from '../server/fileStore.ts';
+import { FileTaskStore, inspectDataFileLocation } from '../server/fileStore.ts';
 import { startScheduleServer } from '../server/index.ts';
 import { buildOpenApiSpec } from '../server/openapi.ts';
 import { ScheduleService, type ScheduleStats, ServiceError } from '../server/service.ts';
@@ -431,6 +431,49 @@ export async function runCli(
             )
           : await service.clearCompleted();
         emit(result, `已清理 ${result.removedCount} 条已完成任务`);
+        return 0;
+      }
+
+      case 'path':
+      case 'info':
+      case 'where': {
+        if (runtime.apiUrl) {
+          const health = await callRemoteApi<{
+            dataFile?: string;
+            defaultDataFile?: string;
+            storageSource?: 'flag' | 'env' | 'default';
+          }>(runtime.apiUrl, '/health');
+          const listRes = await callRemoteApi<{ count: number }>(runtime.apiUrl, '/api/v1/tasks');
+          const info = {
+            dataFile: health.dataFile ?? '',
+            defaultDataFile: health.defaultDataFile ?? health.dataFile ?? '',
+            source: health.storageSource ?? 'default',
+            exists: true,
+            taskCount: listRes.count,
+            apiUrl: runtime.apiUrl,
+          };
+          emit(
+            info,
+            [
+              `Data file: ${info.dataFile}`,
+              `API URL:   ${info.apiUrl}`,
+              `Source:    ${info.source}`,
+              `Tasks:     ${info.taskCount}`,
+            ].join('\n'),
+          );
+          return 0;
+        }
+        const info = await inspectDataFileLocation(runtime.dataFile);
+        emit(
+          info,
+          [
+            `Data file: ${info.dataFile}`,
+            `Default:   ${info.defaultDataFile}`,
+            `Source:    ${info.source}`,
+            `Exists:    ${info.exists ? `yes (${info.taskCount} tasks)` : 'no (will initialize on first command)'}`,
+            'Override:  --data <path> or SCHEDULE_DATA_FILE',
+          ].join('\n'),
+        );
         return 0;
       }
 

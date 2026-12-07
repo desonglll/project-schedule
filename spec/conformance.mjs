@@ -42,6 +42,13 @@ try {
   assert.equal(ver.package, 'project-schedule');
   assert.ok(ver.version);
 
+  // 1b. Path inspection before creation (must be read-only & report exists=false)
+  const pathBefore = runJson(['path']);
+  assert.equal(pathBefore.dataFile, dataFile);
+  assert.equal(pathBefore.source, 'flag');
+  assert.equal(pathBefore.exists, false);
+  assert.equal(pathBefore.taskCount, 0);
+
   // 2. Add tasks (date-only, timed, jumped)
   const tLate = runJson(['add', '远期规划任务', '--deadline', '2026-12-28']);
   assert.equal(tLate.task.deadline, '2026-12-28');
@@ -132,7 +139,13 @@ try {
   const errJson = JSON.parse(errRes.stderr);
   assert.equal(errJson.error.code, 'TASK_NOT_FOUND');
 
-  console.log(`PASS: CLI conformance suite passed for "${cliArgs.join(' ')}" (10/10 checks)`);
+  // 11. Path inspection after persistence (reports exists=true & taskCount)
+  const pathAfter = runJson(['path']);
+  assert.equal(pathAfter.dataFile, dataFile);
+  assert.equal(pathAfter.exists, true);
+  assert.equal(pathAfter.taskCount, rawDisk.tasks.length);
+
+  console.log(`PASS: CLI conformance suite passed for "${cliArgs.join(' ')}" (11/11 checks)`);
 } finally {
   rmSync(tmpDir, { recursive: true, force: true });
 }

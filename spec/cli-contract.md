@@ -4,8 +4,12 @@
 
 ## 1. 数据文件与配置契约
 
-- 默认数据路径：`~/.project-schedule/schedule.json`
-- 覆盖优先级：`--data <path>` > `SCHEDULE_DATA_FILE` 环境变量 > 默认路径
+- **标准数据路径（Canonical Path）**：
+  - macOS / Linux：`~/.project-schedule/schedule.json`
+  - Windows：`%USERPROFILE%\.project-schedule\schedule.json`
+- **覆盖优先级**：`--data <path>` > `SCHEDULE_DATA_FILE` 环境变量 > 默认标准路径
+- **历史路径自动迁移**：仅当使用默认标准路径且 `~/.project-schedule/schedule.json` 尚不存在时，若当前工作目录存在合法的 `./data/schedule.json`，自动迁移至标准路径。
+- **防误覆写保护**：若目标文件已存在但 JSON 损坏或 schema 不匹配，必须报错退出（错误码 `CORRUPT_DATA_FILE`），禁止静默用示例数据覆盖用户文件。
 - 落盘必须原子写（同目录临时文件 + rename），严格符合 [schedule-data.schema.json](./schedule-data.schema.json)
 - 排序规则（单一真相源）：
   1. 未完成且 `queueOrder != null` 的插队任务排最前，按 `queueOrder` 升序；
@@ -39,4 +43,5 @@
 | `sch delete <id>`                                                        | 删除任务                 | `{"deleted":{...}}`                                                                                                     |
 | `sch clear-completed`                                                    | 清空已完成               | `{"removedCount":N,"tasks":[...]}`                                                                                      |
 | `sch stats`                                                              | 统计摘要                 | `{"stats":{"total":...,"active":...,"inProgress":...,"todo":...,"done":...,"queued":...,"overdue":...,"dueToday":...}}` |
+| `sch path` (`info` / `where`)                                            | 查看数据文件路径（只读） | `{"dataFile":"...","defaultDataFile":"...","source":"flag\|env\|default","exists":true,"taskCount":N}`                  |
 | `sch update [--check] [--force] [vX.Y.Z]`                                | 自更新 CLI               | `{"currentVersion":...,"latestVersion":...,"upToDate":...,"updated":...}`                                               |

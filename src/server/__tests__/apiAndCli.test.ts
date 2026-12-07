@@ -1,10 +1,11 @@
-import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import type { AddressInfo } from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { runCli } from '../../cli/index.ts';
 import { APP_VERSION } from '../../domain/version.ts';
+import { FileTaskStore } from '../fileStore.ts';
 import { createScheduleServer } from '../router.ts';
 
 describe('REST API, OpenAPI 3.1, and CLI integration', () => {
@@ -29,6 +30,17 @@ describe('REST API, OpenAPI 3.1, and CLI integration', () => {
     const baseUrl = `http://127.0.0.1:${port}`;
 
     try {
+      const healthRes = await fetch(`${baseUrl}/health`);
+      expect(healthRes.status).toBe(200);
+      const health = (await healthRes.json()) as {
+        ok: boolean;
+        dataFile: string;
+        storageSource: string;
+      };
+      expect(health.ok).toBe(true);
+      expect(health.dataFile).toBe(dataFile);
+      expect(health.storageSource).toBe('flag');
+
       const openapiRes = await fetch(`${baseUrl}/openapi.json`);
       expect(openapiRes.status).toBe(200);
       const spec = (await openapiRes.json()) as { openapi: string; paths: Record<string, unknown> };
@@ -80,6 +92,19 @@ describe('REST API, OpenAPI 3.1, and CLI integration', () => {
       stderr: (text: string) => err.push(text),
     };
 
+    const pathBeforeCode = await runCli(['path', '--data', dataFile, '--json'], io);
+    expect(pathBeforeCode).toBe(0);
+    const pathBefore = JSON.parse(out.pop() ?? '{}') as {
+      dataFile: string;
+      source: string;
+      exists: boolean;
+      taskCount: number;
+    };
+    expect(pathBefore.dataFile).toBe(dataFile);
+    expect(pathBefore.source).toBe('flag');
+    expect(pathBefore.exists).toBe(false);
+    expect(pathBefore.taskCount).toBe(0);
+
     const addCode = await runCli(
       ['add', 'CLI 创建的任务', '--deadline', '+3h', '--jump', '--data', dataFile, '--json'],
       io,
@@ -106,6 +131,12 @@ describe('REST API, OpenAPI 3.1, and CLI integration', () => {
     expect(spec.openapi).toBe('3.1.0');
     expect(spec.info.version).toBe(APP_VERSION);
 
+    const pathAfterCode = await runCli(['path', '--data', dataFile, '--json'], io);
+    expect(pathAfterCode).toBe(0);
+    const pathAfter = JSON.parse(out.pop() ?? '{}') as { exists: boolean; taskCount: number };
+    expect(pathAfter.exists).toBe(true);
+    expect(pathAfter.taskCount).toBeGreaterThanOrEqual(5);
+
     const versionCode = await runCli(['--version', '--json'], io);
     expect(versionCode).toBe(0);
     const versionInfo = JSON.parse(out.pop() ?? '{}') as {
@@ -118,5 +149,14 @@ describe('REST API, OpenAPI 3.1, and CLI integration', () => {
       version: string;
     };
     expect(versionInfo).toEqual({ name: 'sch', package: pkg.name, version: pkg.version });
+  });
+
+  it('refuses to overwrite an existing corrupted schedule data file', async () => {
+    const dataFile = await createTempDataFile();
+    await writeFile(dataFile, '{corrupted-json', 'utf8');
+    const store = new FileTaskStore(dataFile);
+
+    await expect(store.readTasks()).rejects.toThrow(/refusing to overwrite/i);
+    expect(await readFile(dataFile, 'utf8')).toBe('{corrupted-json');
   });
 });

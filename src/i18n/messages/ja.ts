@@ -144,6 +144,21 @@ export const jaMessages: MessageCatalog = {
     panelTitle: '表示言語',
     closeAria: '言語メニューを閉じる',
   },
+  storage: {
+    badgeTitle: 'データ保存先と同期状態を確認',
+    panelTitle: 'データ保存先',
+    closeAria: '保存先情報を閉じる',
+    modeApiTitle: '標準ローカルファイルと同期中（Web / CLI / API 共有）',
+    modeLocalTitle: 'ブラウザの localStorage のみに保存（オリジン単位で分離）',
+    activeFileLabel: '使用中のファイル',
+    standardFileLabel: '標準共有パス',
+    browserStorageLabel: 'ブラウザキー',
+    localOnlyHint:
+      '"sch serve" または "bun run server" を起動すると標準ファイルと自動同期します（ローカルタスクは保持されます）。',
+    copyPath: 'パスをコピー',
+    copied: 'コピー済み',
+    exportBackup: 'JSON バックアップを出力',
+  },
   toast: {
     undo: '元に戻す',
     dismissAria: '通知を閉じる',
@@ -158,5 +173,8 @@ export const jaMessages: MessageCatalog = {
     importedTasks: (count) => `${count} 件のタスクを読み込みました`,
     resetStarter: 'サンプルデータに戻しました',
     undone: '直前の操作を取り消しました',
+    migratedToFile: 'ブラウザのローカルタスクを標準ファイルへ移行しました',
+    mergedLocalTasks: (count) => `同期し、オフラインのローカルタスク ${count} 件を保持しました`,
+    copiedPath: '保存先パスをコピーしました',
   },
 };

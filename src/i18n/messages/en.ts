@@ -147,6 +147,21 @@ export const enMessages: MessageCatalog = {
     panelTitle: 'Language',
     closeAria: 'Close language menu',
   },
+  storage: {
+    badgeTitle: 'View data storage location and sync status',
+    panelTitle: 'Data Storage',
+    closeAria: 'Close data storage info',
+    modeApiTitle: 'Synced with standard local file (shared with CLI & API)',
+    modeLocalTitle: 'Saved in browser localStorage only (isolated per origin)',
+    activeFileLabel: 'Active file',
+    standardFileLabel: 'Standard shared path',
+    browserStorageLabel: 'Browser key',
+    localOnlyHint:
+      'Run "sch serve" or "bun run server" to sync automatically with the standard file. Local tasks are preserved on first sync.',
+    copyPath: 'Copy path',
+    copied: 'Copied',
+    exportBackup: 'Export JSON backup',
+  },
   toast: {
     undo: 'Undo',
     dismissAria: 'Dismiss notification',
@@ -161,5 +176,9 @@ export const enMessages: MessageCatalog = {
     importedTasks: (count) => `Imported ${count} ${count === 1 ? 'task' : 'tasks'}`,
     resetStarter: 'Reset to sample tasks',
     undone: 'Reverted last action',
+    migratedToFile: 'Migrated local browser tasks to shared schedule file',
+    mergedLocalTasks: (count) =>
+      `Synced and kept ${count} offline local ${count === 1 ? 'task' : 'tasks'}`,
+    copiedPath: 'Storage path copied',
   },
 };

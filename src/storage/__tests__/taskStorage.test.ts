@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { createScheduleTask } from '@/domain/task';
+import { createScheduleTask, createStarterTasks } from '@/domain/task';
+import { reconcileScheduleSync } from '@/storage/syncReconcile';
 import {
   type KeyValueStorage,
   loadScheduleState,
   parseImportedTasks,
+  STORAGE_BACKUP_KEY,
   STORAGE_KEY,
   saveScheduleState,
   serializeTasksForExport,
@@ -43,13 +45,31 @@ describe('taskStorage', () => {
     expect(loaded.tasks[0]?.queueOrder).toBe(0);
   });
 
-  it('falls back safely when stored data is corrupted', () => {
+  it('backs up corrupted JSON and recovers valid tasks when partially malformed', () => {
     const storage = new MemoryStorage();
     storage.setItem(STORAGE_KEY, '{not-valid-json');
 
     const loaded = loadScheduleState(storage);
     expect(loaded.tasks.length).toBeGreaterThan(0);
     expect(loaded.filter).toBe('all');
+    expect(storage.getItem(STORAGE_BACKUP_KEY)).toBe('{not-valid-json');
+
+    const validTask = createScheduleTask(
+      { title: '保留的有效任务', deadline: '2026-12-18' },
+      '2026-12-07T10:00:00.000Z',
+      'valid-1',
+    );
+    const partialPayload = JSON.stringify({
+      version: 1,
+      tasks: [validTask, { id: '', title: '' }],
+    });
+    storage.setItem(STORAGE_KEY, partialPayload);
+
+    const recovered = loadScheduleState(storage);
+    expect(recovered.tasks).toHaveLength(1);
+    expect(recovered.tasks[0]?.id).toBe('valid-1');
+    expect(recovered.dirtySinceApiSync).toBe(true);
+    expect(storage.getItem(STORAGE_BACKUP_KEY)).toBe(partialPayload);
   });
 
   it('round-trips JSON export and import with schema validation', () => {
@@ -64,5 +84,67 @@ describe('taskStorage', () => {
     expect(imported).toHaveLength(1);
     expect(imported[0]?.id).toBe('export-1');
     expect(() => parseImportedTasks('{"tasks": [{"id": ""}]}')).toThrow();
+  });
+});
+
+describe('reconcileScheduleSync', () => {
+  it('migrates local browser tasks when connecting to a freshly initialized server file', () => {
+    const localUserTask = createScheduleTask(
+      { title: '对一下 minutex 热词', deadline: '2026-12-10' },
+      '2026-12-07T10:00:00.000Z',
+      'user-1',
+    );
+    const remoteStarter = createStarterTasks(new Date('2026-12-07T12:00:00.000Z'));
+
+    const res = reconcileScheduleSync({
+      localTasks: [localUserTask],
+      remoteTasks: remoteStarter,
+      dirtySinceApiSync: false,
+    });
+    expect(res.action).toBe('push_local');
+    expect(res.tasks.map((t) => t.id)).toEqual(['user-1']);
+  });
+
+  it('merges offline local tasks when dirtySinceApiSync is true', () => {
+    const remoteTask = createScheduleTask(
+      { title: 'CLI 任务', deadline: '2026-12-11' },
+      '2026-12-07T10:00:00.000Z',
+      'cli-1',
+    );
+    const offlineTask = createScheduleTask(
+      { title: '离线浏览器任务', deadline: '2026-12-12' },
+      '2026-12-07T11:00:00.000Z',
+      'web-offline-1',
+    );
+
+    const res = reconcileScheduleSync({
+      localTasks: [remoteTask, offlineTask],
+      remoteTasks: [remoteTask],
+      dirtySinceApiSync: true,
+    });
+    expect(res.action).toBe('merge_and_push');
+    expect(res.mergedCount).toBe(1);
+    expect(res.tasks.map((t) => t.id).sort()).toEqual(['cli-1', 'web-offline-1']);
+  });
+
+  it('trusts remote source of truth when browser has no unsynced edits', () => {
+    const keptTask = createScheduleTask(
+      { title: '保留任务', deadline: '2026-12-11' },
+      '2026-12-07T10:00:00.000Z',
+      'cli-1',
+    );
+    const deletedInCli = createScheduleTask(
+      { title: '已在 CLI 删除', deadline: '2026-12-12' },
+      '2026-12-07T11:00:00.000Z',
+      'cli-deleted',
+    );
+
+    const res = reconcileScheduleSync({
+      localTasks: [keptTask, deletedInCli],
+      remoteTasks: [keptTask],
+      dirtySinceApiSync: false,
+    });
+    expect(res.action).toBe('adopt_remote');
+    expect(res.tasks.map((t) => t.id)).toEqual(['cli-1']);
   });
 });
