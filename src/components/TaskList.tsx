@@ -2,6 +2,8 @@ import {
   closestCenter,
   DndContext,
   type DragEndEvent,
+  DragOverlay,
+  type DragStartEvent,
   KeyboardSensor,
   PointerSensor,
   useSensor,
@@ -12,24 +14,30 @@ import {
   sortableKeyboardCoordinates,
   verticalListSortingStrategy,
 } from '@dnd-kit/sortable';
-import {
-  ArrowUpToLine,
-  CalendarClock,
-  CheckCircle2,
-  ChevronDown,
-  ChevronRight,
-  Inbox,
-} from 'lucide-react';
+import { ArrowUpToLine, CalendarClock, CheckCircle2, ChevronRight, Inbox } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { formatLocalIsoDate } from '@/domain/deadline';
-import { partitionScheduleTasks } from '@/domain/scheduleSort';
-import type { ScheduleTask, TaskFilter, TaskStatus, UpdateTaskPatch } from '@/domain/task';
+import {
+  partitionScheduleTasks,
+  QUEUE_DROP_ZONE_ID,
+  SCHEDULE_DROP_ZONE_ID,
+} from '@/domain/scheduleSort';
+import {
+  isTaskQueued,
+  type ScheduleTask,
+  type TaskFilter,
+  type TaskStatus,
+  type UpdateTaskPatch,
+} from '@/domain/task';
+import { DroppableSection, EmptyQueueDropHint, TaskDragPreview } from './TaskDragPrimitives';
 import { TaskRow } from './TaskRow';
 
 interface TaskListProps {
   tasks: ScheduleTask[];
   filter: TaskFilter;
   searchQuery: string;
+  highlightedTaskId: string | null;
+  highlightSeq: number;
   onToggleComplete: (taskId: string) => void;
   onSetStatus: (taskId: string, status: TaskStatus) => void;
   onUpdateTask: (taskId: string, patch: UpdateTaskPatch) => void;
@@ -44,6 +52,8 @@ export function TaskList({
   tasks,
   filter,
   searchQuery,
+  highlightedTaskId,
+  highlightSeq,
   onToggleComplete,
   onSetStatus,
   onUpdateTask,
@@ -54,10 +64,11 @@ export function TaskList({
   onReorderByDrop,
 }: TaskListProps) {
   const [completedExpanded, setCompletedExpanded] = useState(true);
+  const [draggingId, setDraggingId] = useState<string | null>(null);
   const todayIso = useMemo(() => formatLocalIsoDate(), []);
 
   const sensors = useSensors(
-    useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
+    useSensor(PointerSensor, { activationConstraint: { distance: 5 } }),
     useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
   );
 
@@ -93,15 +104,28 @@ export function TaskList({
     [queued, scheduled],
   );
 
-  // Only allow drag-reordering when viewing unfiltered active items to avoid ambiguous drops
+  const draggingTask = useMemo(
+    () => (draggingId ? (tasks.find((t) => t.id === draggingId) ?? null) : null),
+    [tasks, draggingId],
+  );
+
   const dragEnabled = !normalizedQuery && (filter === 'all' || filter === 'active');
 
+  const handleDragStart = (event: DragStartEvent) => {
+    setDraggingId(String(event.active.id));
+  };
+
   const handleDragEnd = (event: DragEndEvent) => {
+    setDraggingId(null);
     const { active, over } = event;
     if (!over || active.id === over.id) {
       return;
     }
     onReorderByDrop(String(active.id), String(over.id));
+  };
+
+  const handleDragCancel = () => {
+    setDraggingId(null);
   };
 
   if (visibleTasks.length === 0) {
@@ -113,29 +137,44 @@ export function TaskList({
         </p>
         <p className="mt-1 text-[var(--text-caption)] text-ink-muted">
           {normalizedQuery
-            ? '试试更换关键词，或清空搜索条件查看全部排期。'
-            : '在上方输入框添加新任务并选择截止日期，列表会自动按排期整理。'}
+            ? '试试更换关键词，或按 Esc 清空搜索查看全部排期。'
+            : '按 N 快速聚焦上方输入框，添加任务后列表会自动按截止日期排期。'}
         </p>
       </div>
     );
   }
 
+  const showEmptyQueueDropHint =
+    dragEnabled && draggingTask !== null && !isTaskQueued(draggingTask) && queued.length === 0;
+
   return (
     <div className="space-y-4">
       {(queued.length > 0 || scheduled.length > 0) && (
-        <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
+        <DndContext
+          sensors={sensors}
+          collisionDetection={closestCenter}
+          onDragStart={handleDragStart}
+          onDragEnd={handleDragEnd}
+          onDragCancel={handleDragCancel}
+        >
           <SortableContext items={activeSortableIds} strategy={verticalListSortingStrategy}>
             <div className="space-y-4">
+              {showEmptyQueueDropHint && <EmptyQueueDropHint />}
+
               {queued.length > 0 && (
-                <section className="overflow-hidden rounded-[var(--radius-card)] border border-queue-line bg-surface shadow-[var(--shadow-card)]">
-                  <div className="flex items-center justify-between border-b border-queue-line/70 bg-queue-bg/70 px-3.5 py-2">
+                <DroppableSection
+                  id={QUEUE_DROP_ZONE_ID}
+                  activeTone="queue"
+                  className="rounded-[var(--radius-card)] border border-queue-line bg-surface shadow-[var(--shadow-card)] transition-colors"
+                >
+                  <div className="flex items-center justify-between rounded-t-[var(--radius-card)] border-b border-queue-line/70 bg-queue-bg/75 px-3.5 py-2">
                     <div className="flex items-center gap-1.5 text-[var(--text-caption)] font-medium text-queue-fg">
                       <ArrowUpToLine className="h-3.5 w-3.5" />
                       <span>插队优先队列</span>
                       <span className="tabular-nums opacity-75">({queued.length})</span>
                     </div>
                     <span className="text-[var(--text-micro)] text-queue-fg/80">
-                      {dragEnabled ? '支持拖拽或按钮调整优先顺位' : '置顶于自动排期之前'}
+                      {dragEnabled ? '拖拽可调序或拖出恢复排期' : '置顶于自动排期之前'}
                     </span>
                   </div>
                   <ul className="divide-y divide-line">
@@ -147,6 +186,8 @@ export function TaskList({
                         queuedIndex={index}
                         queuedCount={queued.length}
                         sortable={dragEnabled}
+                        isHighlighted={highlightedTaskId === task.id}
+                        highlightSeq={highlightSeq}
                         onToggleComplete={onToggleComplete}
                         onSetStatus={onSetStatus}
                         onUpdateTask={onUpdateTask}
@@ -157,19 +198,27 @@ export function TaskList({
                       />
                     ))}
                   </ul>
-                </section>
+                </DroppableSection>
               )}
 
               {scheduled.length > 0 && (
-                <section className="overflow-hidden rounded-[var(--radius-card)] border border-line bg-surface shadow-[var(--shadow-card)]">
-                  <div className="flex items-center justify-between border-b border-line bg-surface-subtle px-3.5 py-2">
+                <DroppableSection
+                  id={SCHEDULE_DROP_ZONE_ID}
+                  activeTone="schedule"
+                  className="rounded-[var(--radius-card)] border border-line bg-surface shadow-[var(--shadow-card)] transition-colors"
+                >
+                  <div className="flex items-center justify-between rounded-t-[var(--radius-card)] border-b border-line bg-surface-subtle px-3.5 py-2">
                     <div className="flex items-center gap-1.5 text-[var(--text-caption)] font-medium text-ink-secondary">
                       <CalendarClock className="h-3.5 w-3.5" />
                       <span>按截止日期排期</span>
                       <span className="tabular-nums text-ink-muted">({scheduled.length})</span>
                     </div>
                     <span className="text-[var(--text-micro)] text-ink-muted">
-                      {dragEnabled ? '最早截止优先 · 向上拖拽或点「插队」可提前' : '最早截止优先'}
+                      {draggingTask && isTaskQueued(draggingTask)
+                        ? '松开即可移出插队，恢复按截止日期排序'
+                        : dragEnabled
+                          ? '最早截止优先 · 向上拖拽或点「插队」可提前'
+                          : '最早截止优先'}
                     </span>
                   </div>
                   <ul className="divide-y divide-line">
@@ -179,6 +228,8 @@ export function TaskList({
                         task={task}
                         todayIso={todayIso}
                         sortable={dragEnabled}
+                        isHighlighted={highlightedTaskId === task.id}
+                        highlightSeq={highlightSeq}
                         onToggleComplete={onToggleComplete}
                         onSetStatus={onSetStatus}
                         onUpdateTask={onUpdateTask}
@@ -189,10 +240,14 @@ export function TaskList({
                       />
                     ))}
                   </ul>
-                </section>
+                </DroppableSection>
               )}
             </div>
           </SortableContext>
+
+          <DragOverlay dropAnimation={{ duration: 180, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' }}>
+            {draggingTask ? <TaskDragPreview task={draggingTask} todayIso={todayIso} /> : null}
+          </DragOverlay>
         </DndContext>
       )}
 
@@ -201,14 +256,15 @@ export function TaskList({
           <button
             type="button"
             onClick={() => setCompletedExpanded((prev) => !prev)}
+            aria-expanded={completedExpanded}
             className="flex w-full items-center justify-between bg-surface-subtle px-3.5 py-2 text-left transition-colors hover:bg-surface-hover"
           >
             <div className="flex items-center gap-1.5 text-[var(--text-caption)] font-medium text-ink-secondary">
-              {completedExpanded ? (
-                <ChevronDown className="h-3.5 w-3.5 text-ink-muted" />
-              ) : (
-                <ChevronRight className="h-3.5 w-3.5 text-ink-muted" />
-              )}
+              <ChevronRight
+                className={`h-3.5 w-3.5 text-ink-muted transition-transform duration-200 ease-[var(--ease-spring)] ${
+                  completedExpanded ? 'rotate-90' : ''
+                }`}
+              />
               <CheckCircle2 className="h-3.5 w-3.5 text-done-fg" />
               <span>已完成</span>
               <span className="tabular-nums text-ink-muted">({completed.length})</span>
@@ -218,24 +274,32 @@ export function TaskList({
             </span>
           </button>
 
-          {completedExpanded && (
-            <ul className="divide-y divide-line border-t border-line">
-              {completed.map((task) => (
-                <TaskRow
-                  key={task.id}
-                  task={task}
-                  todayIso={todayIso}
-                  onToggleComplete={onToggleComplete}
-                  onSetStatus={onSetStatus}
-                  onUpdateTask={onUpdateTask}
-                  onDeleteTask={onDeleteTask}
-                  onJumpToFront={onJumpToFront}
-                  onReleaseFromQueue={onReleaseFromQueue}
-                  onMoveInQueue={onMoveInQueue}
-                />
-              ))}
-            </ul>
-          )}
+          <div
+            className={`grid transition-[grid-template-rows] duration-250 ease-[var(--ease-spring)] ${
+              completedExpanded ? 'grid-rows-[1fr]' : 'grid-rows-[0fr]'
+            }`}
+          >
+            <div className="overflow-hidden">
+              <ul className="divide-y divide-line border-t border-line">
+                {completed.map((task) => (
+                  <TaskRow
+                    key={task.id}
+                    task={task}
+                    todayIso={todayIso}
+                    isHighlighted={highlightedTaskId === task.id}
+                    highlightSeq={highlightSeq}
+                    onToggleComplete={onToggleComplete}
+                    onSetStatus={onSetStatus}
+                    onUpdateTask={onUpdateTask}
+                    onDeleteTask={onDeleteTask}
+                    onJumpToFront={onJumpToFront}
+                    onReleaseFromQueue={onReleaseFromQueue}
+                    onMoveInQueue={onMoveInQueue}
+                  />
+                ))}
+              </ul>
+            </div>
+          </div>
         </section>
       )}
     </div>

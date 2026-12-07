@@ -1,15 +1,35 @@
-import { FilterBar } from '@/components/FilterBar';
+import { useEffect, useMemo, useRef } from 'react';
+import { FilterBar, type FilterCounts } from '@/components/FilterBar';
 import { ScheduleHeader } from '@/components/ScheduleHeader';
 import { TaskComposer } from '@/components/TaskComposer';
 import { TaskList } from '@/components/TaskList';
+import { ToastBar } from '@/components/ToastBar';
 import { isTaskCompleted } from '@/domain/task';
 import { useTaskStore } from '@/store/useTaskStore';
+
+function isEditableElement(target: EventTarget | null): boolean {
+  if (!(target instanceof HTMLElement)) {
+    return false;
+  }
+  const tagName = target.tagName;
+  return (
+    tagName === 'INPUT' ||
+    tagName === 'TEXTAREA' ||
+    tagName === 'SELECT' ||
+    target.isContentEditable
+  );
+}
 
 export function App() {
   const tasks = useTaskStore((state) => state.tasks);
   const filter = useTaskStore((state) => state.filter);
   const searchQuery = useTaskStore((state) => state.searchQuery);
   const lastSavedAt = useTaskStore((state) => state.lastSavedAt);
+  const highlightedTaskId = useTaskStore((state) => state.highlightedTaskId);
+  const highlightSeq = useTaskStore((state) => state.highlightSeq);
+  const toast = useTaskStore((state) => state.toast);
+  const undoSnapshot = useTaskStore((state) => state.undoSnapshot);
+
   const addTask = useTaskStore((state) => state.addTask);
   const updateTask = useTaskStore((state) => state.updateTask);
   const deleteTask = useTaskStore((state) => state.deleteTask);
@@ -24,25 +44,81 @@ export function App() {
   const setSearchQuery = useTaskStore((state) => state.setSearchQuery);
   const importTasksJson = useTaskStore((state) => state.importTasksJson);
   const resetToStarterTasks = useTaskStore((state) => state.resetToStarterTasks);
+  const undoLastAction = useTaskStore((state) => state.undoLastAction);
+  const dismissToast = useTaskStore((state) => state.dismissToast);
+  const showNotice = useTaskStore((state) => state.showNotice);
 
-  const completedCount = tasks.filter(isTaskCompleted).length;
+  const composerInputRef = useRef<HTMLInputElement>(null);
+  const searchInputRef = useRef<HTMLInputElement>(null);
+
+  const filterCounts = useMemo<FilterCounts>(() => {
+    let done = 0;
+    let inProgress = 0;
+    let todo = 0;
+    for (const task of tasks) {
+      if (isTaskCompleted(task)) {
+        done += 1;
+      } else if (task.status === 'in_progress') {
+        inProgress += 1;
+      } else {
+        todo += 1;
+      }
+    }
+    return {
+      all: tasks.length,
+      active: tasks.length - done,
+      in_progress: inProgress,
+      todo,
+      done,
+    };
+  }, [tasks]);
+
+  useEffect(() => {
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'z' && !event.shiftKey) {
+        if (!isEditableElement(event.target) && undoSnapshot) {
+          event.preventDefault();
+          undoLastAction();
+        }
+        return;
+      }
+
+      if (event.metaKey || event.ctrlKey || event.altKey || isEditableElement(event.target)) {
+        return;
+      }
+
+      if (event.key.toLowerCase() === 'n') {
+        event.preventDefault();
+        composerInputRef.current?.focus();
+      } else if (event.key === '/') {
+        event.preventDefault();
+        searchInputRef.current?.focus();
+      }
+    };
+
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [undoLastAction, undoSnapshot]);
 
   return (
     <div className="min-h-screen bg-canvas text-ink-primary">
-      <main className="mx-auto flex w-full max-w-[880px] flex-col gap-5 px-4 py-8 sm:px-6 sm:py-10">
+      <main className="mx-auto flex w-full max-w-[880px] flex-col gap-5 px-4 pb-20 pt-8 sm:px-6 sm:pt-10">
         <ScheduleHeader
           tasks={tasks}
           lastSavedAt={lastSavedAt}
           onImportJson={importTasksJson}
           onResetStarter={resetToStarterTasks}
+          onSelectFilter={setFilter}
+          onNotify={showNotice}
         />
 
-        <TaskComposer onAddTask={addTask} />
+        <TaskComposer inputRef={composerInputRef} onAddTask={addTask} />
 
         <FilterBar
           filter={filter}
+          counts={filterCounts}
           searchQuery={searchQuery}
-          completedCount={completedCount}
+          searchInputRef={searchInputRef}
           onFilterChange={setFilter}
           onSearchChange={setSearchQuery}
           onClearCompleted={clearCompleted}
@@ -52,6 +128,8 @@ export function App() {
           tasks={tasks}
           filter={filter}
           searchQuery={searchQuery}
+          highlightedTaskId={highlightedTaskId}
+          highlightSeq={highlightSeq}
           onToggleComplete={toggleComplete}
           onSetStatus={setTaskStatus}
           onUpdateTask={updateTask}
@@ -62,6 +140,8 @@ export function App() {
           onReorderByDrop={reorderByDrop}
         />
       </main>
+
+      <ToastBar toast={toast} onUndo={undoLastAction} onDismiss={dismissToast} />
     </div>
   );
 }

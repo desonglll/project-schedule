@@ -1,5 +1,8 @@
 import { isTaskCompleted, isTaskQueued, type ScheduleTask, transitionTaskStatus } from './task';
 
+export const QUEUE_DROP_ZONE_ID = 'drop-zone:queued';
+export const SCHEDULE_DROP_ZONE_ID = 'drop-zone:scheduled';
+
 export interface ScheduleBuckets {
   /** Active tasks explicitly jumped ahead of automatic deadline sorting */
   queued: ScheduleTask[];
@@ -192,9 +195,20 @@ export function reorderActiveTaskByDrop(
 
   const { queued, scheduled } = partitionScheduleTasks(tasks);
   const activeTask = [...queued, ...scheduled].find((t) => t.id === activeId);
-  const overTask = [...queued, ...scheduled].find((t) => t.id === overId);
+  if (!activeTask) {
+    return [...tasks];
+  }
 
-  if (!activeTask || !overTask) {
+  if (overId === QUEUE_DROP_ZONE_ID) {
+    return jumpTaskInQueue(tasks, activeId, 0, nowIso);
+  }
+
+  if (overId === SCHEDULE_DROP_ZONE_ID) {
+    return isTaskQueued(activeTask) ? releaseTaskFromQueue(tasks, activeId, nowIso) : [...tasks];
+  }
+
+  const overTask = [...queued, ...scheduled].find((t) => t.id === overId);
+  if (!overTask) {
     return [...tasks];
   }
 

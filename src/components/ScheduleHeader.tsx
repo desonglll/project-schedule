@@ -1,7 +1,7 @@
-import { CheckCircle2, Download, HardDrive, MoreHorizontal, RotateCcw, Upload } from 'lucide-react';
+import { AlertCircle, Download, HardDrive, MoreHorizontal, RotateCcw, Upload } from 'lucide-react';
 import { type ChangeEvent, useEffect, useRef, useState } from 'react';
 import { describeDeadline, formatLocalIsoDate } from '@/domain/deadline';
-import { isTaskCompleted, isTaskQueued, type ScheduleTask } from '@/domain/task';
+import { isTaskCompleted, isTaskQueued, type ScheduleTask, type TaskFilter } from '@/domain/task';
 import { serializeTasksForExport } from '@/storage/taskStorage';
 
 interface ScheduleHeaderProps {
@@ -9,6 +9,8 @@ interface ScheduleHeaderProps {
   lastSavedAt: string | null;
   onImportJson: (rawJson: string) => number;
   onResetStarter: () => void;
+  onSelectFilter: (filter: TaskFilter) => void;
+  onNotify: (message: string, tone?: 'default' | 'success' | 'warning') => void;
 }
 
 export function ScheduleHeader({
@@ -16,9 +18,10 @@ export function ScheduleHeader({
   lastSavedAt,
   onImportJson,
   onResetStarter,
+  onSelectFilter,
+  onNotify,
 }: ScheduleHeaderProps) {
   const [menuOpen, setMenuOpen] = useState(false);
-  const [notice, setNotice] = useState<string | null>(null);
   const menuRef = useRef<HTMLDivElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -29,14 +32,15 @@ export function ScheduleHeader({
     weekday: 'short',
   }).format(new Date());
 
+  const totalCount = tasks.length;
   const activeTasks = tasks.filter((t) => !isTaskCompleted(t));
-  const inProgressCount = activeTasks.filter((t) => t.status === 'in_progress').length;
+  const doneCount = totalCount - activeTasks.length;
+  const completionPct = totalCount === 0 ? 0 : Math.round((doneCount / totalCount) * 100);
   const queuedCount = activeTasks.filter(isTaskQueued).length;
   const dueOrOverdueCount = activeTasks.filter((t) => {
     const urgency = describeDeadline(t.deadline, todayIso).urgency;
     return urgency === 'today' || urgency === 'overdue';
   }).length;
-  const doneCount = tasks.length - activeTasks.length;
 
   useEffect(() => {
     if (!menuOpen) {
@@ -47,17 +51,18 @@ export function ScheduleHeader({
         setMenuOpen(false);
       }
     };
+    const handleEscape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setMenuOpen(false);
+      }
+    };
     window.addEventListener('mousedown', handleOutsideClick);
-    return () => window.removeEventListener('mousedown', handleOutsideClick);
+    window.addEventListener('keydown', handleEscape);
+    return () => {
+      window.removeEventListener('mousedown', handleOutsideClick);
+      window.removeEventListener('keydown', handleEscape);
+    };
   }, [menuOpen]);
-
-  useEffect(() => {
-    if (!notice) {
-      return;
-    }
-    const timer = window.setTimeout(() => setNotice(null), 3200);
-    return () => window.clearTimeout(timer);
-  }, [notice]);
 
   const handleExport = () => {
     const json = serializeTasksForExport(tasks);
@@ -69,7 +74,7 @@ export function ScheduleHeader({
     anchor.click();
     URL.revokeObjectURL(url);
     setMenuOpen(false);
-    setNotice('已导出排期 JSON 文件');
+    onNotify('已导出排期备份 JSON', 'success');
   };
 
   const handleImportFile = async (event: ChangeEvent<HTMLInputElement>) => {
@@ -80,10 +85,9 @@ export function ScheduleHeader({
     }
     try {
       const content = await file.text();
-      const count = onImportJson(content);
-      setNotice(`已导入 ${count} 条排期任务`);
+      onImportJson(content);
     } catch (error) {
-      setNotice(error instanceof Error ? error.message : '导入失败，请检查 JSON 格式');
+      onNotify(error instanceof Error ? error.message : '导入失败，请检查 JSON 格式', 'warning');
     }
     setMenuOpen(false);
   };
@@ -91,24 +95,23 @@ export function ScheduleHeader({
   const handleReset = () => {
     onResetStarter();
     setMenuOpen(false);
-    setNotice('已恢复示例排期数据');
   };
 
   return (
-    <header className="flex flex-col gap-4 pb-5 border-b border-line">
+    <header className="flex flex-col gap-3.5 border-b border-line pb-5">
       <div className="flex items-start justify-between gap-4">
         <div className="space-y-1">
-          <div className="flex items-center gap-2.5">
+          <div className="flex flex-wrap items-center gap-2.5">
             <h1 className="text-[var(--text-heading)] font-semibold tracking-tight text-ink-primary">
               项目排期
             </h1>
             <span className="inline-flex items-center gap-1 rounded-[var(--radius-pill)] border border-line bg-surface px-2 py-0.5 text-[var(--text-micro)] text-ink-muted">
               <HardDrive className="h-3 w-3" />
-              {lastSavedAt ? '已自动记忆' : '本地持久化'}
+              {lastSavedAt ? '已自动记忆' : '本地记忆已开启'}
             </span>
           </div>
           <p className="text-[var(--text-caption)] text-ink-secondary">
-            {todayFormatted} · 默认按截止日期升序排列，支持随时插队与状态跟踪
+            {todayFormatted} · 自动按截止日期升序排列，支持随时插队与状态跟踪
           </p>
         </div>
 
@@ -116,7 +119,7 @@ export function ScheduleHeader({
           <button
             type="button"
             onClick={() => setMenuOpen((prev) => !prev)}
-            className="inline-flex h-8 w-8 items-center justify-center rounded-[var(--radius-control)] border border-line bg-surface text-ink-secondary transition-colors hover:border-line-strong hover:bg-surface-hover hover:text-ink-primary"
+            className="inline-flex h-8 w-8 items-center justify-center rounded-[var(--radius-control)] border border-line bg-surface text-ink-secondary transition-colors hover:border-line-strong hover:bg-surface-hover hover:text-ink-primary active:scale-[0.96]"
             aria-label="数据管理选项"
             aria-expanded={menuOpen}
           >
@@ -124,7 +127,7 @@ export function ScheduleHeader({
           </button>
 
           {menuOpen && (
-            <div className="absolute right-0 top-10 z-20 w-44 rounded-[var(--radius-card)] border border-line bg-surface p-1.5 shadow-[var(--shadow-floating)]">
+            <div className="animate-popover-enter absolute right-0 top-10 z-30 w-44 rounded-[var(--radius-card)] border border-line bg-surface p-1.5 shadow-[var(--shadow-floating)]">
               <button
                 type="button"
                 onClick={handleExport}
@@ -163,49 +166,44 @@ export function ScheduleHeader({
         </div>
       </div>
 
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex flex-wrap items-center gap-2">
-          <MetricChip label="待完成" value={activeTasks.length} tone="neutral" />
-          <MetricChip label="进行中" value={inProgressCount} tone="progress" />
-          <MetricChip label="插队优先" value={queuedCount} tone="queue" />
-          {dueOrOverdueCount > 0 && (
-            <MetricChip label="今日/逾期" value={dueOrOverdueCount} tone="urgent" />
-          )}
-          <MetricChip label="已完成" value={doneCount} tone="done" />
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex min-w-[200px] flex-1 items-center gap-3 sm:max-w-xs">
+          <div className="h-1.5 flex-1 overflow-hidden rounded-[var(--radius-pill)] bg-line/80">
+            <div
+              className="h-full rounded-[var(--radius-pill)] bg-done-fg transition-[width] duration-500 ease-[var(--ease-spring)]"
+              style={{ width: `${completionPct}%` }}
+            />
+          </div>
+          <span className="shrink-0 text-[var(--text-caption)] tabular-nums text-ink-secondary">
+            已完成 <strong className="font-semibold text-ink-primary">{doneCount}</strong> /{' '}
+            {totalCount}
+          </span>
         </div>
 
-        {notice && (
-          <div className="inline-flex items-center gap-1.5 rounded-[var(--radius-pill)] border border-done-line bg-done-bg px-2.5 py-1 text-[var(--text-micro)] text-done-fg">
-            <CheckCircle2 className="h-3 w-3" />
-            {notice}
-          </div>
-        )}
+        <div className="flex flex-wrap items-center gap-2">
+          {queuedCount > 0 && (
+            <button
+              type="button"
+              onClick={() => onSelectFilter('active')}
+              className="inline-flex items-center gap-1 rounded-[var(--radius-pill)] border border-queue-line bg-queue-bg px-2.5 py-0.5 text-[var(--text-micro)] font-medium text-queue-fg transition-colors hover:brightness-97"
+            >
+              <span>插队中</span>
+              <span className="tabular-nums">{queuedCount}</span>
+            </button>
+          )}
+          {dueOrOverdueCount > 0 && (
+            <button
+              type="button"
+              onClick={() => onSelectFilter('active')}
+              className="inline-flex items-center gap-1 rounded-[var(--radius-pill)] border border-overdue-line bg-overdue-bg px-2.5 py-0.5 text-[var(--text-micro)] font-medium text-overdue-fg transition-colors hover:brightness-97"
+            >
+              <AlertCircle className="h-3 w-3" />
+              <span>今日/逾期</span>
+              <span className="tabular-nums">{dueOrOverdueCount}</span>
+            </button>
+          )}
+        </div>
       </div>
     </header>
-  );
-}
-
-interface MetricChipProps {
-  label: string;
-  value: number;
-  tone: 'neutral' | 'progress' | 'queue' | 'urgent' | 'done';
-}
-
-const METRIC_TONE_CLASSES: Record<MetricChipProps['tone'], string> = {
-  neutral: 'border-line bg-surface text-ink-secondary',
-  progress: 'border-progress-line bg-progress-bg text-progress-fg',
-  queue: 'border-queue-line bg-queue-bg text-queue-fg',
-  urgent: 'border-overdue-line bg-overdue-bg text-overdue-fg',
-  done: 'border-done-line bg-done-bg text-done-fg',
-};
-
-function MetricChip({ label, value, tone }: MetricChipProps) {
-  return (
-    <span
-      className={`inline-flex items-center gap-1.5 rounded-[var(--radius-pill)] border px-2.5 py-1 text-[var(--text-caption)] ${METRIC_TONE_CLASSES[tone]}`}
-    >
-      <span>{label}</span>
-      <span className="font-semibold tabular-nums">{value}</span>
-    </span>
   );
 }

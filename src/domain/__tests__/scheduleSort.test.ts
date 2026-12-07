@@ -4,8 +4,10 @@ import {
   jumpTaskInQueue,
   moveQueuedTaskByOffset,
   partitionScheduleTasks,
+  QUEUE_DROP_ZONE_ID,
   releaseTaskFromQueue,
   reorderActiveTaskByDrop,
+  SCHEDULE_DROP_ZONE_ID,
   sortTasksForSchedule,
 } from '@/domain/scheduleSort';
 import { createScheduleTask, type ScheduleTask, toggleTaskCompletion } from '@/domain/task';
@@ -129,5 +131,15 @@ describe('scheduleSort', () => {
     const reopened = toggleTaskCompletion(done, '2026-12-07T12:05:00.000Z');
     expect(reopened.status).toBe('in_progress');
     expect(reopened.completedAt).toBeNull();
+  });
+
+  it('supports dropping onto explicit queued and scheduled section drop zones', () => {
+    const tasks = [makeTask('a', '2026-12-08'), makeTask('b', '2026-12-15')];
+    const intoQueue = reorderActiveTaskByDrop(tasks, 'b', QUEUE_DROP_ZONE_ID);
+    expect(partitionScheduleTasks(intoQueue).queued.map((t) => t.id)).toEqual(['b']);
+
+    const backToSchedule = reorderActiveTaskByDrop(intoQueue, 'b', SCHEDULE_DROP_ZONE_ID);
+    expect(partitionScheduleTasks(backToSchedule).queued).toHaveLength(0);
+    expect(partitionScheduleTasks(backToSchedule).scheduled.map((t) => t.id)).toEqual(['a', 'b']);
   });
 });
