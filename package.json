@@ -9,8 +9,9 @@
   "scripts": {
     "dev": "vite",
     "server": "node src/server/index.ts",
-    "cli": "node src/cli/index.ts",
-    "openapi:export": "node src/cli/index.ts openapi --out openapi.json",
+    "cli": "node src/cli/main.ts",
+    "build:cli": "bun build --compile --minify src/cli/main.ts --outfile dist-cli/project-schedule && bun build --target node --minify src/cli/main.ts --outfile dist-cli/project-schedule.mjs",
+    "openapi:export": "node src/cli/main.ts openapi --out openapi.json",
     "build": "tsc -b && vite build",
     "preview": "vite preview",
     "typecheck": "tsc -b --noEmit",

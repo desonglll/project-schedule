@@ -392,13 +392,3 @@ export async function runCli(
     return 1;
   }
 }
-
-const isDirectEntry =
-  process.argv[1]?.endsWith('src/cli/index.ts') || process.argv[1]?.endsWith('src\\cli\\index.ts');
-
-if (isDirectEntry) {
-  const exitCode = await runCli(process.argv.slice(2));
-  if (exitCode !== 0) {
-    process.exit(exitCode);
-  }
-}

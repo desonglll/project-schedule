@@ -33,7 +33,7 @@ export const CLI_HELP_TEXT = `Project Schedule CLI (项目排期命令行工具�
 
 全局选项:
   --json                 以结构化 JSON 输出（推荐 AI 调用）
-  --data <path>          指定本地数据文件（默认 ./data/schedule.json 或 SCHEDULE_DATA_FILE）
+  --data <path>          指定本地数据文件（默认 ~/.project-schedule/schedule.json 或 SCHEDULE_DATA_FILE）
   --api <url>            通过远程/本地 HTTP API 执行（如 http://127.0.0.1:3456 或 SCHEDULE_API_URL）
   -h, --help             显示帮助信息
 

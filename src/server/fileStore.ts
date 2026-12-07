@@ -1,4 +1,5 @@
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
+import os from 'node:os';
 import path from 'node:path';
 import { z } from 'zod';
 import { isValidDeadline, normalizeDeadlineInput } from '../domain/deadline.ts';
@@ -36,7 +37,7 @@ export function resolveDataFilePath(overridePath?: string): string {
   if (fromEnv) {
     return path.resolve(fromEnv);
   }
-  return path.resolve(process.cwd(), 'data', 'schedule.json');
+  return path.join(os.homedir(), '.project-schedule', 'schedule.json');
 }
 
 export class FileTaskStore {

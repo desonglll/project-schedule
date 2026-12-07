@@ -18,6 +18,9 @@ bun run dev
 # 启动本地 REST API + OpenAPI 服务（默认端口 3456）
 bun run server
 
+# 打包独立 CLI（生成原生单文件二进制 dist-cli/project-schedule 与单文件 Node 版 dist-cli/project-schedule.mjs）
+bun run build:cli
+
 # 导出静态 OpenAPI 3.1.0 规范文件
 bun run openapi:export
 
@@ -43,18 +46,18 @@ npm run verify
 
 ## CLI 使用示例
 
+默认读写 `~/.project-schedule/schedule.json`（与 `bun run server` 共享同一数据文件；可通过 `--data` 或 `SCHEDULE_DATA_FILE` 覆盖）：
+
 ```bash
-# 列出当前未完成排期（JSON 输出适合 AI Agent 直接解析）
-node src/cli/index.ts list --filter active --json
+# 方式一：直接使用打包好的独立二进制（无需 Node/Bun 运行时）
+./dist-cli/project-schedule list --filter active --json
+./dist-cli/project-schedule add "联调支付回调" --deadline +2h --jump --json
+./dist-cli/project-schedule status starter-2 in_progress --json
+./dist-cli/project-schedule stats --json
 
-# 创建 2 小时后截止的任务并直接置顶插队
-node src/cli/index.ts add "联调支付回调" --deadline +2h --jump --json
+# 方式二：安装到系统 PATH（之后在任意目录直接运行 project-schedule）
+ln -sf "$(pwd)/dist-cli/project-schedule" /usr/local/bin/project-schedule
 
-# 标记进行中 / 取消插队 / 查看统计
-node src/cli/index.ts status starter-2 in_progress --json
-node src/cli/index.ts release starter-1 --json
-node src/cli/index.ts stats --json
-
-# 通过远程或本地 HTTP API 调用（也可用 SCHEDULE_API_URL）
-node src/cli/index.ts list --api http://127.0.0.1:3456 --json
+# 方式三：源码直跑或走 HTTP API
+node src/cli/main.ts list --api http://127.0.0.1:3456 --json
 ```
