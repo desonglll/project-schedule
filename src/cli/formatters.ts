@@ -26,10 +26,10 @@ export function formatStatsText(stats: ScheduleStats): string {
   ].join('\n');
 }
 
-export const CLI_HELP_TEXT = `Project Schedule CLI (项目排期命令行工具，支持人类与 AI 调用)
+export const CLI_HELP_TEXT = `sch — Project Schedule CLI (项目排期命令行工具，支持人类与 AI 调用)
 
 用法:
-  project-schedule <command> [args] [options]
+  sch <command> [args] [options]
 
 全局选项:
   --json                 以结构化 JSON 输出（推荐 AI 调用）
@@ -59,9 +59,9 @@ export const CLI_HELP_TEXT = `Project Schedule CLI (项目排期命令行工具�
   serve                  启动本地 HTTP API 与 OpenAPI 服务（--port 3456 --host 127.0.0.1）
 
 示例:
-  project-schedule add "联调支付回调" --deadline +2h --jump --json
-  project-schedule list --filter active --json
-  project-schedule status starter-2 in_progress --json
-  project-schedule jump starter-3 --json
-  project-schedule openapi --out openapi.json
+  sch add "联调支付回调" --deadline +2h --jump --json
+  sch list --filter active --json
+  sch status starter-2 in_progress --json
+  sch jump starter-3 --json
+  sch openapi --out openapi.json
 `;

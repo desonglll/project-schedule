@@ -47,25 +47,25 @@ jobs:
         run: |
           mkdir -p release-assets
 
-          bun build --compile --minify --target=bun-darwin-arm64 src/cli/main.ts --outfile release-assets/project-schedule-darwin-arm64
-          bun build --compile --minify --target=bun-darwin-x64 src/cli/main.ts --outfile release-assets/project-schedule-darwin-x64
-          bun build --compile --minify --target=bun-linux-x64 src/cli/main.ts --outfile release-assets/project-schedule-linux-x64
-          bun build --compile --minify --target=bun-linux-arm64 src/cli/main.ts --outfile release-assets/project-schedule-linux-arm64
-          bun build --compile --minify --target=bun-windows-x64 src/cli/main.ts --outfile release-assets/project-schedule-windows-x64.exe
+          bun build --compile --minify --target=bun-darwin-arm64 src/cli/main.ts --outfile release-assets/sch-darwin-arm64
+          bun build --compile --minify --target=bun-darwin-x64 src/cli/main.ts --outfile release-assets/sch-darwin-x64
+          bun build --compile --minify --target=bun-linux-x64 src/cli/main.ts --outfile release-assets/sch-linux-x64
+          bun build --compile --minify --target=bun-linux-arm64 src/cli/main.ts --outfile release-assets/sch-linux-arm64
+          bun build --compile --minify --target=bun-windows-x64 src/cli/main.ts --outfile release-assets/sch-windows-x64.exe
 
-          bun build --target node --minify src/cli/main.ts --outfile release-assets/project-schedule.mjs
+          bun build --target node --minify src/cli/main.ts --outfile release-assets/sch.mjs
           node src/cli/main.ts openapi --out release-assets/openapi.json
           tar -czf release-assets/project-schedule-web.tar.gz -C dist .
 
           (
             cd release-assets
             sha256sum \
-              project-schedule-darwin-arm64 \
-              project-schedule-darwin-x64 \
-              project-schedule-linux-x64 \
-              project-schedule-linux-arm64 \
-              project-schedule-windows-x64.exe \
-              project-schedule.mjs \
+              sch-darwin-arm64 \
+              sch-darwin-x64 \
+              sch-linux-x64 \
+              sch-linux-arm64 \
+              sch-windows-x64.exe \
+              sch.mjs \
               project-schedule-web.tar.gz \
               openapi.json > checksums.txt
           )

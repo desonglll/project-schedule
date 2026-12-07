@@ -52,7 +52,7 @@ jobs:
 
       - name: Smoke-test Packaged CLI
         run: |
-          ./dist-cli/project-schedule --version --json
-          ./dist-cli/project-schedule add "CI smoke check" --deadline +2h --jump --data /tmp/ci-schedule.json --json
-          ./dist-cli/project-schedule list --data /tmp/ci-schedule.json --json
-          node ./dist-cli/project-schedule.mjs stats --data /tmp/ci-schedule.json --json
+          ./dist-cli/sch --version --json
+          ./dist-cli/sch add "CI smoke check" --deadline +2h --jump --data /tmp/ci-schedule.json --json
+          ./dist-cli/sch list --data /tmp/ci-schedule.json --json
+          node ./dist-cli/sch.mjs stats --data /tmp/ci-schedule.json --json

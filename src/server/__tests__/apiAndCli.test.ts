@@ -108,11 +108,15 @@ describe('REST API, OpenAPI 3.1, and CLI integration', () => {
 
     const versionCode = await runCli(['--version', '--json'], io);
     expect(versionCode).toBe(0);
-    const versionInfo = JSON.parse(out.pop() ?? '{}') as { name: string; version: string };
+    const versionInfo = JSON.parse(out.pop() ?? '{}') as {
+      name: string;
+      package: string;
+      version: string;
+    };
     const pkg = JSON.parse(await readFile(path.resolve(process.cwd(), 'package.json'), 'utf8')) as {
       name: string;
       version: string;
     };
-    expect(versionInfo).toEqual({ name: pkg.name, version: pkg.version });
+    expect(versionInfo).toEqual({ name: 'sch', package: pkg.name, version: pkg.version });
   });
 });

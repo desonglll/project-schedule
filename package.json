@@ -27,11 +27,11 @@
     "node": ">=22.0.0"
   },
   "bin": {
-    "project-schedule": "./bin/project-schedule.mjs"
+    "sch": "./bin/sch.mjs"
   },
   "files": [
-    "bin/project-schedule.mjs",
-    "dist-cli/project-schedule.mjs",
+    "bin/sch.mjs",
+    "dist-cli/sch.mjs",
     "dist",
     "openapi.json",
     "README.md",
@@ -42,8 +42,8 @@
     "server": "node src/server/index.ts",
     "cli": "node src/cli/main.ts",
     "build": "tsc -b && vite build",
-    "build:cli": "bun build --compile --minify src/cli/main.ts --outfile dist-cli/project-schedule && bun build --target node --minify src/cli/main.ts --outfile dist-cli/project-schedule.mjs",
-    "build:cli:node": "bun build --target node --minify src/cli/main.ts --outfile dist-cli/project-schedule.mjs",
+    "build:cli": "bun build --compile --minify src/cli/main.ts --outfile dist-cli/sch && bun build --target node --minify src/cli/main.ts --outfile dist-cli/sch.mjs",
+    "build:cli:node": "bun build --target node --minify src/cli/main.ts --outfile dist-cli/sch.mjs",
     "openapi:export": "node src/cli/main.ts openapi --out openapi.json",
     "prepublishOnly": "npm run verify && npm run build:cli:node",
     "preview": "vite preview",

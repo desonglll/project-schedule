@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 
 const currentDir = path.dirname(fileURLToPath(import.meta.url));
 const rootDir = path.resolve(currentDir, '..');
-const bundledEntry = path.resolve(rootDir, 'dist-cli', 'project-schedule.mjs');
+const bundledEntry = path.resolve(rootDir, 'dist-cli', 'sch.mjs');
 const sourceEntry = path.resolve(rootDir, 'src', 'cli', 'main.ts');
 const entry = existsSync(bundledEntry) ? bundledEntry : sourceEntry;
 

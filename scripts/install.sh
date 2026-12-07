@@ -4,7 +4,7 @@ set -euo pipefail
 REPO="${PROJECT_SCHEDULE_REPO:-desonglll/project-schedule}"
 VERSION="${PROJECT_SCHEDULE_VERSION:-latest}"
 INSTALL_DIR="${PROJECT_SCHEDULE_INSTALL_DIR:-$HOME/.local/bin}"
-BIN_NAME="project-schedule"
+BIN_NAME="sch"
 
 detect_os() {
   case "$(uname -s)" in

@@ -16,7 +16,7 @@
 - **插队优先队列（Priority Queue）**：一体化排期卡片，支持创建时直接插队、一键置顶、拖拽调整顺位（带实时落点意图提示）、交互式 `#1 ▾ | ×` 顺位菜单与一键恢复截止日期自动排序。
 - **三态流转与撤销保护**：单一真相源状态模型 `todo`（待开始）/ `in_progress`（进行中）/ `done`（已完成）；Checkbox 勾选完成自动退出插队并记忆原状态；删除与批量清理均支持撤销（`⌘Z` / `Ctrl+Z`）。
 - **本地记忆 + 跨端实时同步**：浏览器端默认 `localStorage` 持久化（Zod 校验 + JSON 备份导入导出）；当本地服务启动时自动与 `~/.project-schedule/schedule.json` 双向同步，CLI 或 AI 修改的任务切回页面即刻可见。
-- **AI 友好的三套对外接口**：完整 REST API、机器可读 OpenAPI 3.1.0 规范（`/openapi.json` 与仓库内置 [`openapi.json`](./openapi.json)），以及支持 `--json` 输出的独立二进制 CLI `project-schedule`。
+- **AI 友好的三套对外接口**：完整 REST API、机器可读 OpenAPI 3.1.0 规范（`/openapi.json` 与仓库内置 [`openapi.json`](./openapi.json)），以及支持 `--json` 输出的独立二进制 CLI `sch`。
 
 ---
 
@@ -38,14 +38,14 @@ PROJECT_SCHEDULE_VERSION=v1.0.0 \
   curl -fsSL https://raw.githubusercontent.com/desonglll/project-schedule/main/scripts/install.sh | bash
 ```
 
-Windows 用户可直接在 [GitHub Releases](https://github.com/desonglll/project-schedule/releases/latest) 下载 `project-schedule-windows-x64.exe`。
+Windows 用户可直接在 [GitHub Releases](https://github.com/desonglll/project-schedule/releases/latest) 下载 `sch-windows-x64.exe`。
 
 ### 方式二：通过 npm / Bun 全局安装（发布到 npm 后可用）
 
 ```bash
 npm install -g project-schedule
-# 或免安装直接执行
-npx project-schedule list --json
+# 安装后直接运行 sch
+sch list --json
 ```
 
 ### 方式三：从源码构建
@@ -57,11 +57,11 @@ git clone https://github.com/desonglll/project-schedule.git
 cd project-schedule
 bun install
 
-# 打包独立原生二进制 dist-cli/project-schedule 与单文件 Node 版 dist-cli/project-schedule.mjs
+# 打包独立原生二进制 dist-cli/sch 与单文件 Node 版 dist-cli/sch.mjs
 bun run build:cli
 
 # 可选：软链到系统 PATH
-ln -sf "$(pwd)/dist-cli/project-schedule" /usr/local/bin/project-schedule
+ln -sf "$(pwd)/dist-cli/sch" /usr/local/bin/sch
 ```
 
 ---
@@ -86,7 +86,7 @@ bun run dev
 
 ```bash
 bun run build
-project-schedule serve --port 3456
+sch serve --port 3456
 # Web UI:      http://127.0.0.1:3456/
 # API Docs:    http://127.0.0.1:3456/docs
 # OpenAPI 3.1: http://127.0.0.1:3456/openapi.json
@@ -98,32 +98,32 @@ project-schedule serve --port 3456
 
 ```bash
 # 查看版本与帮助
-project-schedule --version
-project-schedule --help
+sch --version
+sch --help
 
 # 查看当前未完成排期（AI 推荐加 --json）
-project-schedule list --filter active --json
+sch list --filter active --json
 
 # 创建 2 小时后截止的任务并直接置顶插队
-project-schedule add "完成支付回调联调" --deadline +2h --jump --json
+sch add "完成支付回调联调" --deadline +2h --jump --json
 
 # 变更状态（todo | in_progress | done）
-project-schedule status starter-2 in_progress --json
-project-schedule done starter-2 --json
+sch status starter-2 in_progress --json
+sch done starter-2 --json
 
 # 插队、调整顺位、取消插队恢复自动排期
-project-schedule jump starter-3 --json
-project-schedule move starter-3 down --json
-project-schedule release starter-3 --json
+sch jump starter-3 --json
+sch move starter-3 down --json
+sch release starter-3 --json
 
 # 查看排期统计摘要
-project-schedule stats --json
+sch stats --json
 
 # 导出 OpenAPI 3.1.0 规范（可直接喂给 LLM Function Calling / MCP 封装）
-project-schedule openapi --out openapi.json
+sch openapi --out openapi.json
 
 # 指定连接远程或本地 HTTP API
-project-schedule list --api http://127.0.0.1:3456 --json
+sch list --api http://127.0.0.1:3456 --json
 ```
 
 ---
