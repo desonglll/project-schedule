@@ -33,9 +33,8 @@ interface DeadlinePickerPopoverProps {
   onClose: () => void;
 }
 
-const POPOVER_WIDTH = 324;
-const POPOVER_ESTIMATED_HEIGHT = 516;
 const VIEWPORT_MARGIN = 12;
+const TRIGGER_GAP = 8;
 
 export function DeadlinePickerPopover({
   value,
@@ -55,7 +54,11 @@ export function DeadlinePickerPopover({
     year: initialDateParts.year,
     month: initialDateParts.month,
   });
-  const [coords, setCoords] = useState<{ top: number; left: number } | null>(null);
+  const [coords, setCoords] = useState<{ top: number; left: number; ready: boolean }>({
+    top: -9999,
+    left: -9999,
+    ready: false,
+  });
   const popoverRef = useRef<HTMLDivElement>(null);
 
   const todayIso = useMemo(() => formatLocalIsoDate(now), [now]);
@@ -68,8 +71,10 @@ export function DeadlinePickerPopover({
 
   const presets = useMemo(() => buildQuickDateTimePresets(now), [now]);
   const upcomingPresets = useMemo(() => presets.filter((p) => p.group === 'upcoming'), [presets]);
-  const relativePresets = useMemo(() => presets.filter((p) => p.group === 'relative'), [presets]);
-  const milestonePresets = useMemo(() => presets.filter((p) => p.group === 'milestone'), [presets]);
+  const compactPresets = useMemo(
+    () => presets.filter((p) => p.group === 'relative' || p.group === 'milestone'),
+    [presets],
+  );
 
   const cells = useMemo(
     () => buildMonthGrid(viewMonth.year, viewMonth.month),
@@ -80,30 +85,38 @@ export function DeadlinePickerPopover({
 
   const updatePosition = useCallback(() => {
     const trigger = triggerRef.current;
-    if (!trigger) {
+    const popover = popoverRef.current;
+    if (!trigger || !popover) {
       return;
     }
-    const rect = trigger.getBoundingClientRect();
-    const spaceBelow = window.innerHeight - rect.bottom - VIEWPORT_MARGIN;
-    const spaceAbove = rect.top - VIEWPORT_MARGIN;
-    const openBelow = spaceBelow >= POPOVER_ESTIMATED_HEIGHT || spaceBelow >= spaceAbove;
 
-    const preferredLeft = align === 'right' ? rect.right - POPOVER_WIDTH : rect.left;
-    const clampedLeft = Math.max(
+    const triggerRect = trigger.getBoundingClientRect();
+    const popWidth = popover.offsetWidth;
+    const popHeight = popover.offsetHeight;
+    const viewportW = window.innerWidth;
+    const viewportH = window.innerHeight;
+
+    const spaceBelow = viewportH - triggerRect.bottom - TRIGGER_GAP - VIEWPORT_MARGIN;
+    const spaceAbove = triggerRect.top - TRIGGER_GAP - VIEWPORT_MARGIN;
+
+    let top: number;
+    if (spaceBelow >= popHeight) {
+      top = triggerRect.bottom + TRIGGER_GAP;
+    } else if (spaceAbove >= popHeight) {
+      top = triggerRect.top - popHeight - TRIGGER_GAP;
+    } else if (spaceBelow >= spaceAbove) {
+      top = Math.max(VIEWPORT_MARGIN, viewportH - popHeight - VIEWPORT_MARGIN);
+    } else {
+      top = VIEWPORT_MARGIN;
+    }
+
+    const preferredLeft = align === 'right' ? triggerRect.right - popWidth : triggerRect.left;
+    const left = Math.max(
       VIEWPORT_MARGIN,
-      Math.min(preferredLeft, window.innerWidth - POPOVER_WIDTH - VIEWPORT_MARGIN),
+      Math.min(preferredLeft, viewportW - popWidth - VIEWPORT_MARGIN),
     );
-    const top = openBelow
-      ? Math.max(
-          VIEWPORT_MARGIN,
-          Math.min(
-            rect.bottom + 6,
-            window.innerHeight - POPOVER_ESTIMATED_HEIGHT - VIEWPORT_MARGIN,
-          ),
-        )
-      : Math.max(VIEWPORT_MARGIN, rect.top - POPOVER_ESTIMATED_HEIGHT - 6);
 
-    setCoords({ top, left: clampedLeft });
+    setCoords({ top, left, ready: true });
   }, [align, triggerRef]);
 
   useLayoutEffect(() => {
@@ -157,10 +170,6 @@ export function DeadlinePickerPopover({
     }
   };
 
-  if (!coords) {
-    return null;
-  }
-
   const formattedDraftTime = `${String(draftHours).padStart(2, '0')}:${String(draftMinutes).padStart(2, '0')}`;
   const nowMinutes = now.getHours() * 60 + now.getMinutes();
 
@@ -169,202 +178,202 @@ export function DeadlinePickerPopover({
       ref={popoverRef}
       role="dialog"
       aria-label="选择截止日期与时间"
-      style={{ top: coords.top, left: coords.left, width: POPOVER_WIDTH }}
-      className="animate-popover-enter fixed z-50 max-h-[calc(100vh-24px)] overflow-y-auto rounded-[14px] border border-line bg-surface p-3 shadow-[var(--shadow-floating)]"
+      style={{
+        top: coords.top,
+        left: coords.left,
+        visibility: coords.ready ? 'visible' : 'hidden',
+      }}
+      className={`fixed z-50 flex max-h-[calc(100vh-24px)] max-w-[calc(100vw-24px)] flex-col overflow-y-auto rounded-[14px] border border-line bg-surface shadow-[var(--shadow-floating)] sm:flex-row ${
+        coords.ready ? 'animate-popover-enter' : ''
+      }`}
     >
-      <div className="space-y-2 pb-2.5">
-        <div className="flex items-center justify-between text-[var(--text-micro)] text-ink-muted">
-          <span className="inline-flex items-center gap-1 font-medium text-ink-secondary">
-            <Zap className="h-3 w-3" />
-            接下来（当前 {currentPeriod} {currentClockText}）
-          </span>
-          <span>一键生效</span>
-        </div>
-
-        <div className="grid grid-cols-2 gap-1.5">
-          {upcomingPresets.map((preset) => (
-            <button
-              key={preset.id}
-              type="button"
-              onClick={() => onApply(preset.iso)}
-              className="flex items-center justify-between rounded-[8px] border border-line bg-surface-subtle px-2.5 py-1.5 text-left transition-colors hover:border-ink-primary/40 hover:bg-surface-hover active:scale-[0.98]"
-            >
-              <span className="text-[var(--text-caption)] font-medium tabular-nums text-ink-primary">
-                {preset.label}
-              </span>
-              <span className="text-[var(--text-micro)] tabular-nums text-ink-muted">
-                {preset.sublabel}
-              </span>
-            </button>
-          ))}
-        </div>
-
-        <div className="grid grid-cols-4 gap-1">
-          {relativePresets.map((preset) => (
-            <button
-              key={preset.id}
-              type="button"
-              onClick={() => onApply(preset.iso)}
-              className="flex flex-col items-center rounded-[7px] border border-line/75 bg-surface px-1 py-1 text-center transition-colors hover:border-line-strong hover:bg-surface-hover active:scale-[0.97]"
-            >
-              <span className="text-[var(--text-micro)] font-medium text-ink-primary">
-                {preset.label}
-              </span>
-              <span className="text-[10px] tabular-nums text-ink-muted">{preset.sublabel}</span>
-            </button>
-          ))}
-        </div>
-
-        <div className="grid grid-cols-4 gap-1">
-          {milestonePresets.map((preset) => (
-            <button
-              key={preset.id}
-              type="button"
-              onClick={() => onApply(preset.iso)}
-              className="flex flex-col items-center rounded-[7px] border border-line/60 bg-surface-subtle/70 px-1 py-1 text-center transition-colors hover:border-line-strong hover:bg-surface-hover active:scale-[0.97]"
-            >
-              <span className="text-[var(--text-micro)] font-medium text-ink-secondary">
-                {preset.label}
-              </span>
-              <span className="text-[10px] tabular-nums text-ink-muted">{preset.sublabel}</span>
-            </button>
-          ))}
-        </div>
-      </div>
-
-      <div className="border-t border-line pt-2.5">
-        <div className="mb-1.5 flex items-center justify-between px-0.5">
-          <span className="text-[var(--text-caption)] font-semibold tabular-nums text-ink-primary">
-            {viewMonth.year}年 {viewMonth.month}月
-          </span>
-          <div className="flex items-center gap-1">
-            {!viewingTodayMonth && (
-              <button
-                type="button"
-                onClick={() => setViewMonth({ year: todayParts.year, month: todayParts.month })}
-                className="mr-1 rounded-[6px] px-1.5 py-0.5 text-[var(--text-micro)] text-ink-secondary transition-colors hover:bg-surface-hover hover:text-ink-primary"
-              >
-                本月
-              </button>
-            )}
-            <button
-              type="button"
-              onClick={() => setViewMonth((prev) => shiftCalendarMonth(prev.year, prev.month, -1))}
-              aria-label="上个月"
-              className="inline-flex h-6 w-6 items-center justify-center rounded-[6px] text-ink-secondary transition-colors hover:bg-surface-hover hover:text-ink-primary"
-            >
-              <ChevronLeft className="h-3.5 w-3.5" />
-            </button>
-            <button
-              type="button"
-              onClick={() => setViewMonth((prev) => shiftCalendarMonth(prev.year, prev.month, 1))}
-              aria-label="下个月"
-              className="inline-flex h-6 w-6 items-center justify-center rounded-[6px] text-ink-secondary transition-colors hover:bg-surface-hover hover:text-ink-primary"
-            >
-              <ChevronRight className="h-3.5 w-3.5" />
-            </button>
-          </div>
-        </div>
-
-        <div className="mb-1 grid grid-cols-7 text-center text-[var(--text-micro)] text-ink-muted">
-          {CALENDAR_WEEKDAYS.map((day) => (
-            <span key={day} className="py-0.5">
-              {day}
+      {/* Left column: contextual quick presets */}
+      <div className="flex w-full shrink-0 flex-col justify-between border-b border-line bg-surface-subtle/55 p-3 sm:w-[232px] sm:border-b-0 sm:border-r">
+        <div className="space-y-1.5">
+          <div className="flex items-center justify-between px-0.5 text-[var(--text-micro)] text-ink-muted">
+            <span className="inline-flex items-center gap-1 whitespace-nowrap font-medium text-ink-secondary">
+              <Zap className="h-3 w-3" />
+              当前 {currentPeriod} {currentClockText}
             </span>
-          ))}
+            <span className="whitespace-nowrap">一键生效</span>
+          </div>
+
+          <div className="space-y-1">
+            {upcomingPresets.map((preset) => (
+              <button
+                key={preset.id}
+                type="button"
+                onClick={() => onApply(preset.iso)}
+                className="flex w-full items-center justify-between gap-2 whitespace-nowrap rounded-[8px] border border-line/80 bg-surface px-2.5 py-1.5 text-left transition-colors hover:border-ink-primary/35 hover:bg-surface-hover active:scale-[0.99]"
+              >
+                <span className="text-[var(--text-caption)] font-medium tabular-nums text-ink-primary">
+                  {preset.label}
+                </span>
+                <span className="text-[var(--text-micro)] tabular-nums text-ink-muted">
+                  {preset.sublabel}
+                </span>
+              </button>
+            ))}
+          </div>
         </div>
 
-        <div className="grid grid-cols-7 gap-y-0.5">
-          {cells.map((cell) => {
-            const isSelected = cell.iso === draftDate;
-            const isToday = cell.iso === todayIso;
-            const isPast = cell.iso < todayIso;
-
-            return (
+        <div className="mt-2.5 border-t border-line pt-2.5">
+          <div className="grid grid-cols-2 gap-1">
+            {compactPresets.map((preset) => (
               <button
-                key={cell.iso}
+                key={preset.id}
                 type="button"
-                onClick={() => setDraftDate(cell.iso)}
-                aria-label={cell.iso}
-                aria-pressed={isSelected}
-                className={`relative mx-auto flex h-7 w-7 items-center justify-center rounded-[7px] text-[var(--text-caption)] tabular-nums transition-colors active:scale-95 ${
-                  isSelected
-                    ? 'bg-accent font-semibold text-white'
-                    : isToday
-                      ? 'border border-ink-primary/35 font-semibold text-ink-primary hover:bg-surface-hover'
-                      : !cell.inCurrentMonth
-                        ? 'text-ink-muted/40 hover:bg-surface-hover hover:text-ink-secondary'
-                        : isPast
-                          ? 'text-ink-muted hover:bg-surface-hover hover:text-ink-primary'
-                          : 'text-ink-primary hover:bg-surface-hover'
-                }`}
+                onClick={() => onApply(preset.iso)}
+                className="flex items-center justify-between gap-1 whitespace-nowrap rounded-[7px] border border-line/70 bg-surface px-2 py-1 text-left transition-colors hover:border-line-strong hover:bg-surface-hover active:scale-[0.98]"
               >
-                {cell.day}
-                {isToday && !isSelected && (
-                  <span
-                    aria-hidden="true"
-                    className="absolute bottom-0.5 h-1 w-1 rounded-full bg-ink-primary"
-                  />
-                )}
+                <span className="text-[var(--text-micro)] font-medium text-ink-primary">
+                  {preset.label}
+                </span>
+                <span className="text-[10px] tabular-nums text-ink-muted">{preset.sublabel}</span>
               </button>
-            );
-          })}
+            ))}
+          </div>
         </div>
       </div>
 
-      <div className="mt-2.5 space-y-2 border-t border-line pt-2.5">
-        <div className="flex items-center justify-between gap-2">
-          <div className="flex items-center gap-1.5 text-[var(--text-caption)] text-ink-secondary">
-            <Clock className="h-3.5 w-3.5 text-ink-muted" />
-            <span>具体时间</span>
-          </div>
-          <input
-            type="time"
-            value={formattedDraftTime}
-            onChange={(event) => handleTimeInputChange(event.target.value)}
-            aria-label="截止具体时间"
-            className="h-7 rounded-[7px] border border-line bg-surface-subtle px-2 text-[var(--text-caption)] font-medium tabular-nums text-ink-primary focus:border-line-strong focus:outline-none"
-          />
-        </div>
-
-        <div className="grid grid-cols-6 gap-1">
-          {QUICK_TIME_SLOTS.map((slot) => {
-            const active = draftHours === slot.hours && draftMinutes === slot.minutes;
-            const slotPastToday =
-              draftDate === todayIso && slot.hours * 60 + slot.minutes <= nowMinutes;
-            return (
+      {/* Right column: calendar + exact time */}
+      <div className="flex w-full shrink-0 flex-col justify-between p-3 sm:w-[268px]">
+        <div>
+          <div className="mb-1.5 flex items-center justify-between px-0.5">
+            <span className="text-[var(--text-caption)] font-semibold tabular-nums text-ink-primary">
+              {viewMonth.year}年 {viewMonth.month}月
+            </span>
+            <div className="flex items-center gap-1">
+              {!viewingTodayMonth && (
+                <button
+                  type="button"
+                  onClick={() => setViewMonth({ year: todayParts.year, month: todayParts.month })}
+                  className="mr-1 rounded-[6px] px-1.5 py-0.5 text-[var(--text-micro)] text-ink-secondary transition-colors hover:bg-surface-hover hover:text-ink-primary"
+                >
+                  本月
+                </button>
+              )}
               <button
-                key={slot.label}
                 type="button"
-                onClick={() => {
-                  setDraftHours(slot.hours);
-                  setDraftMinutes(slot.minutes);
-                }}
-                className={`rounded-[6px] border py-1 text-[var(--text-micro)] tabular-nums transition-colors ${
-                  active
-                    ? 'border-accent bg-accent font-medium text-white'
-                    : slotPastToday
-                      ? 'border-line/50 bg-surface-subtle/50 text-ink-muted/60 hover:border-line-strong hover:text-ink-primary'
-                      : 'border-line/80 bg-surface-subtle text-ink-secondary hover:border-line-strong hover:text-ink-primary'
-                }`}
+                onClick={() =>
+                  setViewMonth((prev) => shiftCalendarMonth(prev.year, prev.month, -1))
+                }
+                aria-label="上个月"
+                className="inline-flex h-6 w-6 items-center justify-center rounded-[6px] text-ink-secondary transition-colors hover:bg-surface-hover hover:text-ink-primary"
               >
-                {slot.label}
+                <ChevronLeft className="h-3.5 w-3.5" />
               </button>
-            );
-          })}
+              <button
+                type="button"
+                onClick={() => setViewMonth((prev) => shiftCalendarMonth(prev.year, prev.month, 1))}
+                aria-label="下个月"
+                className="inline-flex h-6 w-6 items-center justify-center rounded-[6px] text-ink-secondary transition-colors hover:bg-surface-hover hover:text-ink-primary"
+              >
+                <ChevronRight className="h-3.5 w-3.5" />
+              </button>
+            </div>
+          </div>
+
+          <div className="mb-1 grid grid-cols-7 text-center text-[var(--text-micro)] text-ink-muted">
+            {CALENDAR_WEEKDAYS.map((day) => (
+              <span key={day} className="py-0.5">
+                {day}
+              </span>
+            ))}
+          </div>
+
+          <div className="grid grid-cols-7 gap-y-0.5">
+            {cells.map((cell) => {
+              const isSelected = cell.iso === draftDate;
+              const isToday = cell.iso === todayIso;
+              const isPast = cell.iso < todayIso;
+
+              return (
+                <button
+                  key={cell.iso}
+                  type="button"
+                  onClick={() => setDraftDate(cell.iso)}
+                  aria-label={cell.iso}
+                  aria-pressed={isSelected}
+                  className={`relative mx-auto flex h-7 w-7 items-center justify-center rounded-[7px] text-[var(--text-caption)] tabular-nums transition-colors active:scale-95 ${
+                    isSelected
+                      ? 'bg-accent font-semibold text-white'
+                      : isToday
+                        ? 'border border-ink-primary/35 font-semibold text-ink-primary hover:bg-surface-hover'
+                        : !cell.inCurrentMonth
+                          ? 'text-ink-muted/40 hover:bg-surface-hover hover:text-ink-secondary'
+                          : isPast
+                            ? 'text-ink-muted hover:bg-surface-hover hover:text-ink-primary'
+                            : 'text-ink-primary hover:bg-surface-hover'
+                  }`}
+                >
+                  {cell.day}
+                  {isToday && !isSelected && (
+                    <span
+                      aria-hidden="true"
+                      className="absolute bottom-0.5 h-1 w-1 rounded-full bg-ink-primary"
+                    />
+                  )}
+                </button>
+              );
+            })}
+          </div>
         </div>
 
-        <div className="flex items-center justify-between pt-1">
-          <span className="text-[var(--text-micro)] tabular-nums text-ink-muted">
-            {draftDate} {formattedDraftTime}
-          </span>
-          <button
-            type="button"
-            onClick={handleConfirm}
-            className="inline-flex h-7 items-center rounded-[7px] bg-accent px-3 text-[var(--text-caption)] font-medium text-white transition-colors hover:bg-accent-hover active:scale-[0.98]"
-          >
-            确定
-          </button>
+        <div className="mt-2.5 space-y-2 border-t border-line pt-2.5">
+          <div className="flex items-center justify-between gap-2">
+            <span className="inline-flex items-center gap-1 whitespace-nowrap text-[var(--text-caption)] text-ink-secondary">
+              <Clock className="h-3.5 w-3.5 text-ink-muted" />
+              时间
+            </span>
+            <input
+              type="time"
+              value={formattedDraftTime}
+              onChange={(event) => handleTimeInputChange(event.target.value)}
+              aria-label="截止具体时间"
+              className="h-7 rounded-[7px] border border-line bg-surface-subtle px-2 text-[var(--text-caption)] font-medium tabular-nums text-ink-primary focus:border-line-strong focus:outline-none"
+            />
+          </div>
+
+          <div className="grid grid-cols-6 gap-1">
+            {QUICK_TIME_SLOTS.map((slot) => {
+              const active = draftHours === slot.hours && draftMinutes === slot.minutes;
+              const slotPastToday =
+                draftDate === todayIso && slot.hours * 60 + slot.minutes <= nowMinutes;
+              return (
+                <button
+                  key={slot.label}
+                  type="button"
+                  onClick={() => {
+                    setDraftHours(slot.hours);
+                    setDraftMinutes(slot.minutes);
+                  }}
+                  className={`rounded-[6px] border py-1 text-[10px] tabular-nums transition-colors ${
+                    active
+                      ? 'border-accent bg-accent font-medium text-white'
+                      : slotPastToday
+                        ? 'border-line/50 bg-surface-subtle/50 text-ink-muted/60 hover:border-line-strong hover:text-ink-primary'
+                        : 'border-line/80 bg-surface-subtle text-ink-secondary hover:border-line-strong hover:text-ink-primary'
+                  }`}
+                >
+                  {slot.label}
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="flex items-center justify-between pt-0.5">
+            <span className="whitespace-nowrap text-[var(--text-micro)] tabular-nums text-ink-muted">
+              {draftDate} {formattedDraftTime}
+            </span>
+            <button
+              type="button"
+              onClick={handleConfirm}
+              className="inline-flex h-7 shrink-0 items-center rounded-[7px] bg-accent px-3 text-[var(--text-caption)] font-medium text-white transition-colors hover:bg-accent-hover active:scale-[0.98]"
+            >
+              确定
+            </button>
+          </div>
         </div>
       </div>
     </div>,

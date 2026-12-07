@@ -251,7 +251,7 @@ export function buildQuickDateTimePresets(now: Date = new Date()): QuickDateTime
     },
     {
       id: 'tomorrow-evening',
-      label: '明天傍晚',
+      label: '明晚',
       iso: tomorrowEveningIso,
       sublabel: '18:00',
       group: 'milestone',
