@@ -20,10 +20,15 @@ describe('deadline & task domain rules', () => {
     });
 
     const dateOnly = normalizeDeadlineInput('2026-12-09', now);
+    expect(dateOnly).toBe('2026-12-09');
     expect(extractLocalDateTimeParts(dateOnly)).toMatchObject({
       dateIso: '2026-12-09',
-      timeLabel: '23:59',
+      hasTime: false,
+      timeLabel: null,
     });
+
+    const relativeDays = normalizeDeadlineInput('+3d', now);
+    expect(relativeDays).toBe('2026-12-10');
 
     const localDateTime = normalizeDeadlineInput('2026-12-09 14:30', now);
     expect(extractLocalDateTimeParts(localDateTime)).toMatchObject({
@@ -48,8 +53,16 @@ describe('deadline & task domain rules', () => {
       urgency: 'soon',
       compactLabel: '明天 09:30',
     });
+    expect(describeDeadline('2026-12-07', now)).toMatchObject({
+      urgency: 'today',
+      hasTime: false,
+      compactLabel: '今天',
+      relativeLabel: '今天截止',
+      timeLabel: null,
+    });
     expect(describeDeadline('2026-12-20T18:00', now)).toMatchObject({
       urgency: 'upcoming',
+      hasTime: true,
     });
   });
 

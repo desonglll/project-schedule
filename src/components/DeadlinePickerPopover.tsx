@@ -48,6 +48,7 @@ export function DeadlinePickerPopover({
   const initialDateParts = parseIsoDateParts(initialParts.dateIso);
 
   const [draftDate, setDraftDate] = useState(initialParts.dateIso);
+  const [includeTime, setIncludeTime] = useState(initialParts.hasTime);
   const [draftHours, setDraftHours] = useState(initialParts.hours);
   const [draftMinutes, setDraftMinutes] = useState(initialParts.minutes);
   const [viewMonth, setViewMonth] = useState({
@@ -160,6 +161,10 @@ export function DeadlinePickerPopover({
   }, [onClose, triggerRef, updatePosition]);
 
   const handleConfirm = () => {
+    if (!includeTime) {
+      onApply(draftDate);
+      return;
+    }
     onApply(combineLocalDateAndTime(draftDate, draftHours, draftMinutes));
   };
 
@@ -175,6 +180,7 @@ export function DeadlinePickerPopover({
       rawM >= 0 &&
       rawM <= 59
     ) {
+      setIncludeTime(true);
       setDraftHours(rawH);
       setDraftMinutes(rawM);
     }
@@ -324,18 +330,39 @@ export function DeadlinePickerPopover({
               <Clock className="h-3.5 w-3.5 text-ink-muted" />
               具体时间
             </span>
-            <input
-              type="time"
-              value={formattedDraftTime}
-              onChange={(event) => handleTimeInputChange(event.target.value)}
-              aria-label="截止具体时间"
-              className="h-8 rounded-[7px] border border-line bg-surface-subtle px-2 text-base font-medium tabular-nums text-ink-primary focus:border-line-strong focus:outline-none sm:h-7 sm:text-[var(--text-caption)]"
-            />
+            {includeTime ? (
+              <div className="flex items-center gap-1.5">
+                <input
+                  type="time"
+                  value={formattedDraftTime}
+                  onChange={(event) => handleTimeInputChange(event.target.value)}
+                  aria-label="截止具体时间"
+                  className="h-8 rounded-[7px] border border-line bg-surface-subtle px-2 text-base font-medium tabular-nums text-ink-primary focus:border-line-strong focus:outline-none sm:h-7 sm:text-[var(--text-caption)]"
+                />
+                <button
+                  type="button"
+                  onClick={() => setIncludeTime(false)}
+                  title="清除具体时间，仅保留日期"
+                  className="inline-flex h-8 shrink-0 items-center rounded-[7px] border border-line bg-surface-subtle px-2 text-[var(--text-micro)] text-ink-secondary transition-colors hover:border-line-strong hover:text-ink-primary sm:h-7"
+                >
+                  不设时间
+                </button>
+              </div>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setIncludeTime(true)}
+                className="inline-flex h-7 items-center rounded-[7px] border border-dashed border-line-strong bg-surface-subtle px-2.5 text-[var(--text-micro)] font-medium text-ink-secondary transition-colors hover:border-ink-primary/40 hover:text-ink-primary"
+              >
+                + 添加具体时间
+              </button>
+            )}
           </div>
 
           <div className="grid grid-cols-6 gap-1">
             {QUICK_TIME_SLOTS.map((slot) => {
-              const active = draftHours === slot.hours && draftMinutes === slot.minutes;
+              const active =
+                includeTime && draftHours === slot.hours && draftMinutes === slot.minutes;
               const slotPastToday =
                 draftDate === todayIso && slot.hours * 60 + slot.minutes <= nowMinutes;
               return (
@@ -343,6 +370,7 @@ export function DeadlinePickerPopover({
                   key={slot.label}
                   type="button"
                   onClick={() => {
+                    setIncludeTime(true);
                     setDraftHours(slot.hours);
                     setDraftMinutes(slot.minutes);
                   }}
@@ -362,7 +390,7 @@ export function DeadlinePickerPopover({
 
           <div className="flex items-center justify-between pt-1">
             <span className="whitespace-nowrap text-[var(--text-micro)] tabular-nums text-ink-muted">
-              {draftDate} {formattedDraftTime}
+              {includeTime ? `${draftDate} ${formattedDraftTime}` : `${draftDate} · 不设时间`}
             </span>
             <button
               type="button"

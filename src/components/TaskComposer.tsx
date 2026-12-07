@@ -1,6 +1,6 @@
 import { ArrowUpToLine, Plus } from 'lucide-react';
 import { type FormEvent, type KeyboardEvent, type RefObject, useState } from 'react';
-import { addMinutesFromNow } from '@/domain/deadline';
+import { formatLocalIsoDate } from '@/domain/deadline';
 import type { CreateTaskInput } from '@/domain/task';
 import { DeadlinePicker } from './DeadlinePicker';
 
@@ -12,7 +12,7 @@ interface TaskComposerProps {
 
 export function TaskComposer({ now, inputRef, onAddTask }: TaskComposerProps) {
   const [title, setTitle] = useState('');
-  const [deadline, setDeadline] = useState(() => addMinutesFromNow(120, now));
+  const [deadline, setDeadline] = useState(() => formatLocalIsoDate(now));
   const [jumpToFront, setJumpToFront] = useState(false);
   const [focused, setFocused] = useState(false);
   const [error, setError] = useState<string | null>(null);

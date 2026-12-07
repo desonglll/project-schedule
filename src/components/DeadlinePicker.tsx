@@ -59,7 +59,7 @@ export function DeadlinePicker({
       >
         <Calendar className={variant === 'composer' ? 'h-3.5 w-3.5 text-ink-muted' : 'h-3 w-3'} />
         <span className="font-medium">{deadlineMeta.compactLabel}</span>
-        {!completed && (
+        {!completed && deadlineMeta.relativeLabel !== `${deadlineMeta.compactLabel}截止` && (
           <span className="hidden opacity-80 md:inline">· {deadlineMeta.relativeLabel}</span>
         )}
       </button>

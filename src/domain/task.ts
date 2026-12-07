@@ -185,7 +185,7 @@ export function createStarterTasks(now: Date = new Date()): ScheduleTask[] {
     {
       id: 'starter-3',
       title: '评审二期排期与人力依赖风险',
-      deadline: combineLocalDateAndTime(addDaysToIsoDate(todayIso, 2), 15, 0),
+      deadline: addDaysToIsoDate(todayIso, 2),
       status: 'todo',
       previousActiveStatus: 'todo',
       queueOrder: null,
@@ -196,7 +196,7 @@ export function createStarterTasks(now: Date = new Date()): ScheduleTask[] {
     {
       id: 'starter-4',
       title: '初始化项目工程规范与 CI 检查项',
-      deadline: combineLocalDateAndTime(addDaysToIsoDate(todayIso, -1), 18, 0),
+      deadline: addDaysToIsoDate(todayIso, -1),
       status: 'done',
       previousActiveStatus: 'in_progress',
       queueOrder: null,

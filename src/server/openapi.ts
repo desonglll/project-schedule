@@ -19,8 +19,8 @@ export function buildOpenApiSpec(serverUrl: string = 'http://127.0.0.1:3456') {
       title: { type: 'string', description: '任务标题' },
       deadline: {
         type: 'string',
-        format: 'date-time',
-        description: 'RFC 3339 截止日期时间（精确到分钟/秒，含时区偏移）',
+        description:
+          '截止日期或时间：支持纯日期 YYYY-MM-DD（不设具体时间）或 RFC 3339 时间戳（精确到分钟/秒，含时区偏移）',
         example: '2026-12-07T18:00:00+08:00',
       },
       status: {

@@ -200,12 +200,7 @@ export function buildQuickDateTimePresets(now: Date = new Date()): QuickDateTime
   const tonightMin = tonightHour === 23 ? 59 : 0;
   const tonightIso = combineLocalDateAndTime(todayIso, tonightHour, tonightMin);
 
-  const tomorrowMorningIso = combineLocalDateAndTime(tomorrowIso, 9, 30);
-  const tomorrowEveningIso = combineLocalDateAndTime(tomorrowIso, 18, 0);
-  const threeDaysIso = combineLocalDateAndTime(inThreeDaysIso, 18, 0);
-  const nextMondayMorningIso = combineLocalDateAndTime(nextMondayIso, 10, 0);
-
-  const formatTime = (iso: string) => extractLocalDateTimeParts(iso).timeLabel;
+  const formatTime = (iso: string) => extractLocalDateTimeParts(iso).timeLabel ?? '';
   const formatMonthDay = (iso: string) => {
     const parts = extractLocalDateTimeParts(iso);
     const { month, day } = parseIsoDateParts(parts.dateIso);
@@ -243,31 +238,31 @@ export function buildQuickDateTimePresets(now: Date = new Date()): QuickDateTime
       group: 'relative',
     },
     {
-      id: 'tomorrow-morning',
-      label: '明早',
-      iso: tomorrowMorningIso,
-      sublabel: '09:30',
+      id: 'today-date-only',
+      label: '今天',
+      iso: todayIso,
+      sublabel: '全天',
       group: 'milestone',
     },
     {
-      id: 'tomorrow-evening',
-      label: '明晚',
-      iso: tomorrowEveningIso,
-      sublabel: '18:00',
+      id: 'tomorrow-date-only',
+      label: '明天',
+      iso: tomorrowIso,
+      sublabel: '全天',
       group: 'milestone',
     },
     {
       id: 'in-3d',
       label: '3 天后',
-      iso: threeDaysIso,
-      sublabel: formatMonthDay(threeDaysIso),
+      iso: inThreeDaysIso,
+      sublabel: formatMonthDay(inThreeDaysIso),
       group: 'milestone',
     },
     {
       id: 'next-monday',
       label: '下周一',
-      iso: nextMondayMorningIso,
-      sublabel: formatMonthDay(nextMondayMorningIso),
+      iso: nextMondayIso,
+      sublabel: formatMonthDay(nextMondayIso),
       group: 'milestone',
     },
   ];

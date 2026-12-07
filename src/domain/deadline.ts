@@ -2,19 +2,21 @@ export type DeadlineUrgency = 'overdue' | 'today' | 'soon' | 'upcoming';
 
 export interface DeadlineMeta {
   urgency: DeadlineUrgency;
+  hasTime: boolean;
   diffMs: number;
   daysDiff: number;
   relativeLabel: string;
   shortDateLabel: string;
-  timeLabel: string;
+  timeLabel: string | null;
   compactLabel: string;
 }
 
 export interface LocalDateTimeParts {
   dateIso: string;
+  hasTime: boolean;
   hours: number;
   minutes: number;
-  timeLabel: string;
+  timeLabel: string | null;
 }
 
 const ISO_DATE_PATTERN = /^(\d{4})-(\d{2})-(\d{2})$/;
@@ -40,6 +42,10 @@ export function isValidIsoDate(value: string): boolean {
   return (
     date.getUTCFullYear() === year && date.getUTCMonth() === month - 1 && date.getUTCDate() === day
   );
+}
+
+export function hasDeadlineTime(deadline: string): boolean {
+  return !ISO_DATE_PATTERN.test(deadline.trim());
 }
 
 export function formatLocalIsoDate(date: Date = new Date()): string {
@@ -85,32 +91,33 @@ export function addMinutesFromNow(minutes: number, now: Date = new Date()): stri
 }
 
 /**
- * Parses and normalizes flexible deadline strings into canonical RFC 3339 local ISO datetime:
- * - Relative shorthand: "+30m", "+2h", "+1.5h", "+3d", "+1w"
- * - Date-only (legacy): "2026-12-07" -> local 23:59:00
- * - Local datetime: "2026-12-07T18:00" or "2026-12-07 18:00"
- * - Full ISO 8601 with timezone: "2026-12-07T18:00:00+08:00" or "2026-12-07T10:00:00Z"
+ * Parses and normalizes flexible deadline strings:
+ * - Date-only (no specific time): "2026-12-09" -> preserved as "2026-12-09"
+ * - Relative days/weeks: "+3d", "+1w" -> date-only "YYYY-MM-DD"
+ * - Relative minutes/hours: "+30m", "+2h", "+1.5h" -> exact RFC 3339 local datetime
+ * - Local datetime: "2026-12-09T18:00" or "2026-12-09 18:00" -> exact RFC 3339 local datetime
+ * - Full ISO 8601 with timezone: "2026-12-09T18:00:00+08:00" or "2026-12-09T10:00:00Z"
  */
 export function normalizeDeadlineInput(input: string, now: Date = new Date()): string {
   const trimmed = input.trim();
   if (!trimmed) {
-    throw new Error('截止时间不能为空');
+    throw new Error('截止日期不能为空');
   }
 
   const relativeMatch = RELATIVE_DURATION_PATTERN.exec(trimmed);
   if (relativeMatch) {
     const amount = Number(relativeMatch[1]);
     const unit = (relativeMatch[2] ?? '').toLowerCase();
-    let minutes = 0;
-    if (unit.startsWith('m')) {
-      minutes = Math.round(amount);
-    } else if (unit.startsWith('h')) {
-      minutes = Math.round(amount * 60);
-    } else if (unit.startsWith('d')) {
-      minutes = Math.round(amount * 24 * 60);
-    } else if (unit === 'w') {
-      minutes = Math.round(amount * 7 * 24 * 60);
+    if (amount <= 0) {
+      throw new Error('相对截止时间必须大于 0');
     }
+    if (unit.startsWith('d')) {
+      return addDaysToIsoDate(formatLocalIsoDate(now), Math.round(amount));
+    }
+    if (unit === 'w') {
+      return addDaysToIsoDate(formatLocalIsoDate(now), Math.round(amount * 7));
+    }
+    const minutes = unit.startsWith('m') ? Math.round(amount) : Math.round(amount * 60);
     if (minutes <= 0) {
       throw new Error('相对截止时间必须大于 0');
     }
@@ -121,7 +128,7 @@ export function normalizeDeadlineInput(input: string, now: Date = new Date()): s
     if (!isValidIsoDate(trimmed)) {
       throw new Error('截止日期无效');
     }
-    return combineLocalDateAndTime(trimmed, 23, 59);
+    return trimmed;
   }
 
   const localMatch = LOCAL_DATETIME_PATTERN.exec(trimmed);
@@ -143,7 +150,7 @@ export function normalizeDeadlineInput(input: string, now: Date = new Date()): s
   }
 
   throw new Error(
-    '截止时间格式无效，支持 ISO 时间（如 2026-12-08T18:00）、日期（YYYY-MM-DD）或相对时间（如 +2h、+30m、+3d）',
+    '截止格式无效，支持日期（YYYY-MM-DD）、ISO 时间（2026-12-08T18:00）或相对时间（+2h、+30m、+3d）',
   );
 }
 
@@ -165,7 +172,7 @@ export function isValidDeadline(value: string): boolean {
 export function parseDeadlineMs(deadline: string): number {
   if (ISO_DATE_PATTERN.test(deadline)) {
     const [year = 2026, month = 1, day = 1] = deadline.split('-').map(Number);
-    return new Date(year, month - 1, day, 23, 59, 0, 0).getTime();
+    return new Date(year, month - 1, day, 23, 59, 59, 999).getTime();
   }
   const localMatch = LOCAL_DATETIME_PATTERN.exec(deadline);
   if (localMatch) {
@@ -185,11 +192,21 @@ export function compareDeadlines(a: string, b: string): number {
 }
 
 export function extractLocalDateTimeParts(deadline: string): LocalDateTimeParts {
+  if (!hasDeadlineTime(deadline)) {
+    return {
+      dateIso: deadline.trim(),
+      hasTime: false,
+      hours: 18,
+      minutes: 0,
+      timeLabel: null,
+    };
+  }
   const date = new Date(parseDeadlineMs(deadline));
   const hours = date.getHours();
   const minutes = date.getMinutes();
   return {
     dateIso: formatLocalIsoDate(date),
+    hasTime: true,
     hours,
     minutes,
     timeLabel: `${pad2(hours)}:${pad2(minutes)}`,
@@ -202,22 +219,19 @@ function toCalendarDayEpoch(isoDate: string): number {
 }
 
 export function describeDeadline(deadline: string, now: Date = new Date()): DeadlineMeta {
+  const withTime = hasDeadlineTime(deadline);
   const targetMs = parseDeadlineMs(deadline);
   const nowMs = now.getTime();
   const diffMs = targetMs - nowMs;
 
   const targetDate = new Date(targetMs);
-  const targetIsoDate = formatLocalIsoDate(targetDate);
+  const targetIsoDate = withTime ? formatLocalIsoDate(targetDate) : deadline.trim();
   const todayIsoDate = formatLocalIsoDate(now);
   const daysDiff = Math.round(
     (toCalendarDayEpoch(targetIsoDate) - toCalendarDayEpoch(todayIsoDate)) / MS_PER_DAY,
   );
 
-  const timeLabel = `${pad2(targetDate.getHours())}:${pad2(targetDate.getMinutes())}`;
-  const year = targetDate.getFullYear();
-  const month = targetDate.getMonth() + 1;
-  const day = targetDate.getDate();
-
+  const [year = 2026, month = 1, day = 1] = targetIsoDate.split('-').map(Number);
   let shortDateLabel: string;
   if (daysDiff === 0) {
     shortDateLabel = '今天';
@@ -231,6 +245,39 @@ export function describeDeadline(deadline: string, now: Date = new Date()): Dead
     shortDateLabel = `${year}年${month}月${day}日`;
   }
 
+  if (!withTime) {
+    let urgency: DeadlineUrgency;
+    let relativeLabel: string;
+    if (daysDiff < 0) {
+      urgency = 'overdue';
+      relativeLabel = `已逾期 ${Math.abs(daysDiff)} 天`;
+    } else if (daysDiff === 0) {
+      urgency = 'today';
+      relativeLabel = '今天截止';
+    } else if (daysDiff === 1) {
+      urgency = 'soon';
+      relativeLabel = '明天截止';
+    } else if (daysDiff <= 3) {
+      urgency = 'soon';
+      relativeLabel = `${daysDiff} 天后`;
+    } else {
+      urgency = 'upcoming';
+      relativeLabel = `${daysDiff} 天后`;
+    }
+
+    return {
+      urgency,
+      hasTime: false,
+      diffMs,
+      daysDiff,
+      relativeLabel,
+      shortDateLabel,
+      timeLabel: null,
+      compactLabel: shortDateLabel,
+    };
+  }
+
+  const timeLabel = `${pad2(targetDate.getHours())}:${pad2(targetDate.getMinutes())}`;
   const compactLabel = `${shortDateLabel} ${timeLabel}`;
 
   if (diffMs < 0) {
@@ -248,6 +295,7 @@ export function describeDeadline(deadline: string, now: Date = new Date()): Dead
     }
     return {
       urgency: 'overdue',
+      hasTime: true,
       diffMs,
       daysDiff,
       relativeLabel,
@@ -261,6 +309,7 @@ export function describeDeadline(deadline: string, now: Date = new Date()): Dead
     const mins = Math.max(1, Math.ceil(diffMs / MS_PER_MINUTE));
     return {
       urgency: 'today',
+      hasTime: true,
       diffMs,
       daysDiff,
       relativeLabel: `${mins} 分钟后`,
@@ -274,6 +323,7 @@ export function describeDeadline(deadline: string, now: Date = new Date()): Dead
     const hours = Math.round(diffMs / MS_PER_HOUR);
     return {
       urgency: 'today',
+      hasTime: true,
       diffMs,
       daysDiff,
       relativeLabel: `${hours} 小时后`,
@@ -286,6 +336,7 @@ export function describeDeadline(deadline: string, now: Date = new Date()): Dead
   if (daysDiff === 0) {
     return {
       urgency: 'today',
+      hasTime: true,
       diffMs,
       daysDiff,
       relativeLabel: '今天截止',
@@ -298,6 +349,7 @@ export function describeDeadline(deadline: string, now: Date = new Date()): Dead
   if (daysDiff === 1) {
     return {
       urgency: 'soon',
+      hasTime: true,
       diffMs,
       daysDiff,
       relativeLabel: '明天截止',
@@ -310,6 +362,7 @@ export function describeDeadline(deadline: string, now: Date = new Date()): Dead
   if (daysDiff <= 3) {
     return {
       urgency: 'soon',
+      hasTime: true,
       diffMs,
       daysDiff,
       relativeLabel: `${daysDiff} 天后`,
@@ -321,6 +374,7 @@ export function describeDeadline(deadline: string, now: Date = new Date()): Dead
 
   return {
     urgency: 'upcoming',
+    hasTime: true,
     diffMs,
     daysDiff,
     relativeLabel: `${daysDiff} 天后`,
