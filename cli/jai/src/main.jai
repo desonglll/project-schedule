@@ -1,0 +1,395 @@
+#import "Basic";
+#import "File";
+File_Utilities :: #import "File_Utilities";
+#import "Random";
+#import "Sort";
+#import "String";
+System :: #import "System";
+Process :: #import "Process";
+#if OS != .WINDOWS {
+    POSIX :: #import "POSIX";
+}
+
+#load "json.jai";
+#load "deadline.jai";
+#load "model.jai";
+#load "store.jai";
+#load "formatters.jai";
+#load "update.jai";
+
+Cli_Options :: struct {
+    help:           bool;
+    version:        bool;
+    json:           bool;
+    queued:         bool;
+    jump:           bool;
+    check:          bool;
+    force:          bool;
+    has_position:   bool;
+    position:       s64;
+    data_file:      string;
+    filter:         string;
+    status:         string;
+    query:          string;
+    deadline:       string;
+    title:          string;
+    target_version: string;
+    repo:           string;
+    out_path:       string;
+    positionals:    [..] string;
+}
+
+parse_cli_args :: (raw_args: [] string) -> Cli_Options {
+    opts: Cli_Options;
+    i: s64 = 1; // skip argv[0]
+    while i < raw_args.count {
+        arg := raw_args[i];
+        if arg == "-h" || arg == "--help" {
+            opts.help = true;
+        } else if arg == "-v" || arg == "--version" {
+            opts.version = true;
+        } else if arg == "--json" {
+            opts.json = true;
+        } else if arg == "--queued" {
+            opts.queued = true;
+        } else if arg == "-j" || arg == "--jump" {
+            opts.jump = true;
+        } else if arg == "--check" {
+            opts.check = true;
+        } else if arg == "-f" || arg == "--force" {
+            opts.force = true;
+        } else if arg == "--data" && i + 1 < raw_args.count {
+            i += 1; opts.data_file = raw_args[i];
+        } else if arg == "--filter" && i + 1 < raw_args.count {
+            i += 1; opts.filter = raw_args[i];
+        } else if arg == "--status" && i + 1 < raw_args.count {
+            i += 1; opts.status = raw_args[i];
+        } else if arg == "--q" && i + 1 < raw_args.count {
+            i += 1; opts.query = raw_args[i];
+        } else if (arg == "-d" || arg == "--deadline") && i + 1 < raw_args.count {
+            i += 1; opts.deadline = raw_args[i];
+        } else if (arg == "-t" || arg == "--title") && i + 1 < raw_args.count {
+            i += 1; opts.title = raw_args[i];
+        } else if (arg == "-p" || arg == "--position") && i + 1 < raw_args.count {
+            i += 1;
+            val, ok := string_to_int(raw_args[i]);
+            if !ok || val < 0 {
+                emit_error_and_exit("VALIDATION_ERROR", "--position 必须是非负整数", opts.json);
+            }
+            opts.has_position = true;
+            opts.position = val;
+        } else if arg == "--target" && i + 1 < raw_args.count {
+            i += 1; opts.target_version = raw_args[i];
+        } else if arg == "--repo" && i + 1 < raw_args.count {
+            i += 1; opts.repo = raw_args[i];
+        } else if (arg == "-o" || arg == "--out") && i + 1 < raw_args.count {
+            i += 1; opts.out_path = raw_args[i];
+        } else {
+            array_add(*opts.positionals, arg);
+        }
+        i += 1;
+    }
+    return opts;
+}
+
+resolve_or_exit :: (tasks: [] Schedule_Task, id_or_prefix: string, json_mode: bool) -> s64 {
+    idx, res := resolve_task_index(tasks, id_or_prefix);
+    if res == .FOUND return idx;
+    if res == .AMBIGUOUS {
+        emit_error_and_exit("AMBIGUOUS_TASK_ID", sprint("任务 ID 前缀「%」匹配到多条记录，请提供更完整的 ID", id_or_prefix), json_mode);
+    }
+    emit_error_and_exit("TASK_NOT_FOUND", sprint("未找到任务：%", id_or_prefix), json_mode);
+    return -1;
+}
+
+handle_edit_task :: (
+    opts: Cli_Options,
+    id: string,
+    data_file: string,
+    now_ms: s64,
+    tz_offset_min: s64,
+) {
+    if opts.title.count == 0 && opts.deadline.count == 0 && opts.status.count == 0 {
+        emit_error_and_exit("MISSING_ARGUMENT", "请至少指定 --title / --deadline / --status 之一", opts.json);
+    }
+    tasks := read_tasks_from_file(data_file, now_ms, tz_offset_min);
+    idx := resolve_or_exit(tasks, id, opts.json);
+    now_iso := format_utc_iso_from_ms(now_ms);
+    target := *tasks[idx];
+
+    if opts.title.count > 0 {
+        t := trim(opts.title);
+        if t.count == 0 emit_error_and_exit("VALIDATION_ERROR", "任务标题不能为空", opts.json);
+        target.title = t;
+        target.updated_at = now_iso;
+    }
+    if opts.deadline.count > 0 {
+        norm, ok := normalize_deadline_input(opts.deadline, now_ms, tz_offset_min);
+        if !ok emit_error_and_exit("VALIDATION_ERROR", "截止日期时间格式无效", opts.json);
+        target.deadline = norm;
+        target.updated_at = now_iso;
+    }
+    if opts.status.count > 0 {
+        st, ok := parse_task_status(opts.status);
+        if !ok emit_error_and_exit("VALIDATION_ERROR", "状态必须是 todo / in_progress / done", opts.json);
+        transition_task_status(target, st, now_iso);
+    }
+
+    target_id := target.id;
+    write_tasks_to_file(data_file, tasks, now_ms, tz_offset_min);
+    final_idx := resolve_or_exit(tasks, target_id, opts.json);
+    final_task := tasks[final_idx];
+
+    if opts.json print("%\n", encode_single_task_envelope("task", final_task));
+    else print("已更新：%\n", format_task_line(final_task, now_ms, tz_offset_min));
+}
+
+looks_like_semver_tag :: (s: string) -> bool {
+    if s.count < 5 return false;
+    check := ifx s[0] == #char "v" || s[0] == #char "V" then slice(s, 1, s.count - 1) else s;
+    parts := split(check, ".");
+    if parts.count < 3 return false;
+    _, ok1 := string_to_int(parts[0]);
+    _, ok2 := string_to_int(parts[1]);
+    return ok1 && ok2;
+}
+
+main :: () {
+    raw_args := get_command_line_arguments();
+    opts := parse_cli_args(raw_args);
+    cmd := ifx opts.positionals.count > 0 then opts.positionals[0] else "";
+
+    if opts.version || cmd == "version" {
+        if opts.json {
+            print("{\"name\":\"%\",\"package\":\"%\",\"version\":\"%\"}\n", CLI_NAME, APP_NAME, APP_VERSION);
+        } else {
+            print("% v%\n", CLI_NAME, APP_VERSION);
+        }
+        return;
+    }
+
+    if opts.help || cmd.count == 0 || cmd == "help" {
+        print("%", CLI_HELP_TEXT);
+        return;
+    }
+
+    now_ms := now_unix_ms();
+    tz_offset_min := get_local_tz_offset_minutes();
+    now_iso := format_utc_iso_from_ms(now_ms);
+    data_file := resolve_data_file_path(opts.data_file);
+
+    if cmd == "list" {
+        tasks := read_tasks_from_file(data_file, now_ms, tz_offset_min);
+        sort_tasks_for_schedule(tasks, tz_offset_min);
+
+        filtered: [..] Schedule_Task;
+        q_lower := to_lower_copy(trim(opts.query));
+        for tasks {
+            if opts.status.count > 0 {
+                st, ok := parse_task_status(opts.status);
+                if ok && it.status != st continue;
+            }
+            if opts.filter == "active" && it.status == .DONE continue;
+            if opts.filter == "in_progress" && it.status != .IN_PROGRESS continue;
+            if opts.filter == "todo" && it.status != .TODO continue;
+            if opts.filter == "done" && it.status != .DONE continue;
+            if opts.queued && !is_task_queued(it) continue;
+            if q_lower.count > 0 {
+                title_lower := to_lower_copy(it.title);
+                found, _ := contains(title_lower, q_lower);
+                if !found continue;
+            }
+            array_add(*filtered, it);
+        }
+
+        if opts.json print("%\n", encode_tasks_envelope(filtered));
+        else print("%\n", format_task_list(filtered, now_ms, tz_offset_min));
+        return;
+    }
+
+    if cmd == "add" {
+        title := trim(opts.title);
+        if title.count == 0 && opts.positionals.count > 1 {
+            sb: String_Builder;
+            for i: 1..opts.positionals.count - 1 {
+                if i > 1 append(*sb, " ");
+                append(*sb, opts.positionals[i]);
+            }
+            title = trim(builder_to_string(*sb));
+        }
+        if title.count == 0 emit_error_and_exit("MISSING_ARGUMENT", "缺少必要参数：title", opts.json);
+        if trim(opts.deadline).count == 0 emit_error_and_exit("MISSING_ARGUMENT", "缺少必要参数：--deadline", opts.json);
+
+        norm_dl, dl_ok := normalize_deadline_input(opts.deadline, now_ms, tz_offset_min);
+        if !dl_ok emit_error_and_exit("VALIDATION_ERROR", "截止日期时间格式无效", opts.json);
+
+        active_status := Task_Status.TODO;
+        if opts.status.count > 0 {
+            st, ok := parse_task_status(opts.status);
+            if !ok || st == .DONE emit_error_and_exit("VALIDATION_ERROR", "新建状态仅支持 todo 或 in_progress", opts.json);
+            active_status = st;
+        }
+
+        tasks := read_tasks_from_file(data_file, now_ms, tz_offset_min);
+        new_id := generate_task_id();
+        new_task := Schedule_Task.{
+            id = new_id,
+            title = title,
+            deadline = norm_dl,
+            status = active_status,
+            previous_active_status = active_status,
+            has_queue_order = opts.jump,
+            queue_order = 0,
+            created_at = now_iso,
+            updated_at = now_iso,
+            has_completed_at = false,
+            completed_at = "",
+        };
+        add_task_with_queue_handling(*tasks, new_task, tz_offset_min);
+        write_tasks_to_file(data_file, tasks, now_ms, tz_offset_min);
+
+        idx := resolve_or_exit(tasks, new_id, opts.json);
+        if opts.json print("%\n", encode_single_task_envelope("task", tasks[idx]));
+        else print("已创建：%\n", format_task_line(tasks[idx], now_ms, tz_offset_min));
+        return;
+    }
+
+    if cmd == "get" {
+        if opts.positionals.count < 2 emit_error_and_exit("MISSING_ARGUMENT", "缺少必要参数：id", opts.json);
+        tasks := read_tasks_from_file(data_file, now_ms, tz_offset_min);
+        idx := resolve_or_exit(tasks, opts.positionals[1], opts.json);
+        if opts.json print("%\n", encode_single_task_envelope("task", tasks[idx]));
+        else print("%\n", format_task_line(tasks[idx], now_ms, tz_offset_min));
+        return;
+    }
+
+    if cmd == "edit" {
+        if opts.positionals.count < 2 emit_error_and_exit("MISSING_ARGUMENT", "缺少必要参数：id", opts.json);
+        handle_edit_task(opts, opts.positionals[1], data_file, now_ms, tz_offset_min);
+        return;
+    }
+
+    if cmd == "update" || cmd == "self-update" || cmd == "upgrade" {
+        has_task_patch := opts.title.count > 0 || opts.deadline.count > 0 || opts.status.count > 0;
+        first_arg := ifx opts.positionals.count > 1 then opts.positionals[1] else "";
+        if cmd == "update" && first_arg.count > 0 && !looks_like_semver_tag(first_arg) && has_task_patch {
+            handle_edit_task(opts, first_arg, data_file, now_ms, tz_offset_min);
+            return;
+        }
+        target_ver := opts.target_version;
+        if target_ver.count == 0 && looks_like_semver_tag(first_arg) target_ver = first_arg;
+        run_self_update(opts.check, opts.force, target_ver, opts.repo, opts.out_path, opts.json);
+        return;
+    }
+
+    if cmd == "status" {
+        if opts.positionals.count < 3 emit_error_and_exit("MISSING_ARGUMENT", "用法：sch status <id> <todo|in_progress|done>", opts.json);
+        st, ok := parse_task_status(opts.positionals[2]);
+        if !ok emit_error_and_exit("VALIDATION_ERROR", "状态必须是 todo / in_progress / done", opts.json);
+        tasks := read_tasks_from_file(data_file, now_ms, tz_offset_min);
+        idx := resolve_or_exit(tasks, opts.positionals[1], opts.json);
+        target_id := tasks[idx].id;
+        transition_task_status(*tasks[idx], st, now_iso);
+        write_tasks_to_file(data_file, tasks, now_ms, tz_offset_min);
+        final_idx := resolve_or_exit(tasks, target_id, opts.json);
+        if opts.json print("%\n", encode_single_task_envelope("task", tasks[final_idx]));
+        else print("状态已变更：%\n", format_task_line(tasks[final_idx], now_ms, tz_offset_min));
+        return;
+    }
+
+    if cmd == "done" || cmd == "reopen" || cmd == "toggle" {
+        if opts.positionals.count < 2 emit_error_and_exit("MISSING_ARGUMENT", "缺少必要参数：id", opts.json);
+        tasks := read_tasks_from_file(data_file, now_ms, tz_offset_min);
+        idx := resolve_or_exit(tasks, opts.positionals[1], opts.json);
+        target_id := tasks[idx].id;
+        if cmd == "done" transition_task_status(*tasks[idx], .DONE, now_iso);
+        else toggle_task_completion(*tasks[idx], now_iso);
+        write_tasks_to_file(data_file, tasks, now_ms, tz_offset_min);
+        final_idx := resolve_or_exit(tasks, target_id, opts.json);
+        if opts.json print("%\n", encode_single_task_envelope("task", tasks[final_idx]));
+        else print("已更新：%\n", format_task_line(tasks[final_idx], now_ms, tz_offset_min));
+        return;
+    }
+
+    if cmd == "jump" {
+        if opts.positionals.count < 2 emit_error_and_exit("MISSING_ARGUMENT", "缺少必要参数：id", opts.json);
+        tasks := read_tasks_from_file(data_file, now_ms, tz_offset_min);
+        idx := resolve_or_exit(tasks, opts.positionals[1], opts.json);
+        target_id := tasks[idx].id;
+        pos := ifx opts.has_position then opts.position else 0;
+        jump_task_in_queue(tasks, target_id, pos, now_iso, tz_offset_min);
+        write_tasks_to_file(data_file, tasks, now_ms, tz_offset_min);
+        final_idx := resolve_or_exit(tasks, target_id, opts.json);
+        if opts.json print("%\n", encode_single_task_envelope("task", tasks[final_idx]));
+        else print("已插队：%\n", format_task_line(tasks[final_idx], now_ms, tz_offset_min));
+        return;
+    }
+
+    if cmd == "release" {
+        if opts.positionals.count < 2 emit_error_and_exit("MISSING_ARGUMENT", "缺少必要参数：id", opts.json);
+        tasks := read_tasks_from_file(data_file, now_ms, tz_offset_min);
+        idx := resolve_or_exit(tasks, opts.positionals[1], opts.json);
+        target_id := tasks[idx].id;
+        release_task_from_queue(tasks, target_id, now_iso, tz_offset_min);
+        write_tasks_to_file(data_file, tasks, now_ms, tz_offset_min);
+        final_idx := resolve_or_exit(tasks, target_id, opts.json);
+        if opts.json print("%\n", encode_single_task_envelope("task", tasks[final_idx]));
+        else print("已恢复排期：%\n", format_task_line(tasks[final_idx], now_ms, tz_offset_min));
+        return;
+    }
+
+    if cmd == "move" {
+        if opts.positionals.count < 3 emit_error_and_exit("MISSING_ARGUMENT", "用法：sch move <id> <up|down>", opts.json);
+        dir := opts.positionals[2];
+        delta: s64 = 0;
+        if dir == "up" delta = -1;
+        else if dir == "down" delta = 1;
+        else emit_error_and_exit("VALIDATION_ERROR", "方向必须是 up 或 down", opts.json);
+
+        tasks := read_tasks_from_file(data_file, now_ms, tz_offset_min);
+        idx := resolve_or_exit(tasks, opts.positionals[1], opts.json);
+        target_id := tasks[idx].id;
+        ok := move_queued_task(tasks, target_id, delta, now_iso, tz_offset_min);
+        if !ok emit_error_and_exit("TASK_NOT_QUEUED", "任务当前不在插队队列中，请先插队再调整顺位", opts.json);
+        write_tasks_to_file(data_file, tasks, now_ms, tz_offset_min);
+        final_idx := resolve_or_exit(tasks, target_id, opts.json);
+        if opts.json print("%\n", encode_single_task_envelope("task", tasks[final_idx]));
+        else print("顺位已调整：%\n", format_task_line(tasks[final_idx], now_ms, tz_offset_min));
+        return;
+    }
+
+    if cmd == "delete" {
+        if opts.positionals.count < 2 emit_error_and_exit("MISSING_ARGUMENT", "缺少必要参数：id", opts.json);
+        tasks := read_tasks_from_file(data_file, now_ms, tz_offset_min);
+        idx := resolve_or_exit(tasks, opts.positionals[1], opts.json);
+        deleted := tasks[idx];
+        array_ordered_remove_by_index(*tasks, idx);
+        write_tasks_to_file(data_file, tasks, now_ms, tz_offset_min);
+        if opts.json print("%\n", encode_single_task_envelope("deleted", deleted));
+        else print("已删除：%\n", deleted.title);
+        return;
+    }
+
+    if cmd == "clear-completed" {
+        tasks := read_tasks_from_file(data_file, now_ms, tz_offset_min);
+        remaining: [..] Schedule_Task;
+        for tasks {
+            if it.status != .DONE array_add(*remaining, it);
+        }
+        removed := tasks.count - remaining.count;
+        write_tasks_to_file(data_file, remaining, now_ms, tz_offset_min);
+        if opts.json print("%\n", encode_clear_completed_envelope(removed, remaining));
+        else print("已清理 % 条已完成任务\n", removed);
+        return;
+    }
+
+    if cmd == "stats" {
+        tasks := read_tasks_from_file(data_file, now_ms, tz_offset_min);
+        stats := compute_stats(tasks, now_ms, tz_offset_min);
+        if opts.json print("%\n", encode_stats_envelope(stats));
+        else print("%\n", format_stats_text(stats));
+        return;
+    }
+
+    emit_error_and_exit("UNKNOWN_COMMAND", sprint("未知命令：%（使用 --help 查看帮助）", cmd), opts.json);
+}

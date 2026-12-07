@@ -1,0 +1,64 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/desonglll/project-schedule/spec/schedule-data.schema.json",
+  "title": "Project Schedule Data File",
+  "description": "Shared storage contract for ~/.project-schedule/schedule.json across Web API, TypeScript CLI, Jai CLI, and future Rust/Go CLIs.",
+  "type": "object",
+  "required": ["version", "tasks"],
+  "additionalProperties": false,
+  "properties": {
+    "version": {
+      "const": 1
+    },
+    "updatedAt": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "tasks": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/ScheduleTask"
+      }
+    }
+  },
+  "$defs": {
+    "ScheduleTask": {
+      "type": "object",
+      "required": [
+        "id",
+        "title",
+        "deadline",
+        "status",
+        "previousActiveStatus",
+        "queueOrder",
+        "createdAt",
+        "updatedAt",
+        "completedAt"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "id": { "type": "string", "minLength": 1 },
+        "title": { "type": "string", "minLength": 1 },
+        "deadline": {
+          "type": "string",
+          "description": "Either date-only YYYY-MM-DD (all-day) or RFC 3339 datetime with timezone offset."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["todo", "in_progress", "done"]
+        },
+        "previousActiveStatus": {
+          "type": "string",
+          "enum": ["todo", "in_progress"]
+        },
+        "queueOrder": {
+          "type": ["integer", "null"],
+          "minimum": 0
+        },
+        "createdAt": { "type": "string", "minLength": 1 },
+        "updatedAt": { "type": "string", "minLength": 1 },
+        "completedAt": { "type": ["string", "null"] }
+      }
+    }
+  }
+}

@@ -1,0 +1,353 @@
+// Core domain model, schedule sorting, priority queue operations, and stats.
+
+APP_NAME    :: "project-schedule";
+CLI_NAME    :: "sch";
+APP_VERSION :: "1.0.0";
+
+Task_Status :: enum u8 {
+    TODO;
+    IN_PROGRESS;
+    DONE;
+}
+
+Schedule_Task :: struct {
+    id:                     string;
+    title:                  string;
+    deadline:               string;
+    status:                 Task_Status;
+    previous_active_status: Task_Status; // TODO or IN_PROGRESS
+    has_queue_order:        bool;
+    queue_order:            s64;
+    created_at:             string;
+    updated_at:             string;
+    has_completed_at:       bool;
+    completed_at:           string;
+}
+
+Schedule_Stats :: struct {
+    total:       s64;
+    active:      s64;
+    in_progress: s64;
+    todo:        s64;
+    done:        s64;
+    queued:      s64;
+    overdue:     s64;
+    due_today:   s64;
+}
+
+status_to_string :: (s: Task_Status) -> string {
+    if s == {
+        case .TODO;        return "todo";
+        case .IN_PROGRESS; return "in_progress";
+        case .DONE;        return "done";
+    }
+    return "todo";
+}
+
+status_to_zh_label :: (s: Task_Status) -> string {
+    if s == {
+        case .TODO;        return "待开始";
+        case .IN_PROGRESS; return "进行中";
+        case .DONE;        return "已完成";
+    }
+    return "待开始";
+}
+
+parse_task_status :: (s: string) -> Task_Status, bool {
+    if s == "todo"        return .TODO, true;
+    if s == "in_progress" return .IN_PROGRESS, true;
+    if s == "done"        return .DONE, true;
+    return .TODO, false;
+}
+
+is_task_queued :: (t: Schedule_Task) -> bool {
+    return t.status != .DONE && t.has_queue_order;
+}
+
+generate_task_id :: () -> string {
+    now_at := current_time_consensus();
+    random_seed(now_at.low ^ cast(u64) now_at.high);
+    r1 := random_get();
+    r2 := random_get();
+    // Standard 36-char UUID v4 layout
+    p1 := (r1 >> 32) & 0xFFFF_FFFF;
+    p2 := (r1 >> 16) & 0xFFFF;
+    p3 := ((r1 & 0x0FFF) | 0x4000);
+    p4 := (((r2 >> 48) & 0x3FFF) | 0x8000);
+    p5 := r2 & 0xFFFF_FFFF_FFFF;
+    return sprint(
+        "%-%-%-%-%",
+        formatInt(p1, base = 16, minimum_digits = 8),
+        formatInt(p2, base = 16, minimum_digits = 4),
+        formatInt(p3, base = 16, minimum_digits = 4),
+        formatInt(p4, base = 16, minimum_digits = 4),
+        formatInt(p5, base = 16, minimum_digits = 12),
+    );
+}
+
+Sort_Ctx :: struct {
+    tz_offset_min: s64;
+}
+
+compare_by_deadline :: (a: Schedule_Task, b: Schedule_Task, ctx: Sort_Ctx) -> s64 {
+    ms_a, _ := parse_deadline_unix_ms(a.deadline, ctx.tz_offset_min);
+    ms_b, _ := parse_deadline_unix_ms(b.deadline, ctx.tz_offset_min);
+    if ms_a != ms_b return ifx ms_a < ms_b then -1 else 1;
+    c := compare_strings(a.created_at, b.created_at);
+    if c != 0 return c;
+    return compare_strings(a.id, b.id);
+}
+
+compare_schedule_tasks :: (a: Schedule_Task, b: Schedule_Task, ctx: Sort_Ctx) -> s64 {
+    bucket_a := ifx a.status == .DONE then 2 else ifx a.has_queue_order then 0 else 1;
+    bucket_b := ifx b.status == .DONE then 2 else ifx b.has_queue_order then 0 else 1;
+    if bucket_a != bucket_b return bucket_a - bucket_b;
+
+    if bucket_a == 0 {
+        if a.queue_order != b.queue_order return ifx a.queue_order < b.queue_order then -1 else 1;
+        return compare_by_deadline(a, b, ctx);
+    }
+    if bucket_a == 1 {
+        return compare_by_deadline(a, b, ctx);
+    }
+    // Completed: most recently completed first
+    done_a := ifx a.has_completed_at then a.completed_at else a.updated_at;
+    done_b := ifx b.has_completed_at then b.completed_at else b.updated_at;
+    c := compare_strings(done_b, done_a);
+    if c != 0 return c;
+    return compare_by_deadline(a, b, ctx);
+}
+
+sort_tasks_for_schedule :: (tasks: [] Schedule_Task, tz_offset_min: s64) {
+    ctx := Sort_Ctx.{tz_offset_min = tz_offset_min};
+    quick_sort(tasks, ctx, compare_schedule_tasks);
+}
+
+normalize_queue_orders :: (tasks: [] Schedule_Task, tz_offset_min: s64) {
+    sort_tasks_for_schedule(tasks, tz_offset_min);
+    next_order: s64 = 0;
+    for * tasks {
+        if it.status == .DONE {
+            it.has_queue_order = false;
+            it.queue_order = 0;
+        } else if it.has_queue_order {
+            it.queue_order = next_order;
+            next_order += 1;
+        }
+    }
+}
+
+add_task_with_queue_handling :: (tasks: *[..] Schedule_Task, new_task: Schedule_Task, tz_offset_min: s64) {
+    if new_task.has_queue_order {
+        for * tasks.* {
+            if is_task_queued(it.*) {
+                it.queue_order += 1;
+            }
+        }
+    }
+    array_add(tasks, new_task);
+    normalize_queue_orders(tasks.*, tz_offset_min);
+}
+
+transition_task_status :: (task: *Schedule_Task, next_status: Task_Status, now_iso: string) {
+    if task.status == next_status return;
+    if next_status == .DONE {
+        task.previous_active_status = ifx task.status == .IN_PROGRESS then .IN_PROGRESS else .TODO;
+        task.status = .DONE;
+        task.has_queue_order = false;
+        task.queue_order = 0;
+        task.has_completed_at = true;
+        task.completed_at = now_iso;
+        task.updated_at = now_iso;
+        return;
+    }
+    task.status = next_status;
+    task.previous_active_status = next_status;
+    task.has_completed_at = false;
+    task.completed_at = "";
+    task.updated_at = now_iso;
+}
+
+toggle_task_completion :: (task: *Schedule_Task, now_iso: string) {
+    if task.status == .DONE {
+        transition_task_status(task, task.previous_active_status, now_iso);
+    } else {
+        transition_task_status(task, .DONE, now_iso);
+    }
+}
+
+jump_task_in_queue :: (tasks: [] Schedule_Task, target_id: string, position: s64, now_iso: string, tz_offset_min: s64) {
+    normalize_queue_orders(tasks, tz_offset_min);
+
+    queued_ids: [..] string;
+    for tasks {
+        if is_task_queued(it) && it.id != target_id {
+            array_add(*queued_ids, it.id);
+        }
+    }
+
+    clamped := position;
+    if clamped < 0 clamped = 0;
+    if clamped > queued_ids.count clamped = queued_ids.count;
+    array_insert_at(*queued_ids, target_id, clamped);
+
+    for * tasks {
+        if it.id == target_id {
+            if it.status == .DONE {
+                transition_task_status(it, it.previous_active_status, now_iso);
+            }
+            it.has_queue_order = true;
+            it.updated_at = now_iso;
+        }
+        for qid, idx: queued_ids {
+            if it.id == qid {
+                it.has_queue_order = true;
+                it.queue_order = idx;
+                break;
+            }
+        }
+    }
+    normalize_queue_orders(tasks, tz_offset_min);
+}
+
+release_task_from_queue :: (tasks: [] Schedule_Task, target_id: string, now_iso: string, tz_offset_min: s64) {
+    for * tasks {
+        if it.id == target_id && it.has_queue_order {
+            it.has_queue_order = false;
+            it.queue_order = 0;
+            it.updated_at = now_iso;
+        }
+    }
+    normalize_queue_orders(tasks, tz_offset_min);
+}
+
+move_queued_task :: (tasks: [] Schedule_Task, target_id: string, delta: s64, now_iso: string, tz_offset_min: s64) -> bool {
+    normalize_queue_orders(tasks, tz_offset_min);
+    queued_count: s64 = 0;
+    current_order: s64 = -1;
+    for tasks {
+        if is_task_queued(it) {
+            if it.id == target_id current_order = it.queue_order;
+            queued_count += 1;
+        }
+    }
+    if current_order < 0 return false;
+    next_pos := current_order + delta;
+    if next_pos < 0 || next_pos >= queued_count return true;
+    jump_task_in_queue(tasks, target_id, next_pos, now_iso, tz_offset_min);
+    return true;
+}
+
+Resolve_Result :: enum u8 {
+    FOUND;
+    NOT_FOUND;
+    AMBIGUOUS;
+}
+
+resolve_task_index :: (tasks: [] Schedule_Task, id_or_prefix: string) -> (idx: s64, result: Resolve_Result) {
+    key := trim(id_or_prefix);
+    for tasks {
+        if it.id == key return it_index, .FOUND;
+    }
+    matched_idx: s64 = -1;
+    match_count: s64 = 0;
+    for tasks {
+        if begins_with(it.id, key) {
+            matched_idx = it_index;
+            match_count += 1;
+        }
+    }
+    if match_count == 1 return matched_idx, .FOUND;
+    if match_count > 1 return -1, .AMBIGUOUS;
+    return -1, .NOT_FOUND;
+}
+
+compute_stats :: (tasks: [] Schedule_Task, now_ms: s64, tz_offset_min: s64) -> Schedule_Stats {
+    stats: Schedule_Stats;
+    stats.total = tasks.count;
+    for tasks {
+        if it.status == .DONE {
+            stats.done += 1;
+            continue;
+        }
+        stats.active += 1;
+        if it.status == .IN_PROGRESS stats.in_progress += 1;
+        else stats.todo += 1;
+        if it.has_queue_order stats.queued += 1;
+        meta := describe_deadline(it.deadline, now_ms, tz_offset_min);
+        if meta.urgency == .OVERDUE stats.overdue += 1;
+        else if meta.urgency == .TODAY stats.due_today += 1;
+    }
+    return stats;
+}
+
+create_starter_tasks :: (now_ms: s64, tz_offset_min: s64) -> [..] Schedule_Task {
+    tasks: [..] Schedule_Task;
+    now_iso := format_utc_iso_from_ms(now_ms);
+    today_iso := format_local_iso_date_from_ms(now_ms, tz_offset_min);
+    today_secs := now_ms / 1000 + tz_offset_min * 60;
+    today_days := ifx today_secs >= 0 then today_secs / 86400 else (today_secs - 86399) / 86400;
+
+    y2, m2, d2 := civil_from_days(today_days + 2);
+    in_2d := sprint("%-%-%", formatInt(y2, minimum_digits = 4), formatInt(m2, minimum_digits = 2), formatInt(d2, minimum_digits = 2));
+    ym1, mm1, dm1 := civil_from_days(today_days - 1);
+    yesterday := sprint("%-%-%", formatInt(ym1, minimum_digits = 4), formatInt(mm1, minimum_digits = 2), formatInt(dm1, minimum_digits = 2));
+
+    in_3h_ms := ((now_ms + 180 * MS_PER_MINUTE) / MS_PER_MINUTE) * MS_PER_MINUTE;
+    in_3h := format_local_iso_datetime_from_ms(in_3h_ms, tz_offset_min);
+    today_18, _ := normalize_deadline_input(sprint("%T18:00", today_iso), now_ms, tz_offset_min);
+
+    array_add(*tasks, .{
+        id = "starter-1",
+        title = "完成核心接口联调与异常兜底检查",
+        deadline = in_3h,
+        status = .IN_PROGRESS,
+        previous_active_status = .IN_PROGRESS,
+        has_queue_order = true,
+        queue_order = 0,
+        created_at = now_iso,
+        updated_at = now_iso,
+        has_completed_at = false,
+        completed_at = "",
+    });
+    array_add(*tasks, .{
+        id = "starter-2",
+        title = "整理本周版本发布清单与回滚预案",
+        deadline = today_18,
+        status = .TODO,
+        previous_active_status = .TODO,
+        has_queue_order = false,
+        queue_order = 0,
+        created_at = now_iso,
+        updated_at = now_iso,
+        has_completed_at = false,
+        completed_at = "",
+    });
+    array_add(*tasks, .{
+        id = "starter-3",
+        title = "评审二期排期与人力依赖风险",
+        deadline = in_2d,
+        status = .TODO,
+        previous_active_status = .TODO,
+        has_queue_order = false,
+        queue_order = 0,
+        created_at = now_iso,
+        updated_at = now_iso,
+        has_completed_at = false,
+        completed_at = "",
+    });
+    array_add(*tasks, .{
+        id = "starter-4",
+        title = "初始化项目工程规范与 CI 检查项",
+        deadline = yesterday,
+        status = .DONE,
+        previous_active_status = .IN_PROGRESS,
+        has_queue_order = false,
+        queue_order = 0,
+        created_at = now_iso,
+        updated_at = now_iso,
+        has_completed_at = true,
+        completed_at = now_iso,
+    });
+    return tasks;
+}

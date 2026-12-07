@@ -58,11 +58,14 @@ git clone https://github.com/desonglll/project-schedule.git
 cd project-schedule
 bun install
 
-# 打包独立原生二进制 dist-cli/sch 与单文件 Node 版 dist-cli/sch.mjs
+# 打包 TypeScript / Bun 独立 CLI（dist-cli/sch 与 dist-cli/sch.mjs）
 bun run build:cli
 
-# 可选：软链到系统 PATH
-ln -sf "$(pwd)/dist-cli/sch" /usr/local/bin/sch
+# 或编译超轻量 Jai 原生 CLI（仅 ~480 KB，需本地安装 Jai 编译器）
+bun run build:cli:jai
+
+# 软链到系统 PATH（二选一）
+ln -sf "$(pwd)/dist-cli/sch-jai" /usr/local/bin/sch
 ```
 
 ---
@@ -174,6 +177,10 @@ sch list --api http://127.0.0.1:3456 --json
 - **单向分层目录**：
 
 ```text
+spec/                # 跨语言 CLI 契约（JSON Schema、命令规范与一致性验收套件 conformance.mjs）
+cli/
+├── jai/             # 独立 Jai 原生 CLI（~480 KB，零运行时依赖，与 TS/Web 共享同一份数据）
+└── README.md        # 多语言 CLI 扩展指南（预留 cli/rust 等未来实现接入方式）
 src/
 ├── domain/          # 纯 TypeScript 领域规则（零框架依赖，Web / API / CLI 单一真相源）
 ├── storage/         # 浏览器 localStorage 版本化持久化与 JSON 导入导出
@@ -182,7 +189,7 @@ src/
 ├── styles/          # Tailwind v4 @theme 设计 Token 与微动效
 ├── components/      # 模块化 React UI 组件
 ├── server/          # 零重型依赖 HTTP REST API、文件原子存储与 OpenAPI 3.1 生成器
-└── cli/             # 面向人类与 AI 的 CLI 命令实现
+└── cli/             # TypeScript CLI 命令实现（含 serve 与 openapi 导出）
 ```
 
 ---
