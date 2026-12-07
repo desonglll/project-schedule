@@ -2,6 +2,7 @@ import {
   addDaysToIsoDate,
   addMinutesFromNow,
   combineLocalDateAndTime,
+  type DomainLocale,
   formatLocalIsoDate,
   normalizeDeadlineInput,
 } from './deadline.ts';
@@ -156,13 +157,38 @@ export function toggleTaskCompletion(
   return transitionTaskStatus(task, 'done', nowIso);
 }
 
-export function createStarterTasks(now: Date = new Date()): ScheduleTask[] {
+export function createStarterTasks(
+  now: Date = new Date(),
+  locale: DomainLocale = 'en',
+): ScheduleTask[] {
   const todayIso = formatLocalIsoDate(now);
   const baseTime = now.toISOString();
+  const titles =
+    locale === 'zh-CN'
+      ? [
+          '完成核心接口联调与异常兜底检查',
+          '整理本周版本发布清单与回滚预案',
+          '评审二期排期与人力依赖风险',
+          '初始化项目工程规范与 CI 检查项',
+        ]
+      : locale === 'ja'
+        ? [
+            'コア API 結合とエラーフォールバックを確認する',
+            '今週のリリース手順とロールバック計画を整理する',
+            'フェーズ 2 のスケジュールと依存リスクをレビューする',
+            'プロジェクト規約と CI チェックを初期化する',
+          ]
+        : [
+            'Finish core API integration and error fallbacks',
+            'Prepare weekly release checklist and rollback plan',
+            'Review phase 2 milestones and dependency risks',
+            'Set up project conventions and CI checks',
+          ];
+
   return [
     {
       id: 'starter-1',
-      title: '完成核心接口联调与异常兜底检查',
+      title: titles[0] ?? 'Finish core API integration',
       deadline: addMinutesFromNow(180, now),
       status: 'in_progress',
       previousActiveStatus: 'in_progress',
@@ -173,7 +199,7 @@ export function createStarterTasks(now: Date = new Date()): ScheduleTask[] {
     },
     {
       id: 'starter-2',
-      title: '整理本周版本发布清单与回滚预案',
+      title: titles[1] ?? 'Prepare weekly release checklist',
       deadline: combineLocalDateAndTime(todayIso, 18, 0),
       status: 'todo',
       previousActiveStatus: 'todo',
@@ -184,7 +210,7 @@ export function createStarterTasks(now: Date = new Date()): ScheduleTask[] {
     },
     {
       id: 'starter-3',
-      title: '评审二期排期与人力依赖风险',
+      title: titles[2] ?? 'Review phase 2 milestones',
       deadline: addDaysToIsoDate(todayIso, 2),
       status: 'todo',
       previousActiveStatus: 'todo',
@@ -195,7 +221,7 @@ export function createStarterTasks(now: Date = new Date()): ScheduleTask[] {
     },
     {
       id: 'starter-4',
-      title: '初始化项目工程规范与 CI 检查项',
+      title: titles[3] ?? 'Set up project conventions and CI checks',
       deadline: addDaysToIsoDate(todayIso, -1),
       status: 'done',
       previousActiveStatus: 'in_progress',

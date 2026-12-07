@@ -4,6 +4,8 @@ import { memo, type ReactNode } from 'react';
 import { describeDeadline } from '@/domain/deadline';
 import { QUEUE_DROP_ZONE_ID, SCHEDULE_DROP_ZONE_ID } from '@/domain/scheduleSort';
 import { isTaskQueued, type ScheduleTask } from '@/domain/task';
+import type { Locale, MessageCatalog } from '@/i18n';
+import { useI18n } from '@/i18n/useI18n';
 
 export interface DragIntent {
   label: string;
@@ -15,6 +17,7 @@ export function computeDragIntent(
   overId: string | null,
   queued: ScheduleTask[],
   scheduled: ScheduleTask[],
+  listMessages: MessageCatalog['list'],
 ): DragIntent | null {
   if (!draggingTask || !overId || draggingTask.id === overId) {
     return null;
@@ -24,31 +27,33 @@ export function computeDragIntent(
 
   if (overId === QUEUE_DROP_ZONE_ID) {
     return {
-      label: draggingIsQueued ? '调整至 #1' : '插队至 #1',
+      label: draggingIsQueued ? listMessages.dragIntentAdjust(1) : listMessages.dragIntentJump(1),
       tone: 'queue',
     };
   }
 
   if (overId === SCHEDULE_DROP_ZONE_ID) {
-    return draggingIsQueued ? { label: '恢复截止日期排期', tone: 'release' } : null;
+    return draggingIsQueued ? { label: listMessages.dragIntentRelease, tone: 'release' } : null;
   }
 
   const overQueuedIndex = queued.findIndex((t) => t.id === overId);
   if (overQueuedIndex !== -1) {
     return {
-      label: draggingIsQueued ? `调整至 #${overQueuedIndex + 1}` : `插队至 #${overQueuedIndex + 1}`,
+      label: draggingIsQueued
+        ? listMessages.dragIntentAdjust(overQueuedIndex + 1)
+        : listMessages.dragIntentJump(overQueuedIndex + 1),
       tone: 'queue',
     };
   }
 
   if (draggingIsQueued) {
-    return { label: '恢复截止日期排期', tone: 'release' };
+    return { label: listMessages.dragIntentRelease, tone: 'release' };
   }
 
   const activeAutoIndex = scheduled.findIndex((t) => t.id === draggingTask.id);
   const overAutoIndex = scheduled.findIndex((t) => t.id === overId);
   if (activeAutoIndex > overAutoIndex && overAutoIndex !== -1) {
-    return { label: `插队至 #${queued.length + 1}`, tone: 'queue' };
+    return { label: listMessages.dragIntentJump(queued.length + 1), tone: 'queue' };
   }
 
   return null;
@@ -94,6 +99,7 @@ export function ScheduleHeaderDropBar({
   isDraggingQueued,
   allowDropToQueue,
 }: ScheduleHeaderDropBarProps) {
+  const { t } = useI18n();
   const { setNodeRef, isOver } = useDroppable({
     id: QUEUE_DROP_ZONE_ID,
     disabled: !allowDropToQueue,
@@ -110,7 +116,7 @@ export function ScheduleHeaderDropBar({
         }`}
       >
         <ArrowUpToLine className="h-3.5 w-3.5" />
-        <span>{isOver ? '松开即可置顶插队至 #1' : '拖到此处置顶插队至 #1'}</span>
+        <span>{isOver ? t.list.dropToJumpRelease : t.list.dropToJumpPrompt}</span>
       </div>
     );
   }
@@ -122,15 +128,15 @@ export function ScheduleHeaderDropBar({
     >
       <div className="flex items-center gap-1.5 text-[var(--text-caption)] font-medium text-ink-secondary">
         <CalendarClock className="h-3.5 w-3.5" />
-        <span>按截止日期排期</span>
+        <span>{t.list.scheduledByDeadline}</span>
         <span className="tabular-nums text-ink-muted">· {count}</span>
       </div>
       <span className="hidden text-[var(--text-micro)] text-ink-muted sm:inline">
         {isDraggingQueued
-          ? '松开即可移出插队，恢复按截止日期排序'
+          ? t.list.scheduledHintRelease
           : dragEnabled
-            ? '最早截止优先 · 拖拽或点「插队」可提前'
-            : '最早截止优先'}
+            ? t.list.scheduledHintDrag
+            : t.list.scheduledHintStatic}
       </span>
     </div>
   );
@@ -139,13 +145,15 @@ export function ScheduleHeaderDropBar({
 export const TaskDragPreview = memo(function TaskDragPreview({
   task,
   now,
+  locale,
   intent,
 }: {
   task: ScheduleTask;
   now: Date;
+  locale: Locale;
   intent: DragIntent | null;
 }) {
-  const meta = describeDeadline(task.deadline, now);
+  const meta = describeDeadline(task.deadline, now, locale);
   return (
     <div className="flex items-center justify-between gap-3 rounded-[var(--radius-card)] border border-line-strong bg-surface px-3.5 py-3 shadow-[var(--shadow-drag)] will-change-transform">
       <div className="flex min-w-0 items-center gap-2.5">

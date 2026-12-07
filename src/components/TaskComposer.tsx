@@ -2,6 +2,7 @@ import { ArrowUpToLine, Plus } from 'lucide-react';
 import { type FormEvent, type KeyboardEvent, type RefObject, useState } from 'react';
 import { formatLocalIsoDate } from '@/domain/deadline';
 import type { CreateTaskInput } from '@/domain/task';
+import { useI18n } from '@/i18n/useI18n';
 import { DeadlinePicker } from './DeadlinePicker';
 
 interface TaskComposerProps {
@@ -11,6 +12,7 @@ interface TaskComposerProps {
 }
 
 export function TaskComposer({ now, inputRef, onAddTask }: TaskComposerProps) {
+  const { t } = useI18n();
   const [title, setTitle] = useState('');
   const [deadline, setDeadline] = useState(() => formatLocalIsoDate(now));
   const [jumpToFront, setJumpToFront] = useState(false);
@@ -20,7 +22,7 @@ export function TaskComposer({ now, inputRef, onAddTask }: TaskComposerProps) {
   const submitTask = (forceJump: boolean) => {
     const trimmed = title.trim();
     if (!trimmed) {
-      setError('请输入任务标题');
+      setError(t.composer.emptyTitleError);
       return;
     }
 
@@ -34,7 +36,7 @@ export function TaskComposer({ now, inputRef, onAddTask }: TaskComposerProps) {
       setJumpToFront(false);
       setError(null);
     } catch (submitError) {
-      setError(submitError instanceof Error ? submitError.message : '创建任务失败');
+      setError(submitError instanceof Error ? submitError.message : t.composer.createFailed);
     }
   };
 
@@ -75,8 +77,8 @@ export function TaskComposer({ now, inputRef, onAddTask }: TaskComposerProps) {
               setError(null);
             }
           }}
-          placeholder="新增排期任务…"
-          aria-label="新任务标题"
+          placeholder={t.composer.placeholder}
+          aria-label={t.composer.titleAria}
           className="h-10 w-full flex-1 bg-transparent text-base text-ink-primary placeholder:text-ink-muted focus:outline-none sm:h-9 sm:text-[var(--text-body)]"
         />
 
@@ -95,7 +97,7 @@ export function TaskComposer({ now, inputRef, onAddTask }: TaskComposerProps) {
             type="button"
             onClick={() => setJumpToFront((prev) => !prev)}
             aria-pressed={jumpToFront}
-            title={jumpToFront ? '已开启：创建后置顶插队' : '点击开启：创建后直接插队到最前'}
+            title={jumpToFront ? t.composer.jumpTitleOn : t.composer.jumpTitleOff}
             className={`inline-flex h-9 shrink-0 items-center gap-1 rounded-[var(--radius-control)] border px-2.5 text-[var(--text-caption)] font-medium transition-all active:scale-[0.97] ${
               jumpToFront
                 ? 'border-queue-line bg-queue-bg text-queue-fg'
@@ -103,7 +105,7 @@ export function TaskComposer({ now, inputRef, onAddTask }: TaskComposerProps) {
             }`}
           >
             <ArrowUpToLine className="h-3.5 w-3.5" />
-            <span>{jumpToFront ? '已插队' : '插队'}</span>
+            <span>{jumpToFront ? t.composer.jumped : t.composer.jump}</span>
           </button>
 
           <button
@@ -112,7 +114,7 @@ export function TaskComposer({ now, inputRef, onAddTask }: TaskComposerProps) {
             className="inline-flex h-9 shrink-0 items-center gap-1 rounded-[var(--radius-control)] bg-accent px-3.5 text-[var(--text-caption)] font-medium text-accent-fg transition-all hover:bg-accent-hover active:scale-[0.98] disabled:opacity-40"
           >
             <Plus className="h-3.5 w-3.5" />
-            添加
+            {t.composer.add}
           </button>
         </div>
       </div>

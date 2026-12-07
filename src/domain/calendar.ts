@@ -2,6 +2,7 @@ import {
   addDaysToIsoDate,
   addMinutesFromNow,
   combineLocalDateAndTime,
+  type DomainLocale,
   extractLocalDateTimeParts,
   formatLocalIsoDate,
 } from './deadline.ts';
@@ -20,8 +21,18 @@ export interface QuickDateTimePreset {
   group: 'upcoming' | 'relative' | 'milestone';
 }
 
-const WEEKDAY_LABELS_SHORT = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'] as const;
-export const CALENDAR_WEEKDAYS = ['一', '二', '三', '四', '五', '六', '日'] as const;
+const WEEKDAYS_BY_LOCALE: Record<DomainLocale, readonly string[]> = {
+  en: ['Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa', 'Su'],
+  'zh-CN': ['一', '二', '三', '四', '五', '六', '日'],
+  ja: ['月', '火', '水', '木', '金', '土', '日'],
+};
+
+export const CALENDAR_WEEKDAYS = WEEKDAYS_BY_LOCALE.en;
+
+export function getCalendarWeekdays(locale: DomainLocale = 'en'): readonly string[] {
+  return WEEKDAYS_BY_LOCALE[locale] ?? WEEKDAYS_BY_LOCALE.en;
+}
+
 export const QUICK_TIME_SLOTS = [
   { label: '09:30', hours: 9, minutes: 30 },
   { label: '12:00', hours: 12, minutes: 0 },
@@ -41,34 +52,36 @@ export function formatIsoDateParts(year: number, month: number, day: number): st
   return `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
 }
 
-export function getWeekdayLabel(isoDate: string): string {
-  const { year, month, day } = parseIsoDateParts(isoDate);
-  const weekday = new Date(Date.UTC(year, month - 1, day)).getUTCDay();
-  return WEEKDAY_LABELS_SHORT[weekday] ?? '';
+export function getDayPeriodLabel(hours: number, locale: DomainLocale = 'en'): string {
+  if (locale === 'zh-CN') {
+    if (hours < 6) return '凌晨';
+    if (hours < 12) return '上午';
+    if (hours === 12) return '中午';
+    if (hours < 18) return '下午';
+    return '今晚';
+  }
+  if (locale === 'ja') {
+    if (hours < 6) return '深夜';
+    if (hours < 12) return '午前';
+    if (hours < 18) return '午後';
+    return '今夜';
+  }
+  if (hours < 6) return 'Late';
+  if (hours < 12) return 'Morning';
+  if (hours < 18) return 'Afternoon';
+  return 'Evening';
 }
 
-export function getDayPeriodLabel(hours: number): string {
-  if (hours < 6) {
-    return '凌晨';
-  }
-  if (hours < 12) {
-    return '上午';
-  }
-  if (hours === 12) {
-    return '中午';
-  }
-  if (hours < 18) {
-    return '下午';
-  }
-  return '今晚';
-}
-
-function formatMinutesAheadLabel(diffMinutes: number): string {
+function formatMinutesAheadLabel(diffMinutes: number, locale: DomainLocale): string {
   if (diffMinutes < 60) {
-    return `${diffMinutes} 分钟后`;
+    if (locale === 'zh-CN') return `${diffMinutes} 分钟后`;
+    if (locale === 'ja') return `${diffMinutes} 分後`;
+    return `in ${diffMinutes}m`;
   }
   const halfHours = Math.round((diffMinutes / 60) * 2) / 2;
-  return `${halfHours} 小时后`;
+  if (locale === 'zh-CN') return `${halfHours} 小时后`;
+  if (locale === 'ja') return `${halfHours} 時間後`;
+  return `in ${halfHours}h`;
 }
 
 export function getNextMondayIso(todayIso: string): string {
@@ -120,7 +133,10 @@ export function buildMonthGrid(year: number, month: number): CalendarCell[] {
  * Generates 4 context-aware upcoming clock slots (quarter-hour / half-hour / whole-hour)
  * at least 15 minutes ahead of `now`, gracefully rolling into tomorrow morning near midnight.
  */
-export function buildUpcomingClockPresets(now: Date = new Date()): QuickDateTimePreset[] {
+export function buildUpcomingClockPresets(
+  now: Date = new Date(),
+  locale: DomainLocale = 'en',
+): QuickDateTimePreset[] {
   const todayIso = formatLocalIsoDate(now);
   const tomorrowIso = addDaysToIsoDate(todayIso, 1);
   const nowMinutes = now.getHours() * 60 + now.getMinutes();
@@ -140,11 +156,13 @@ export function buildUpcomingClockPresets(now: Date = new Date()): QuickDateTime
     const minutes = total % 60;
     const timeText = `${String(hours).padStart(2, '0')}:${String(minutes).padStart(2, '0')}`;
     const iso = combineLocalDateAndTime(todayIso, hours, minutes);
+    const label =
+      locale === 'en' ? `Today ${timeText}` : `${getDayPeriodLabel(hours, locale)} ${timeText}`;
     presets.push({
       id: `clock-${hours}-${minutes}`,
-      label: `${getDayPeriodLabel(hours)} ${timeText}`,
+      label,
       iso,
-      sublabel: formatMinutesAheadLabel(total - nowMinutes),
+      sublabel: formatMinutesAheadLabel(total - nowMinutes, locale),
       group: 'upcoming',
     });
   }
@@ -153,18 +171,21 @@ export function buildUpcomingClockPresets(now: Date = new Date()): QuickDateTime
     const endOfDayIso = combineLocalDateAndTime(todayIso, 23, 59);
     presets.push({
       id: 'clock-today-end',
-      label: '今晚 23:59',
+      label: locale === 'zh-CN' ? '今晚 23:59' : locale === 'ja' ? '今夜 23:59' : 'Tonight 23:59',
       iso: endOfDayIso,
-      sublabel: formatMinutesAheadLabel(23 * 60 + 59 - nowMinutes),
+      sublabel: formatMinutesAheadLabel(23 * 60 + 59 - nowMinutes, locale),
       group: 'upcoming',
     });
   }
 
+  const tomorrowSub = locale === 'zh-CN' ? '明天上午' : locale === 'ja' ? '明朝' : 'Tomorrow';
+  const tomorrowPrefix = locale === 'zh-CN' ? '明早' : locale === 'ja' ? '明朝' : 'Tmrw';
+
   const fallbackTomorrowSlots = [
-    { hours: 9, minutes: 30, label: '明早 09:30' },
-    { hours: 10, minutes: 0, label: '明早 10:00' },
-    { hours: 10, minutes: 30, label: '明早 10:30' },
-    { hours: 11, minutes: 0, label: '明早 11:00' },
+    { hours: 9, minutes: 30, time: '09:30' },
+    { hours: 10, minutes: 0, time: '10:00' },
+    { hours: 10, minutes: 30, time: '10:30' },
+    { hours: 11, minutes: 0, time: '11:00' },
   ];
 
   for (const slot of fallbackTomorrowSlots) {
@@ -173,9 +194,9 @@ export function buildUpcomingClockPresets(now: Date = new Date()): QuickDateTime
     }
     presets.push({
       id: `clock-tomorrow-${slot.hours}-${slot.minutes}`,
-      label: slot.label,
+      label: `${tomorrowPrefix} ${slot.time}`,
       iso: combineLocalDateAndTime(tomorrowIso, slot.hours, slot.minutes),
-      sublabel: '明天上午',
+      sublabel: tomorrowSub,
       group: 'upcoming',
     });
   }
@@ -183,13 +204,16 @@ export function buildUpcomingClockPresets(now: Date = new Date()): QuickDateTime
   return presets.slice(0, 4);
 }
 
-export function buildQuickDateTimePresets(now: Date = new Date()): QuickDateTimePreset[] {
+export function buildQuickDateTimePresets(
+  now: Date = new Date(),
+  locale: DomainLocale = 'en',
+): QuickDateTimePreset[] {
   const todayIso = formatLocalIsoDate(now);
   const tomorrowIso = addDaysToIsoDate(todayIso, 1);
   const inThreeDaysIso = addDaysToIsoDate(todayIso, 3);
   const nextMondayIso = getNextMondayIso(todayIso);
 
-  const upcomingPresets = buildUpcomingClockPresets(now);
+  const upcomingPresets = buildUpcomingClockPresets(now, locale);
 
   const in1h = addMinutesFromNow(60, now);
   const in2h = addMinutesFromNow(120, now);
@@ -207,60 +231,79 @@ export function buildQuickDateTimePresets(now: Date = new Date()): QuickDateTime
     return `${month}/${day}`;
   };
 
+  const labels =
+    locale === 'zh-CN'
+      ? {
+          h1: '+1 小时',
+          h2: '+2 小时',
+          h4: '+4 小时',
+          tonight: tonightHour === 18 ? '下班前' : '今晚',
+          today: '今天',
+          tomorrow: '明天',
+          allDay: '全天',
+          in3d: '3 天后',
+          nextMon: '下周一',
+        }
+      : locale === 'ja'
+        ? {
+            h1: '+1 時間',
+            h2: '+2 時間',
+            h4: '+4 時間',
+            tonight: tonightHour === 18 ? '退勤前' : '今夜',
+            today: '今日',
+            tomorrow: '明日',
+            allDay: '終日',
+            in3d: '3 日後',
+            nextMon: '来週月曜',
+          }
+        : {
+            h1: '+1h',
+            h2: '+2h',
+            h4: '+4h',
+            tonight: tonightHour === 18 ? 'EOD' : 'Tonight',
+            today: 'Today',
+            tomorrow: 'Tomorrow',
+            allDay: 'All day',
+            in3d: 'In 3d',
+            nextMon: 'Next Mon',
+          };
+
   return [
     ...upcomingPresets,
-    {
-      id: 'in-1h',
-      label: '+1 小时',
-      iso: in1h,
-      sublabel: formatTime(in1h),
-      group: 'relative',
-    },
-    {
-      id: 'in-2h',
-      label: '+2 小时',
-      iso: in2h,
-      sublabel: formatTime(in2h),
-      group: 'relative',
-    },
-    {
-      id: 'in-4h',
-      label: '+4 小时',
-      iso: in4h,
-      sublabel: formatTime(in4h),
-      group: 'relative',
-    },
+    { id: 'in-1h', label: labels.h1, iso: in1h, sublabel: formatTime(in1h), group: 'relative' },
+    { id: 'in-2h', label: labels.h2, iso: in2h, sublabel: formatTime(in2h), group: 'relative' },
+    { id: 'in-4h', label: labels.h4, iso: in4h, sublabel: formatTime(in4h), group: 'relative' },
     {
       id: 'tonight',
-      label: tonightHour === 18 ? '下班前' : '今晚',
+      label: labels.tonight,
       iso: tonightIso,
       sublabel: formatTime(tonightIso),
       group: 'relative',
     },
     {
       id: 'today-date-only',
-      label: '今天',
+      label: labels.today,
       iso: todayIso,
-      sublabel: '全天',
+      sublabel: labels.allDay,
       group: 'milestone',
     },
     {
       id: 'tomorrow-date-only',
-      label: '明天',
+      label: labels.tomorrow,
       iso: tomorrowIso,
-      sublabel: '全天',
+      sublabel: labels.allDay,
       group: 'milestone',
     },
     {
       id: 'in-3d',
-      label: '3 天后',
+      label: labels.in3d,
       iso: inThreeDaysIso,
       sublabel: formatMonthDay(inThreeDaysIso),
       group: 'milestone',
     },
     {
       id: 'next-monday',
-      label: '下周一',
+      label: labels.nextMon,
       iso: nextMondayIso,
       sublabel: formatMonthDay(nextMondayIso),
       group: 'milestone',

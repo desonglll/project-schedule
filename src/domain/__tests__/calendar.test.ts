@@ -42,18 +42,27 @@ describe('calendar domain helpers', () => {
     expect(extractLocalDateTimeParts(tonight?.iso ?? '').timeLabel).toBe('18:00');
   });
 
-  it('builds context-aware upcoming clock slots for afternoon, quarter-hour, and late night', () => {
-    // 13:26 -> 下午 13:45, 下午 14:00, 下午 14:30, 下午 15:00
-    const afternoon = buildUpcomingClockPresets(new Date(2026, 11, 7, 13, 26, 0));
-    expect(afternoon.map((p) => p.label)).toEqual([
+  it('builds context-aware upcoming clock slots in English (default) and Chinese', () => {
+    // Default English
+    const afternoonEn = buildUpcomingClockPresets(new Date(2026, 11, 7, 13, 26, 0));
+    expect(afternoonEn.map((p) => p.label)).toEqual([
+      'Today 13:45',
+      'Today 14:00',
+      'Today 14:30',
+      'Today 15:00',
+    ]);
+
+    // Chinese locale: 13:26 -> 下午 13:45, 下午 14:00, 下午 14:30, 下午 15:00
+    const afternoonZh = buildUpcomingClockPresets(new Date(2026, 11, 7, 13, 26, 0), 'zh-CN');
+    expect(afternoonZh.map((p) => p.label)).toEqual([
       '下午 13:45',
       '下午 14:00',
       '下午 14:30',
       '下午 15:00',
     ]);
 
-    // 13:00 -> 下午 13:15, 下午 13:30, 下午 14:00, 下午 15:00
-    const onTheHour = buildUpcomingClockPresets(new Date(2026, 11, 7, 13, 0, 0));
+    // 13:00 in zh-CN -> 下午 13:15, 下午 13:30, 下午 14:00, 下午 15:00
+    const onTheHour = buildUpcomingClockPresets(new Date(2026, 11, 7, 13, 0, 0), 'zh-CN');
     expect(onTheHour.map((p) => p.label)).toEqual([
       '下午 13:15',
       '下午 13:30',
@@ -61,8 +70,8 @@ describe('calendar domain helpers', () => {
       '下午 15:00',
     ]);
 
-    // 23:30 -> 今晚 23:45, 今晚 23:59, 明早 09:30, 明早 10:00
-    const lateNight = buildUpcomingClockPresets(new Date(2026, 11, 7, 23, 30, 0));
+    // 23:30 in zh-CN -> 今晚 23:45, 今晚 23:59, 明早 09:30, 明早 10:00
+    const lateNight = buildUpcomingClockPresets(new Date(2026, 11, 7, 23, 30, 0), 'zh-CN');
     expect(lateNight.map((p) => p.label)).toEqual([
       '今晚 23:45',
       '今晚 23:59',
@@ -70,13 +79,13 @@ describe('calendar domain helpers', () => {
       '明早 10:00',
     ]);
 
-    // 23:40 -> 今晚 23:59 + 明早 slots
-    const nearMidnight = buildUpcomingClockPresets(new Date(2026, 11, 7, 23, 40, 0));
+    // 23:40 in English -> Tonight 23:59 + Tmrw slots
+    const nearMidnight = buildUpcomingClockPresets(new Date(2026, 11, 7, 23, 40, 0), 'en');
     expect(nearMidnight.map((p) => p.label)).toEqual([
-      '今晚 23:59',
-      '明早 09:30',
-      '明早 10:00',
-      '明早 10:30',
+      'Tonight 23:59',
+      'Tmrw 09:30',
+      'Tmrw 10:00',
+      'Tmrw 10:30',
     ]);
   });
 });

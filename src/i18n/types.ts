@@ -1,0 +1,164 @@
+import type { ColorMode, ThemeId } from '@/domain/appearance';
+import type { TaskFilter, TaskStatus } from '@/domain/task';
+
+export const SUPPORTED_LOCALES = ['en', 'zh-CN', 'ja'] as const;
+export type Locale = (typeof SUPPORTED_LOCALES)[number];
+export const DEFAULT_LOCALE: Locale = 'en';
+
+export interface LocaleOption {
+  code: Locale;
+  label: string;
+  shortLabel: string;
+}
+
+export const LOCALE_OPTIONS: readonly LocaleOption[] = [
+  { code: 'en', label: 'English', shortLabel: 'EN' },
+  { code: 'zh-CN', label: '简体中文', shortLabel: '中文' },
+  { code: 'ja', label: '日本語', shortLabel: '日本語' },
+];
+
+export interface MessageCatalog {
+  app: {
+    title: string;
+    pageTitle: string;
+    subtitle: string;
+    syncApi: string;
+    syncApiShort: string;
+    syncSaved: string;
+    syncLocal: string;
+    syncLocalShort: string;
+  };
+  header: {
+    completedProgress: (done: number, total: number) => string;
+    queuedPill: string;
+    urgentPill: string;
+    dataMenuAria: string;
+    exportJson: string;
+    importJson: string;
+    resetStarter: string;
+    exportSuccess: string;
+    importError: string;
+  };
+  composer: {
+    placeholder: string;
+    titleAria: string;
+    jump: string;
+    jumped: string;
+    jumpTitleOn: string;
+    jumpTitleOff: string;
+    add: string;
+    emptyTitleError: string;
+    createFailed: string;
+  };
+  filters: {
+    ariaLabel: string;
+    labels: Record<TaskFilter, string>;
+    searchPlaceholder: string;
+    searchAria: string;
+    clearSearchAria: string;
+    clearCompleted: string;
+  };
+  status: Record<TaskStatus, string>;
+  list: {
+    emptySearchTitle: string;
+    emptySearchHint: string;
+    emptyTitle: string;
+    emptyHint: string;
+    priorityQueue: string;
+    priorityHintDrag: string;
+    priorityHintStatic: string;
+    scheduledByDeadline: string;
+    scheduledHintDrag: string;
+    scheduledHintStatic: string;
+    scheduledHintRelease: string;
+    dropToJumpPrompt: string;
+    dropToJumpRelease: string;
+    completed: string;
+    collapse: string;
+    expand: string;
+    dragIntentAdjust: (rank: number) => string;
+    dragIntentJump: (rank: number) => string;
+    dragIntentRelease: string;
+  };
+  row: {
+    dragAria: string;
+    dragTitle: string;
+    markDoneAria: (title: string) => string;
+    markUndoneAria: (title: string) => string;
+    editTitleAria: string;
+    editButtonAria: (title: string) => string;
+    editTitleTooltip: string;
+    doubleClickToEdit: string;
+    switchToTodo: string;
+    switchToInProgress: string;
+    jump: string;
+    jumpTitle: string;
+    deleteAria: (title: string) => string;
+    deleteTitle: string;
+  };
+  queueMenu: {
+    badgeTitle: string;
+    releaseAria: string;
+    releaseTitle: string;
+    closeAria: string;
+    sheetHeading: (rank: number) => string;
+    pinTop: string;
+    moveUp: string;
+    moveDown: string;
+    release: string;
+  };
+  picker: {
+    dialogAria: string;
+    sheetTitle: string;
+    closeAria: string;
+    triggerTitle: (label: string) => string;
+    nowHeader: (period: string, clock: string) => string;
+    instantApply: string;
+    monthHeading: (year: number, month: number) => string;
+    thisMonth: string;
+    prevMonthAria: string;
+    nextMonthAria: string;
+    exactTime: string;
+    timeInputAria: string;
+    noTime: string;
+    noTimeTitle: string;
+    addTime: string;
+    previewNoTime: (dateIso: string) => string;
+    confirm: string;
+  };
+  appearance: {
+    switchToLight: string;
+    switchToDark: string;
+    openAria: string;
+    openTitle: string;
+    panelTitle: string;
+    closeAria: string;
+    modeLegend: string;
+    modes: Record<ColorMode, string>;
+    themes: Record<ThemeId, { name: string; tagline: string }>;
+  };
+  language: {
+    openAria: string;
+    panelTitle: string;
+    closeAria: string;
+  };
+  toast: {
+    undo: string;
+    dismissAria: string;
+    addedAndJumped: string;
+    deadlineUpdated: string;
+    deletedTask: (title: string) => string;
+    jumpedToFront: string;
+    releasedFromQueue: string;
+    draggedIntoQueue: string;
+    draggedOutOfQueue: string;
+    clearedCompleted: (count: number) => string;
+    importedTasks: (count: number) => string;
+    resetStarter: string;
+    undone: string;
+  };
+}
+
+export function isSupportedLocale(value: unknown): value is Locale {
+  return typeof value === 'string' && (SUPPORTED_LOCALES as readonly string[]).includes(value);
+}

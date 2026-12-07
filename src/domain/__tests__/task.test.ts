@@ -37,28 +37,36 @@ describe('deadline & task domain rules', () => {
     });
   });
 
-  it('classifies deadline urgency with hour/minute precision', () => {
+  it('classifies deadline urgency with hour/minute precision across locales', () => {
     const now = new Date(2026, 11, 7, 13, 0, 0);
 
+    // Default English
     expect(describeDeadline('2026-12-07T12:30', now)).toMatchObject({
       urgency: 'overdue',
-      relativeLabel: '已逾期 30 分钟',
+      relativeLabel: '30m overdue',
     });
     expect(describeDeadline('2026-12-07T15:00', now)).toMatchObject({
       urgency: 'today',
-      relativeLabel: '2 小时后',
-      compactLabel: '今天 15:00',
-    });
-    expect(describeDeadline('2026-12-08T09:30', now)).toMatchObject({
-      urgency: 'soon',
-      compactLabel: '明天 09:30',
+      relativeLabel: 'in 2h',
+      compactLabel: 'Today 15:00',
     });
     expect(describeDeadline('2026-12-07', now)).toMatchObject({
       urgency: 'today',
       hasTime: false,
-      compactLabel: '今天',
-      relativeLabel: '今天截止',
+      compactLabel: 'Today',
+      relativeLabel: 'Due today',
       timeLabel: null,
+    });
+
+    // Chinese & Japanese locales
+    expect(describeDeadline('2026-12-08T09:30', now, 'zh-CN')).toMatchObject({
+      urgency: 'soon',
+      compactLabel: '明天 09:30',
+    });
+    expect(describeDeadline('2026-12-07', now, 'ja')).toMatchObject({
+      urgency: 'today',
+      compactLabel: '今日',
+      relativeLabel: '今日締切',
     });
     expect(describeDeadline('2026-12-20T18:00', now)).toMatchObject({
       urgency: 'upcoming',

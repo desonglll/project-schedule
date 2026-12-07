@@ -1,4 +1,5 @@
 export type DeadlineUrgency = 'overdue' | 'today' | 'soon' | 'upcoming';
+export type DomainLocale = 'en' | 'zh-CN' | 'ja';
 
 export interface DeadlineMeta {
   urgency: DeadlineUrgency;
@@ -218,7 +219,120 @@ function toCalendarDayEpoch(isoDate: string): number {
   return Date.UTC(year, month - 1, day);
 }
 
-export function describeDeadline(deadline: string, now: Date = new Date()): DeadlineMeta {
+function formatShortCalendarDate(
+  year: number,
+  month: number,
+  day: number,
+  nowYear: number,
+  daysDiff: number,
+  locale: DomainLocale,
+): string {
+  if (daysDiff === 0) {
+    if (locale === 'zh-CN') return '今天';
+    if (locale === 'ja') return '今日';
+    return 'Today';
+  }
+  if (daysDiff === 1) {
+    if (locale === 'zh-CN') return '明天';
+    if (locale === 'ja') return '明日';
+    return 'Tomorrow';
+  }
+  if (daysDiff === -1) {
+    if (locale === 'zh-CN') return '昨天';
+    if (locale === 'ja') return '昨日';
+    return 'Yesterday';
+  }
+  if (locale === 'zh-CN') {
+    return year === nowYear ? `${month}月${day}日` : `${year}年${month}月${day}日`;
+  }
+  if (locale === 'ja') {
+    return year === nowYear ? `${month}月${day}日` : `${year}年${month}月${day}日`;
+  }
+  return new Intl.DateTimeFormat('en-US', {
+    month: 'short',
+    day: 'numeric',
+    ...(year !== nowYear ? { year: 'numeric' } : {}),
+  }).format(new Date(year, month - 1, day));
+}
+
+function formatRelativeLabel(
+  kind:
+    | 'overdue_min'
+    | 'overdue_hour'
+    | 'overdue_day'
+    | 'in_min'
+    | 'in_hour'
+    | 'due_today'
+    | 'due_tomorrow'
+    | 'in_day',
+  amount: number,
+  locale: DomainLocale,
+): string {
+  if (locale === 'zh-CN') {
+    switch (kind) {
+      case 'overdue_min':
+        return `已逾期 ${amount} 分钟`;
+      case 'overdue_hour':
+        return `已逾期 ${amount} 小时`;
+      case 'overdue_day':
+        return `已逾期 ${amount} 天`;
+      case 'in_min':
+        return `${amount} 分钟后`;
+      case 'in_hour':
+        return `${amount} 小时后`;
+      case 'due_today':
+        return '今天截止';
+      case 'due_tomorrow':
+        return '明天截止';
+      case 'in_day':
+        return `${amount} 天后`;
+    }
+  }
+  if (locale === 'ja') {
+    switch (kind) {
+      case 'overdue_min':
+        return `${amount} 分超過`;
+      case 'overdue_hour':
+        return `${amount} 時間超過`;
+      case 'overdue_day':
+        return `${amount} 日超過`;
+      case 'in_min':
+        return `${amount} 分後`;
+      case 'in_hour':
+        return `${amount} 時間後`;
+      case 'due_today':
+        return '今日締切';
+      case 'due_tomorrow':
+        return '明日締切';
+      case 'in_day':
+        return `${amount} 日後`;
+    }
+  }
+  switch (kind) {
+    case 'overdue_min':
+      return `${amount}m overdue`;
+    case 'overdue_hour':
+      return `${amount}h overdue`;
+    case 'overdue_day':
+      return `${amount}d overdue`;
+    case 'in_min':
+      return `in ${amount}m`;
+    case 'in_hour':
+      return `in ${amount}h`;
+    case 'due_today':
+      return 'Due today';
+    case 'due_tomorrow':
+      return 'Due tomorrow';
+    case 'in_day':
+      return `in ${amount}d`;
+  }
+}
+
+export function describeDeadline(
+  deadline: string,
+  now: Date = new Date(),
+  locale: DomainLocale = 'en',
+): DeadlineMeta {
   const withTime = hasDeadlineTime(deadline);
   const targetMs = parseDeadlineMs(deadline);
   const nowMs = now.getTime();
@@ -232,37 +346,33 @@ export function describeDeadline(deadline: string, now: Date = new Date()): Dead
   );
 
   const [year = 2026, month = 1, day = 1] = targetIsoDate.split('-').map(Number);
-  let shortDateLabel: string;
-  if (daysDiff === 0) {
-    shortDateLabel = '今天';
-  } else if (daysDiff === 1) {
-    shortDateLabel = '明天';
-  } else if (daysDiff === -1) {
-    shortDateLabel = '昨天';
-  } else if (year === now.getFullYear()) {
-    shortDateLabel = `${month}月${day}日`;
-  } else {
-    shortDateLabel = `${year}年${month}月${day}日`;
-  }
+  const shortDateLabel = formatShortCalendarDate(
+    year,
+    month,
+    day,
+    now.getFullYear(),
+    daysDiff,
+    locale,
+  );
 
   if (!withTime) {
     let urgency: DeadlineUrgency;
     let relativeLabel: string;
     if (daysDiff < 0) {
       urgency = 'overdue';
-      relativeLabel = `已逾期 ${Math.abs(daysDiff)} 天`;
+      relativeLabel = formatRelativeLabel('overdue_day', Math.abs(daysDiff), locale);
     } else if (daysDiff === 0) {
       urgency = 'today';
-      relativeLabel = '今天截止';
+      relativeLabel = formatRelativeLabel('due_today', 0, locale);
     } else if (daysDiff === 1) {
       urgency = 'soon';
-      relativeLabel = '明天截止';
+      relativeLabel = formatRelativeLabel('due_tomorrow', 1, locale);
     } else if (daysDiff <= 3) {
       urgency = 'soon';
-      relativeLabel = `${daysDiff} 天后`;
+      relativeLabel = formatRelativeLabel('in_day', daysDiff, locale);
     } else {
       urgency = 'upcoming';
-      relativeLabel = `${daysDiff} 天后`;
+      relativeLabel = formatRelativeLabel('in_day', daysDiff, locale);
     }
 
     return {
@@ -285,13 +395,13 @@ export function describeDeadline(deadline: string, now: Date = new Date()): Dead
     let relativeLabel: string;
     if (overdueMs < MS_PER_HOUR) {
       const mins = Math.max(1, Math.floor(overdueMs / MS_PER_MINUTE));
-      relativeLabel = `已逾期 ${mins} 分钟`;
+      relativeLabel = formatRelativeLabel('overdue_min', mins, locale);
     } else if (overdueMs < MS_PER_DAY) {
       const hours = Math.floor(overdueMs / MS_PER_HOUR);
-      relativeLabel = `已逾期 ${hours} 小时`;
+      relativeLabel = formatRelativeLabel('overdue_hour', hours, locale);
     } else {
       const days = Math.max(1, Math.floor(overdueMs / MS_PER_DAY));
-      relativeLabel = `已逾期 ${days} 天`;
+      relativeLabel = formatRelativeLabel('overdue_day', days, locale);
     }
     return {
       urgency: 'overdue',
@@ -312,7 +422,7 @@ export function describeDeadline(deadline: string, now: Date = new Date()): Dead
       hasTime: true,
       diffMs,
       daysDiff,
-      relativeLabel: `${mins} 分钟后`,
+      relativeLabel: formatRelativeLabel('in_min', mins, locale),
       shortDateLabel,
       timeLabel,
       compactLabel,
@@ -326,7 +436,7 @@ export function describeDeadline(deadline: string, now: Date = new Date()): Dead
       hasTime: true,
       diffMs,
       daysDiff,
-      relativeLabel: `${hours} 小时后`,
+      relativeLabel: formatRelativeLabel('in_hour', hours, locale),
       shortDateLabel,
       timeLabel,
       compactLabel,
@@ -339,7 +449,7 @@ export function describeDeadline(deadline: string, now: Date = new Date()): Dead
       hasTime: true,
       diffMs,
       daysDiff,
-      relativeLabel: '今天截止',
+      relativeLabel: formatRelativeLabel('due_today', 0, locale),
       shortDateLabel,
       timeLabel,
       compactLabel,
@@ -352,7 +462,7 @@ export function describeDeadline(deadline: string, now: Date = new Date()): Dead
       hasTime: true,
       diffMs,
       daysDiff,
-      relativeLabel: '明天截止',
+      relativeLabel: formatRelativeLabel('due_tomorrow', 1, locale),
       shortDateLabel,
       timeLabel,
       compactLabel,
@@ -365,7 +475,7 @@ export function describeDeadline(deadline: string, now: Date = new Date()): Dead
       hasTime: true,
       diffMs,
       daysDiff,
-      relativeLabel: `${daysDiff} 天后`,
+      relativeLabel: formatRelativeLabel('in_day', daysDiff, locale),
       shortDateLabel,
       timeLabel,
       compactLabel,
@@ -377,7 +487,7 @@ export function describeDeadline(deadline: string, now: Date = new Date()): Dead
     hasTime: true,
     diffMs,
     daysDiff,
-    relativeLabel: `${daysDiff} 天后`,
+    relativeLabel: formatRelativeLabel('in_day', daysDiff, locale),
     shortDateLabel,
     timeLabel,
     compactLabel,

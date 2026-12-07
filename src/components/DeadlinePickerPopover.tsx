@@ -12,7 +12,7 @@ import { createPortal } from 'react-dom';
 import {
   buildMonthGrid,
   buildQuickDateTimePresets,
-  CALENDAR_WEEKDAYS,
+  getCalendarWeekdays,
   getDayPeriodLabel,
   parseIsoDateParts,
   QUICK_TIME_SLOTS,
@@ -23,6 +23,7 @@ import {
   extractLocalDateTimeParts,
   formatLocalIsoDate,
 } from '@/domain/deadline';
+import { useI18n } from '@/i18n/useI18n';
 
 interface DeadlinePickerPopoverProps {
   value: string;
@@ -44,6 +45,7 @@ export function DeadlinePickerPopover({
   onApply,
   onClose,
 }: DeadlinePickerPopoverProps) {
+  const { locale, t } = useI18n();
   const initialParts = useMemo(() => extractLocalDateTimeParts(value), [value]);
   const initialDateParts = parseIsoDateParts(initialParts.dateIso);
 
@@ -67,13 +69,14 @@ export function DeadlinePickerPopover({
 
   const todayIso = useMemo(() => formatLocalIsoDate(now), [now]);
   const todayParts = useMemo(() => parseIsoDateParts(todayIso), [todayIso]);
-  const currentPeriod = useMemo(() => getDayPeriodLabel(now.getHours()), [now]);
+  const currentPeriod = useMemo(() => getDayPeriodLabel(now.getHours(), locale), [now, locale]);
   const currentClockText = useMemo(
     () => `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`,
     [now],
   );
 
-  const presets = useMemo(() => buildQuickDateTimePresets(now), [now]);
+  const presets = useMemo(() => buildQuickDateTimePresets(now, locale), [now, locale]);
+  const weekdays = useMemo(() => getCalendarWeekdays(locale), [locale]);
   const upcomingPresets = useMemo(() => presets.filter((p) => p.group === 'upcoming'), [presets]);
   const compactPresets = useMemo(
     () => presets.filter((p) => p.group === 'relative' || p.group === 'milestone'),
@@ -197,9 +200,9 @@ export function DeadlinePickerPopover({
           <div className="flex items-center justify-between px-0.5 text-[var(--text-micro)] text-ink-muted">
             <span className="inline-flex items-center gap-1 whitespace-nowrap font-medium text-ink-secondary">
               <Zap className="h-3 w-3" />
-              当前 {currentPeriod} {currentClockText}
+              {t.picker.nowHeader(currentPeriod, currentClockText)}
             </span>
-            <span className="whitespace-nowrap">一键生效</span>
+            <span className="whitespace-nowrap">{t.picker.instantApply}</span>
           </div>
 
           <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-1 sm:gap-1">
@@ -245,7 +248,7 @@ export function DeadlinePickerPopover({
         <div>
           <div className="mb-1.5 flex items-center justify-between px-0.5">
             <span className="text-[var(--text-caption)] font-semibold tabular-nums text-ink-primary">
-              {viewMonth.year}年 {viewMonth.month}月
+              {t.picker.monthHeading(viewMonth.year, viewMonth.month)}
             </span>
             <div className="flex items-center gap-1">
               {!viewingTodayMonth && (
@@ -254,7 +257,7 @@ export function DeadlinePickerPopover({
                   onClick={() => setViewMonth({ year: todayParts.year, month: todayParts.month })}
                   className="mr-1 rounded-[6px] px-1.5 py-0.5 text-[var(--text-micro)] text-ink-secondary transition-colors hover:bg-surface-hover hover:text-ink-primary"
                 >
-                  本月
+                  {t.picker.thisMonth}
                 </button>
               )}
               <button
@@ -262,7 +265,7 @@ export function DeadlinePickerPopover({
                 onClick={() =>
                   setViewMonth((prev) => shiftCalendarMonth(prev.year, prev.month, -1))
                 }
-                aria-label="上个月"
+                aria-label={t.picker.prevMonthAria}
                 className="inline-flex h-7 w-7 items-center justify-center rounded-[6px] text-ink-secondary transition-colors hover:bg-surface-hover hover:text-ink-primary sm:h-6 sm:w-6"
               >
                 <ChevronLeft className="h-4 w-4 sm:h-3.5 sm:w-3.5" />
@@ -270,7 +273,7 @@ export function DeadlinePickerPopover({
               <button
                 type="button"
                 onClick={() => setViewMonth((prev) => shiftCalendarMonth(prev.year, prev.month, 1))}
-                aria-label="下个月"
+                aria-label={t.picker.nextMonthAria}
                 className="inline-flex h-7 w-7 items-center justify-center rounded-[6px] text-ink-secondary transition-colors hover:bg-surface-hover hover:text-ink-primary sm:h-6 sm:w-6"
               >
                 <ChevronRight className="h-4 w-4 sm:h-3.5 sm:w-3.5" />
@@ -279,7 +282,7 @@ export function DeadlinePickerPopover({
           </div>
 
           <div className="mb-1 grid grid-cols-7 text-center text-[var(--text-micro)] text-ink-muted">
-            {CALENDAR_WEEKDAYS.map((day) => (
+            {weekdays.map((day) => (
               <span key={day} className="py-0.5">
                 {day}
               </span>
@@ -328,7 +331,7 @@ export function DeadlinePickerPopover({
           <div className="flex items-center justify-between gap-2">
             <span className="inline-flex items-center gap-1 whitespace-nowrap text-[var(--text-caption)] text-ink-secondary">
               <Clock className="h-3.5 w-3.5 text-ink-muted" />
-              具体时间
+              {t.picker.exactTime}
             </span>
             {includeTime ? (
               <div className="flex items-center gap-1.5">
@@ -336,16 +339,16 @@ export function DeadlinePickerPopover({
                   type="time"
                   value={formattedDraftTime}
                   onChange={(event) => handleTimeInputChange(event.target.value)}
-                  aria-label="截止具体时间"
+                  aria-label={t.picker.timeInputAria}
                   className="h-8 rounded-[7px] border border-line bg-surface-subtle px-2 text-base font-medium tabular-nums text-ink-primary focus:border-line-strong focus:outline-none sm:h-7 sm:text-[var(--text-caption)]"
                 />
                 <button
                   type="button"
                   onClick={() => setIncludeTime(false)}
-                  title="清除具体时间，仅保留日期"
+                  title={t.picker.noTimeTitle}
                   className="inline-flex h-8 shrink-0 items-center rounded-[7px] border border-line bg-surface-subtle px-2 text-[var(--text-micro)] text-ink-secondary transition-colors hover:border-line-strong hover:text-ink-primary sm:h-7"
                 >
-                  不设时间
+                  {t.picker.noTime}
                 </button>
               </div>
             ) : (
@@ -354,7 +357,7 @@ export function DeadlinePickerPopover({
                 onClick={() => setIncludeTime(true)}
                 className="inline-flex h-7 items-center rounded-[7px] border border-dashed border-line-strong bg-surface-subtle px-2.5 text-[var(--text-micro)] font-medium text-ink-secondary transition-colors hover:border-ink-primary/40 hover:text-ink-primary"
               >
-                + 添加具体时间
+                {t.picker.addTime}
               </button>
             )}
           </div>
@@ -390,14 +393,16 @@ export function DeadlinePickerPopover({
 
           <div className="flex items-center justify-between pt-1">
             <span className="whitespace-nowrap text-[var(--text-micro)] tabular-nums text-ink-muted">
-              {includeTime ? `${draftDate} ${formattedDraftTime}` : `${draftDate} · 不设时间`}
+              {includeTime
+                ? `${draftDate} ${formattedDraftTime}`
+                : t.picker.previewNoTime(draftDate)}
             </span>
             <button
               type="button"
               onClick={handleConfirm}
               className="inline-flex h-8 shrink-0 items-center rounded-[var(--radius-control)] bg-accent px-4 text-[var(--text-caption)] font-medium text-accent-fg transition-colors hover:bg-accent-hover active:scale-[0.98] sm:h-7 sm:px-3"
             >
-              确定
+              {t.picker.confirm}
             </button>
           </div>
         </div>
@@ -410,24 +415,24 @@ export function DeadlinePickerPopover({
       <div className="fixed inset-0 z-50 flex items-end">
         <button
           type="button"
-          aria-label="关闭日期时间选择"
+          aria-label={t.picker.closeAria}
           onClick={onClose}
           className="animate-scrim-enter fixed inset-0 bg-black/45 backdrop-blur-[2px]"
         />
         <div
           ref={popoverRef}
           role="dialog"
-          aria-label="选择截止日期与时间"
+          aria-label={t.picker.dialogAria}
           className="animate-sheet-enter relative z-10 max-h-[88dvh] w-full overflow-y-auto rounded-t-[20px] border-t border-line bg-surface pb-[max(0.75rem,env(safe-area-inset-bottom))] shadow-[var(--shadow-floating)]"
         >
           <div className="sticky top-0 z-10 flex items-center justify-between border-b border-line bg-surface px-4 py-2.5">
             <span className="text-[var(--text-body)] font-semibold text-ink-primary">
-              选择截止时间
+              {t.picker.sheetTitle}
             </span>
             <button
               type="button"
               onClick={onClose}
-              aria-label="关闭"
+              aria-label={t.picker.closeAria}
               className="inline-flex h-8 w-8 items-center justify-center rounded-full bg-surface-subtle text-ink-secondary"
             >
               <X className="h-4 w-4" />
@@ -444,7 +449,7 @@ export function DeadlinePickerPopover({
     <div
       ref={popoverRef}
       role="dialog"
-      aria-label="选择截止日期与时间"
+      aria-label={t.picker.dialogAria}
       style={{
         top: coords.top,
         left: coords.left,

@@ -1,6 +1,7 @@
 import { ArrowDown, ArrowUp, ArrowUpToLine, ChevronDown, RotateCcw, X } from 'lucide-react';
 import { type RefObject, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { useI18n } from '@/i18n/useI18n';
 
 interface QueueRankBadgeProps {
   rank: number;
@@ -23,6 +24,7 @@ export function QueueRankBadge({
   onMoveDown,
   onRelease,
 }: QueueRankBadgeProps) {
+  const { t } = useI18n();
   const [open, setOpen] = useState(false);
   const triggerRef = useRef<HTMLButtonElement>(null);
 
@@ -34,7 +36,7 @@ export function QueueRankBadge({
         onClick={() => setOpen((prev) => !prev)}
         aria-haspopup="menu"
         aria-expanded={open}
-        title="点击调整插队顺位或取消插队"
+        title={t.queueMenu.badgeTitle}
         className="inline-flex h-5 items-center gap-0.5 pl-2 pr-1 text-[var(--text-micro)] font-semibold tabular-nums transition-colors hover:bg-queue-line/35"
       >
         <span>#{rank + 1}</span>
@@ -44,8 +46,8 @@ export function QueueRankBadge({
       <button
         type="button"
         onClick={onRelease}
-        aria-label="取消插队，恢复按截止日期排序"
-        title="取消插队，恢复排期"
+        aria-label={t.queueMenu.releaseAria}
+        title={t.queueMenu.releaseTitle}
         className="inline-flex h-5 items-center justify-center border-l border-queue-line/80 px-1 text-queue-fg/75 transition-colors hover:bg-queue-line/45 hover:text-queue-fg"
       >
         <X className="h-2.5 w-2.5" />
@@ -88,6 +90,7 @@ function QueueRankMenu({
   onRelease,
   onClose,
 }: QueueRankMenuProps) {
+  const { t } = useI18n();
   const [isMobile, setIsMobile] = useState(() =>
     typeof window !== 'undefined' ? window.innerWidth < 640 : false,
   );
@@ -172,7 +175,7 @@ function QueueRankMenu({
             className="flex w-full items-center gap-2 rounded-[8px] px-3 py-2.5 text-left text-[var(--text-body)] text-ink-primary transition-colors hover:bg-surface-hover disabled:opacity-35 sm:px-2.5 sm:py-1.5 sm:text-[var(--text-caption)]"
           >
             <ArrowUpToLine className="h-4 w-4 text-queue-fg sm:h-3.5 sm:w-3.5" />
-            置顶至首位 (#1)
+            {t.queueMenu.pinTop}
           </button>
           <button
             type="button"
@@ -182,7 +185,7 @@ function QueueRankMenu({
             className="flex w-full items-center gap-2 rounded-[8px] px-3 py-2.5 text-left text-[var(--text-body)] text-ink-primary transition-colors hover:bg-surface-hover disabled:opacity-35 sm:px-2.5 sm:py-1.5 sm:text-[var(--text-caption)]"
           >
             <ArrowUp className="h-4 w-4 text-ink-secondary sm:h-3.5 sm:w-3.5" />
-            顺位上移一位
+            {t.queueMenu.moveUp}
           </button>
           <button
             type="button"
@@ -192,7 +195,7 @@ function QueueRankMenu({
             className="flex w-full items-center gap-2 rounded-[8px] px-3 py-2.5 text-left text-[var(--text-body)] text-ink-primary transition-colors hover:bg-surface-hover disabled:opacity-35 sm:px-2.5 sm:py-1.5 sm:text-[var(--text-caption)]"
           >
             <ArrowDown className="h-4 w-4 text-ink-secondary sm:h-3.5 sm:w-3.5" />
-            顺位下移一位
+            {t.queueMenu.moveDown}
           </button>
           <div className="my-1 border-t border-line" />
         </>
@@ -205,7 +208,7 @@ function QueueRankMenu({
         className="flex w-full items-center gap-2 rounded-[8px] px-3 py-2.5 text-left text-[var(--text-body)] text-queue-fg transition-colors hover:bg-queue-bg sm:px-2.5 sm:py-1.5 sm:text-[var(--text-caption)]"
       >
         <RotateCcw className="h-4 w-4 sm:h-3.5 sm:w-3.5" />
-        取消插队，恢复排期
+        {t.queueMenu.release}
       </button>
     </>
   );
@@ -215,7 +218,7 @@ function QueueRankMenu({
       <div className="fixed inset-0 z-50 flex items-end">
         <button
           type="button"
-          aria-label="关闭插队菜单"
+          aria-label={t.queueMenu.closeAria}
           onClick={onClose}
           className="animate-scrim-enter fixed inset-0 bg-black/45 backdrop-blur-[2px]"
         />
@@ -226,7 +229,7 @@ function QueueRankMenu({
         >
           <div className="mx-auto mb-2.5 h-1 w-9 rounded-full bg-line-strong" />
           <div className="mb-1.5 px-3 text-[var(--text-caption)] font-medium text-ink-muted">
-            调整插队顺位（当前 #{rank + 1}）
+            {t.queueMenu.sheetHeading(rank + 1)}
           </div>
           {menuItems}
         </div>

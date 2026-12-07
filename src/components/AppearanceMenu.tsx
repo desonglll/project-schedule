@@ -7,17 +7,19 @@ import {
   THEME_CATALOG,
   type ThemeId,
 } from '@/domain/appearance';
+import { useI18n } from '@/i18n/useI18n';
 import { useAppearanceStore } from '@/store/useAppearanceStore';
 
-const MODE_OPTIONS: { value: ColorMode; label: string; icon: typeof Sun }[] = [
-  { value: 'light', label: '浅色', icon: Sun },
-  { value: 'dark', label: '深色', icon: Moon },
-  { value: 'system', label: '自动', icon: Monitor },
+const MODE_OPTIONS: { value: ColorMode; icon: typeof Sun }[] = [
+  { value: 'light', icon: Sun },
+  { value: 'dark', icon: Moon },
+  { value: 'system', icon: Monitor },
 ];
 
 const VIEWPORT_MARGIN = 12;
 
 export function AppearanceMenu() {
+  const { t } = useI18n();
   const theme = useAppearanceStore((state) => state.theme);
   const mode = useAppearanceStore((state) => state.mode);
   const resolvedMode = useAppearanceStore((state) => state.resolvedMode);
@@ -28,15 +30,17 @@ export function AppearanceMenu() {
   const [open, setOpen] = useState(false);
   const triggerRef = useRef<HTMLButtonElement>(null);
 
-  const activeThemeMeta = THEME_CATALOG.find((item) => item.id === theme) ?? THEME_CATALOG[0];
+  const activeThemeLabel = t.appearance.themes[theme].name;
 
   return (
     <div className="flex items-center gap-1.5">
       <button
         type="button"
         onClick={toggleLightDark}
-        aria-label={resolvedMode === 'dark' ? '切换为浅色模式' : '切换为深色模式'}
-        title={resolvedMode === 'dark' ? '切换浅色模式' : '切换深色模式'}
+        aria-label={
+          resolvedMode === 'dark' ? t.appearance.switchToLight : t.appearance.switchToDark
+        }
+        title={resolvedMode === 'dark' ? t.appearance.switchToLight : t.appearance.switchToDark}
         className="inline-flex h-9 w-9 items-center justify-center rounded-[var(--radius-control)] border border-line bg-surface text-ink-secondary transition-colors hover:border-line-strong hover:bg-surface-hover hover:text-ink-primary active:scale-[0.96] sm:h-8 sm:w-8"
       >
         {resolvedMode === 'dark' ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
@@ -48,8 +52,8 @@ export function AppearanceMenu() {
         onClick={() => setOpen((prev) => !prev)}
         aria-haspopup="dialog"
         aria-expanded={open}
-        aria-label="切换皮肤与外观"
-        title="切换皮肤样式与昼夜模式"
+        aria-label={t.appearance.openAria}
+        title={t.appearance.openTitle}
         className={`inline-flex h-9 items-center gap-1.5 rounded-[var(--radius-control)] border px-2.5 text-[var(--text-caption)] font-medium transition-colors active:scale-[0.97] sm:h-8 ${
           open
             ? 'border-ink-primary bg-surface text-ink-primary'
@@ -57,7 +61,7 @@ export function AppearanceMenu() {
         }`}
       >
         <Palette className="h-3.5 w-3.5 shrink-0" />
-        <span className="hidden sm:inline">{activeThemeMeta?.name}</span>
+        <span className="hidden sm:inline">{activeThemeLabel}</span>
       </button>
 
       {open && (
@@ -94,6 +98,7 @@ function AppearancePanel({
   onSelectMode,
   onClose,
 }: AppearancePanelProps) {
+  const { t } = useI18n();
   const [isMobile, setIsMobile] = useState(() =>
     typeof window !== 'undefined' ? window.innerWidth < 640 : false,
   );
@@ -159,13 +164,13 @@ function AppearancePanel({
     <>
       <div className="mb-3 flex items-center justify-between">
         <span className="text-[var(--text-body)] font-semibold text-ink-primary sm:text-[var(--text-caption)]">
-          外观与皮肤
+          {t.appearance.panelTitle}
         </span>
         {isMobile && (
           <button
             type="button"
             onClick={onClose}
-            aria-label="关闭外观面板"
+            aria-label={t.appearance.closeAria}
             className="inline-flex h-8 w-8 items-center justify-center rounded-full bg-surface-subtle text-ink-secondary"
           >
             <X className="h-4 w-4" />
@@ -174,7 +179,7 @@ function AppearancePanel({
       </div>
 
       <fieldset className="mb-3 grid grid-cols-3 gap-1 rounded-[var(--radius-control)] border border-line bg-surface-subtle p-1">
-        <legend className="sr-only">选择亮暗模式</legend>
+        <legend className="sr-only">{t.appearance.modeLegend}</legend>
         {MODE_OPTIONS.map((option) => {
           const Icon = option.icon;
           const active = mode === option.value;
@@ -191,7 +196,7 @@ function AppearancePanel({
               }`}
             >
               <Icon className="h-3.5 w-3.5" />
-              {option.label}
+              {t.appearance.modes[option.value]}
             </button>
           );
         })}
@@ -201,6 +206,7 @@ function AppearancePanel({
         {THEME_CATALOG.map((item) => {
           const active = theme === item.id;
           const palette = item.preview[resolvedMode];
+          const copy = t.appearance.themes[item.id];
           return (
             <button
               key={item.id}
@@ -233,10 +239,10 @@ function AppearancePanel({
 
               <div>
                 <div className="text-[var(--text-caption)] font-semibold text-ink-primary">
-                  {item.name}
+                  {copy.name}
                 </div>
                 <div className="mt-0.5 text-[10px] leading-tight text-ink-muted">
-                  {item.tagline}
+                  {copy.tagline}
                 </div>
               </div>
             </button>
@@ -251,14 +257,14 @@ function AppearancePanel({
       <div className="fixed inset-0 z-50 flex items-end">
         <button
           type="button"
-          aria-label="关闭外观面板"
+          aria-label={t.appearance.closeAria}
           onClick={onClose}
           className="animate-scrim-enter fixed inset-0 bg-black/45 backdrop-blur-[2px]"
         />
         <div
           ref={panelRef}
           role="dialog"
-          aria-label="外观与皮肤设置"
+          aria-label={t.appearance.panelTitle}
           className="animate-sheet-enter relative z-10 w-full rounded-t-[20px] border-t border-line bg-surface px-4 pb-[max(1.25rem,env(safe-area-inset-bottom))] pt-3 shadow-[var(--shadow-floating)]"
         >
           <div className="mx-auto mb-3 h-1 w-9 rounded-full bg-line-strong" />
@@ -273,7 +279,7 @@ function AppearancePanel({
     <div
       ref={panelRef}
       role="dialog"
-      aria-label="外观与皮肤设置"
+      aria-label={t.appearance.panelTitle}
       style={{
         top: coords.top,
         left: coords.left,

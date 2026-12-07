@@ -21,7 +21,13 @@ import {
   transitionTaskStatus,
   type UpdateTaskPatch,
 } from '@/domain/task';
+import { getMessages } from '@/i18n';
 import { loadScheduleState, parseImportedTasks, saveScheduleState } from '@/storage/taskStorage';
+import { useLocaleStore } from '@/store/useLocaleStore';
+
+function tToast() {
+  return getMessages(useLocaleStore.getState().locale).toast;
+}
 
 export interface ToastNotice {
   id: number;
@@ -125,7 +131,7 @@ export const useTaskStore = create<TaskStoreState>((set, get) => ({
       lastSavedAt,
       highlightedTaskId: newTask.id,
       highlightSeq: state.highlightSeq + 1,
-      toast: input.jumpToFront ? makeToast('已添加并置顶插队') : null,
+      toast: input.jumpToFront ? makeToast(tToast().addedAndJumped) : null,
       undoSnapshot: null,
     }));
   },
@@ -147,7 +153,7 @@ export const useTaskStore = create<TaskStoreState>((set, get) => ({
       lastSavedAt,
       highlightedTaskId: deadlineChanged ? taskId : state.highlightedTaskId,
       highlightSeq: deadlineChanged ? state.highlightSeq + 1 : state.highlightSeq,
-      toast: deadlineChanged ? makeToast('截止日期已更新，排期已重排') : state.toast,
+      toast: deadlineChanged ? makeToast(tToast().deadlineUpdated) : state.toast,
     }));
   },
 
@@ -164,7 +170,7 @@ export const useTaskStore = create<TaskStoreState>((set, get) => ({
       tasks: nextTasks,
       lastSavedAt,
       undoSnapshot: prevTasks,
-      toast: makeToast(`已删除「${target.title}」`, { canUndo: true }),
+      toast: makeToast(tToast().deletedTask(target.title), { canUndo: true }),
     });
   },
 
@@ -201,7 +207,7 @@ export const useTaskStore = create<TaskStoreState>((set, get) => ({
       lastSavedAt,
       highlightedTaskId: taskId,
       highlightSeq: state.highlightSeq + 1,
-      toast: makeToast('已插队至优先队列首位'),
+      toast: makeToast(tToast().jumpedToFront),
       undoSnapshot: null,
     }));
   },
@@ -214,7 +220,7 @@ export const useTaskStore = create<TaskStoreState>((set, get) => ({
       lastSavedAt,
       highlightedTaskId: taskId,
       highlightSeq: state.highlightSeq + 1,
-      toast: makeToast('已恢复按截止日期自动排序'),
+      toast: makeToast(tToast().releasedFromQueue),
       undoSnapshot: null,
     }));
   },
@@ -240,9 +246,9 @@ export const useTaskStore = create<TaskStoreState>((set, get) => ({
     let toast = get().toast;
     if (prevTarget && nextTarget) {
       if (prevTarget.queueOrder === null && nextTarget.queueOrder !== null) {
-        toast = makeToast('已拖入插队优先队列');
+        toast = makeToast(tToast().draggedIntoQueue);
       } else if (prevTarget.queueOrder !== null && nextTarget.queueOrder === null) {
-        toast = makeToast('已移出插队，恢复按截止日期排序');
+        toast = makeToast(tToast().draggedOutOfQueue);
       }
     }
 
@@ -268,7 +274,7 @@ export const useTaskStore = create<TaskStoreState>((set, get) => ({
       tasks: nextTasks,
       lastSavedAt,
       undoSnapshot: prevTasks,
-      toast: makeToast(`已清理 ${completedCount} 条已完成任务`, { canUndo: true }),
+      toast: makeToast(tToast().clearedCompleted(completedCount), { canUndo: true }),
     });
   },
 
@@ -289,14 +295,14 @@ export const useTaskStore = create<TaskStoreState>((set, get) => ({
       tasks: imported,
       lastSavedAt,
       undoSnapshot: prevTasks,
-      toast: makeToast(`已导入 ${imported.length} 条排期任务`, { tone: 'success', canUndo: true }),
+      toast: makeToast(tToast().importedTasks(imported.length), { tone: 'success', canUndo: true }),
     });
     return imported.length;
   },
 
   resetToStarterTasks: () => {
     const prevTasks = get().tasks;
-    const starter = createStarterTasks();
+    const starter = createStarterTasks(new Date(), useLocaleStore.getState().locale);
     const lastSavedAt = persistAndStamp(starter, 'all');
     set({
       tasks: starter,
@@ -304,7 +310,7 @@ export const useTaskStore = create<TaskStoreState>((set, get) => ({
       searchQuery: '',
       lastSavedAt,
       undoSnapshot: prevTasks,
-      toast: makeToast('已恢复示例排期数据', { canUndo: true }),
+      toast: makeToast(tToast().resetStarter, { canUndo: true }),
     });
   },
 
@@ -318,7 +324,7 @@ export const useTaskStore = create<TaskStoreState>((set, get) => ({
       tasks: snapshot,
       lastSavedAt,
       undoSnapshot: null,
-      toast: makeToast('已撤销上一步操作', { tone: 'success' }),
+      toast: makeToast(tToast().undone, { tone: 'success' }),
     });
   },
 

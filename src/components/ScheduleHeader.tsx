@@ -2,8 +2,11 @@ import { AlertCircle, Download, HardDrive, MoreHorizontal, RotateCcw, Upload } f
 import { type ChangeEvent, useEffect, useRef, useState } from 'react';
 import { describeDeadline, formatLocalIsoDate } from '@/domain/deadline';
 import { isTaskCompleted, isTaskQueued, type ScheduleTask, type TaskFilter } from '@/domain/task';
+import { formatHeaderDate } from '@/i18n';
+import { useI18n } from '@/i18n/useI18n';
 import { serializeTasksForExport } from '@/storage/taskStorage';
 import { AppearanceMenu } from './AppearanceMenu';
+import { LanguageMenu } from './LanguageMenu';
 
 interface ScheduleHeaderProps {
   tasks: ScheduleTask[];
@@ -26,24 +29,21 @@ export function ScheduleHeader({
   onSelectFilter,
   onNotify,
 }: ScheduleHeaderProps) {
+  const { locale, t } = useI18n();
   const [menuOpen, setMenuOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const todayIso = formatLocalIsoDate(now);
-  const todayFormatted = new Intl.DateTimeFormat('zh-CN', {
-    month: 'long',
-    day: 'numeric',
-    weekday: 'short',
-  }).format(now);
+  const todayFormatted = formatHeaderDate(now, locale);
 
   const totalCount = tasks.length;
-  const activeTasks = tasks.filter((t) => !isTaskCompleted(t));
+  const activeTasks = tasks.filter((item) => !isTaskCompleted(item));
   const doneCount = totalCount - activeTasks.length;
   const completionPct = totalCount === 0 ? 0 : Math.round((doneCount / totalCount) * 100);
   const queuedCount = activeTasks.filter(isTaskQueued).length;
-  const dueOrOverdueCount = activeTasks.filter((t) => {
-    const urgency = describeDeadline(t.deadline, now).urgency;
+  const dueOrOverdueCount = activeTasks.filter((item) => {
+    const urgency = describeDeadline(item.deadline, now, locale).urgency;
     return urgency === 'today' || urgency === 'overdue';
   }).length;
 
@@ -79,7 +79,7 @@ export function ScheduleHeader({
     anchor.click();
     URL.revokeObjectURL(url);
     setMenuOpen(false);
-    onNotify('已导出排期备份 JSON', 'success');
+    onNotify(t.header.exportSuccess, 'success');
   };
 
   const handleImportFile = async (event: ChangeEvent<HTMLInputElement>) => {
@@ -92,7 +92,7 @@ export function ScheduleHeader({
       const content = await file.text();
       onImportJson(content);
     } catch (error) {
-      onNotify(error instanceof Error ? error.message : '导入失败，请检查 JSON 格式', 'warning');
+      onNotify(error instanceof Error ? error.message : t.header.importError, 'warning');
     }
     setMenuOpen(false);
   };
@@ -108,59 +108,59 @@ export function ScheduleHeader({
         <div className="min-w-0 space-y-1">
           <div className="flex flex-wrap items-center gap-2">
             <h1 className="text-[var(--text-heading)] font-semibold tracking-tight text-ink-primary">
-              项目排期
+              {t.app.title}
             </h1>
             <span className="inline-flex items-center gap-1 rounded-[var(--radius-pill)] border border-line bg-surface px-2 py-0.5 text-[var(--text-micro)] text-ink-muted">
               <HardDrive className="h-3 w-3 shrink-0" />
-              <span className="sm:hidden">{syncMode === 'api' ? 'API 同步' : '本地记忆'}</span>
+              <span className="sm:hidden">
+                {syncMode === 'api' ? t.app.syncApiShort : t.app.syncLocalShort}
+              </span>
               <span className="hidden sm:inline">
                 {syncMode === 'api'
-                  ? 'API / CLI 实时同步'
+                  ? t.app.syncApi
                   : lastSavedAt
-                    ? '本地已自动记忆'
-                    : '本地记忆已开启'}
+                    ? t.app.syncSaved
+                    : t.app.syncLocal}
               </span>
             </span>
           </div>
           <p className="text-[var(--text-caption)] text-ink-secondary">
             {todayFormatted}
-            <span className="hidden sm:inline">
-              {' '}
-              · 自动按截止日期升序排列，支持随时插队与状态跟踪
-            </span>
+            <span className="hidden sm:inline"> · {t.app.subtitle}</span>
           </p>
         </div>
 
         <div className="flex shrink-0 items-center gap-1.5">
+          <LanguageMenu />
           <AppearanceMenu />
           <div className="relative" ref={menuRef}>
             <button
               type="button"
               onClick={() => setMenuOpen((prev) => !prev)}
               className="inline-flex h-9 w-9 items-center justify-center rounded-[var(--radius-control)] border border-line bg-surface text-ink-secondary transition-colors hover:border-line-strong hover:bg-surface-hover hover:text-ink-primary active:scale-[0.96] sm:h-8 sm:w-8"
-              aria-label="数据管理选项"
+              aria-label={t.header.dataMenuAria}
               aria-expanded={menuOpen}
             >
               <MoreHorizontal className="h-4 w-4" />
             </button>
 
             {menuOpen && (
-              <div className="animate-popover-enter absolute right-0 top-11 z-30 w-44 rounded-[var(--radius-card)] border border-line bg-surface p-1.5 shadow-[var(--shadow-floating)] sm:top-10">
+              <div className="animate-popover-enter absolute right-0 top-11 z-30 w-48 rounded-[var(--radius-card)] border border-line bg-surface p-1.5 shadow-[var(--shadow-floating)] sm:top-10">
                 <button
                   type="button"
                   onClick={handleExport}
                   className="flex w-full items-center gap-2 rounded-[var(--radius-control)] px-2.5 py-2 text-left text-[var(--text-caption)] text-ink-primary transition-colors hover:bg-surface-hover sm:py-1.5"
                 >
-                  <Download className="h-3.5 w-3.5 text-ink-secondary" />
-                  导出备份 JSON
+                  <Download className="h-3.5 w-3.5 shrink-0 text-ink-secondary" />
+                  {t.header.exportJson}
                 </button>
                 <button
                   type="button"
                   onClick={() => fileInputRef.current?.click()}
                   className="flex w-full items-center gap-2 rounded-[var(--radius-control)] px-2.5 py-2 text-left text-[var(--text-caption)] text-ink-primary transition-colors hover:bg-surface-hover sm:py-1.5"
                 >
-                  <Upload className="h-3.5 w-3.5 text-ink-secondary" />
-                  导入备份 JSON
+                  <Upload className="h-3.5 w-3.5 shrink-0 text-ink-secondary" />
+                  {t.header.importJson}
                 </button>
                 <div className="my-1 border-t border-line" />
                 <button
@@ -168,8 +168,8 @@ export function ScheduleHeader({
                   onClick={handleReset}
                   className="flex w-full items-center gap-2 rounded-[var(--radius-control)] px-2.5 py-2 text-left text-[var(--text-caption)] text-ink-secondary transition-colors hover:bg-surface-hover hover:text-ink-primary sm:py-1.5"
                 >
-                  <RotateCcw className="h-3.5 w-3.5" />
-                  恢复示例数据
+                  <RotateCcw className="h-3.5 w-3.5 shrink-0" />
+                  {t.header.resetStarter}
                 </button>
               </div>
             )}
@@ -194,8 +194,7 @@ export function ScheduleHeader({
             />
           </div>
           <span className="shrink-0 text-[var(--text-caption)] tabular-nums text-ink-secondary">
-            已完成 <strong className="font-semibold text-ink-primary">{doneCount}</strong> /{' '}
-            {totalCount}
+            {t.header.completedProgress(doneCount, totalCount)}
           </span>
         </div>
 
@@ -206,7 +205,7 @@ export function ScheduleHeader({
               onClick={() => onSelectFilter('active')}
               className="inline-flex items-center gap-1 rounded-[var(--radius-pill)] border border-queue-line bg-queue-bg px-2.5 py-0.5 text-[var(--text-micro)] font-medium text-queue-fg transition-colors hover:brightness-97"
             >
-              <span>插队中</span>
+              <span>{t.header.queuedPill}</span>
               <span className="tabular-nums">{queuedCount}</span>
             </button>
           )}
@@ -217,7 +216,7 @@ export function ScheduleHeader({
               className="inline-flex items-center gap-1 rounded-[var(--radius-pill)] border border-overdue-line bg-overdue-bg px-2.5 py-0.5 text-[var(--text-micro)] font-medium text-overdue-fg transition-colors hover:brightness-97"
             >
               <AlertCircle className="h-3 w-3" />
-              <span>今日/逾期</span>
+              <span>{t.header.urgentPill}</span>
               <span className="tabular-nums">{dueOrOverdueCount}</span>
             </button>
           )}

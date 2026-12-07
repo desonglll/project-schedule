@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="zh-CN" data-theme="notion" data-mode="light">
+<html lang="en" data-theme="notion" data-mode="light">
   <head>
     <meta charset="UTF-8" />
     <meta
@@ -7,7 +7,7 @@
       content="width=device-width, initial-scale=1.0, viewport-fit=cover"
     />
     <meta name="theme-color" content="#f7f6f3" />
-    <title>项目排期 — Project Schedule</title>
+    <title>Project Schedule</title>
     <script>
       (() => {
         try {
@@ -21,6 +21,11 @@
           const resolved = mode === 'system' ? (prefersDark ? 'dark' : 'light') : mode;
           document.documentElement.dataset.theme = theme;
           document.documentElement.dataset.mode = resolved;
+
+          const savedLocale = localStorage.getItem('project-schedule:locale:v1');
+          if (savedLocale === 'en' || savedLocale === 'zh-CN' || savedLocale === 'ja') {
+            document.documentElement.lang = savedLocale;
+          }
         } catch {}
       })();
     </script>

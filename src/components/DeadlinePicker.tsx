@@ -1,6 +1,7 @@
 import { Calendar } from 'lucide-react';
 import { useMemo, useRef, useState } from 'react';
 import { type DeadlineUrgency, describeDeadline } from '@/domain/deadline';
+import { useI18n } from '@/i18n/useI18n';
 import { DeadlinePickerPopover } from './DeadlinePickerPopover';
 
 interface DeadlinePickerProps {
@@ -27,9 +28,10 @@ export function DeadlinePicker({
   completed = false,
   align = 'right',
 }: DeadlinePickerProps) {
+  const { locale, t } = useI18n();
   const [open, setOpen] = useState(false);
   const triggerRef = useRef<HTMLButtonElement>(null);
-  const deadlineMeta = useMemo(() => describeDeadline(value, now), [value, now]);
+  const deadlineMeta = useMemo(() => describeDeadline(value, now, locale), [value, now, locale]);
 
   const triggerClass =
     variant === 'composer'
@@ -54,14 +56,15 @@ export function DeadlinePicker({
         onClick={() => setOpen((prev) => !prev)}
         aria-haspopup="dialog"
         aria-expanded={open}
-        title={`截止时间：${deadlineMeta.compactLabel}（点击修改）`}
+        title={t.picker.triggerTitle(deadlineMeta.compactLabel)}
         className={triggerClass}
       >
         <Calendar className={variant === 'composer' ? 'h-3.5 w-3.5 text-ink-muted' : 'h-3 w-3'} />
         <span className="font-medium">{deadlineMeta.compactLabel}</span>
-        {!completed && deadlineMeta.relativeLabel !== `${deadlineMeta.compactLabel}截止` && (
-          <span className="hidden opacity-80 md:inline">· {deadlineMeta.relativeLabel}</span>
-        )}
+        {!completed &&
+          (deadlineMeta.hasTime || deadlineMeta.daysDiff < 0 || deadlineMeta.daysDiff > 1) && (
+            <span className="hidden opacity-80 md:inline">· {deadlineMeta.relativeLabel}</span>
+          )}
       </button>
 
       {open && (

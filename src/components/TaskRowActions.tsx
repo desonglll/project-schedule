@@ -3,10 +3,10 @@ import {
   isTaskCompleted,
   isTaskQueued,
   type ScheduleTask,
-  TASK_STATUS_LABELS,
   type TaskStatus,
   type UpdateTaskPatch,
 } from '@/domain/task';
+import { useI18n } from '@/i18n/useI18n';
 import { DeadlinePicker } from './DeadlinePicker';
 
 interface TaskRowActionsProps {
@@ -26,6 +26,7 @@ export function TaskRowActions({
   onDeleteTask,
   onJumpToFront,
 }: TaskRowActionsProps) {
+  const { t } = useI18n();
   const completed = isTaskCompleted(task);
   const queued = isTaskQueued(task);
   const inProgress = task.status === 'in_progress';
@@ -41,7 +42,7 @@ export function TaskRowActions({
           <button
             type="button"
             onClick={handleToggleInProgress}
-            title={inProgress ? '点击切回待开始' : '点击标记为进行中'}
+            title={inProgress ? t.row.switchToTodo : t.row.switchToInProgress}
             className={`inline-flex h-7 items-center gap-1.5 rounded-[var(--radius-pill)] border px-2.5 text-[var(--text-micro)] font-medium transition-all active:scale-[0.97] ${
               inProgress
                 ? 'border-progress-line bg-progress-bg text-progress-fg'
@@ -53,7 +54,7 @@ export function TaskRowActions({
             ) : (
               <Play className="h-2.5 w-2.5 text-ink-muted" />
             )}
-            {TASK_STATUS_LABELS[task.status]}
+            {t.status[task.status]}
           </button>
         )}
 
@@ -72,19 +73,19 @@ export function TaskRowActions({
           <button
             type="button"
             onClick={() => onJumpToFront(task.id)}
-            title="置顶插队到优先队列首位"
+            title={t.row.jumpTitle}
             className="inline-flex h-7 items-center gap-1 rounded-[var(--radius-control)] border border-line/70 bg-surface-subtle px-2 text-[var(--text-micro)] font-medium text-ink-secondary transition-all hover:border-queue-line hover:bg-queue-bg hover:text-queue-fg active:scale-[0.97] sm:border-transparent sm:group-hover:border-line sm:group-hover:bg-surface"
           >
             <ArrowUpToLine className="h-3 w-3" />
-            插队
+            {t.row.jump}
           </button>
         )}
 
         <button
           type="button"
           onClick={() => onDeleteTask(task.id)}
-          aria-label={`删除「${task.title}」`}
-          title="删除任务（支持撤销）"
+          aria-label={t.row.deleteAria(task.title)}
+          title={t.row.deleteTitle}
           className="inline-flex h-7 w-7 items-center justify-center rounded-[var(--radius-control)] text-ink-muted opacity-75 transition-all hover:bg-overdue-bg hover:text-overdue-fg active:scale-[0.95] focus:opacity-100 sm:opacity-50 sm:group-hover:opacity-100"
         >
           <Trash2 className="h-3.5 w-3.5" />

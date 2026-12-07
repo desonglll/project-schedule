@@ -1,5 +1,6 @@
 import { CheckCircle2, RotateCcw, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
+import { useI18n } from '@/i18n/useI18n';
 import type { ToastNotice } from '@/store/useTaskStore';
 
 interface ToastBarProps {
@@ -9,6 +10,7 @@ interface ToastBarProps {
 }
 
 export function ToastBar({ toast, onUndo, onDismiss }: ToastBarProps) {
+  const { t } = useI18n();
   const [paused, setPaused] = useState(false);
 
   useEffect(() => {
@@ -46,14 +48,14 @@ export function ToastBar({ toast, onUndo, onDismiss }: ToastBarProps) {
             className="inline-flex shrink-0 items-center gap-1 rounded-[var(--radius-pill)] bg-current/14 px-2.5 py-0.5 font-medium text-toast-fg transition-colors hover:bg-current/22 active:scale-[0.97]"
           >
             <RotateCcw className="h-3 w-3" />
-            撤销
+            {t.toast.undo}
           </button>
         )}
 
         <button
           type="button"
           onClick={onDismiss}
-          aria-label="关闭提示"
+          aria-label={t.toast.dismissAria}
           className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full opacity-70 transition-opacity hover:opacity-100"
         >
           <X className="h-3.5 w-3.5" />

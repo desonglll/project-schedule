@@ -31,6 +31,7 @@ import {
   type TaskStatus,
   type UpdateTaskPatch,
 } from '@/domain/task';
+import { useI18n } from '@/i18n/useI18n';
 import {
   computeDragIntent,
   type DragIntent,
@@ -84,6 +85,7 @@ export function TaskList({
   onMoveInQueue,
   onReorderByDrop,
 }: TaskListProps) {
+  const { locale, t } = useI18n();
   const [completedExpanded, setCompletedExpanded] = useState(true);
   const [draggingId, setDraggingId] = useState<string | null>(null);
   const [dragIntent, setDragIntent] = useState<DragIntent | null>(null);
@@ -138,7 +140,7 @@ export function TaskList({
   const handleDragOver = useCallback(
     (event: DragOverEvent) => {
       const nextOverId = event.over ? String(event.over.id) : null;
-      const nextIntent = computeDragIntent(draggingTask, nextOverId, queued, scheduled);
+      const nextIntent = computeDragIntent(draggingTask, nextOverId, queued, scheduled, t.list);
       setDragIntent((prev) => {
         if (prev?.label === nextIntent?.label && prev?.tone === nextIntent?.tone) {
           return prev;
@@ -146,7 +148,7 @@ export function TaskList({
         return nextIntent;
       });
     },
-    [draggingTask, queued, scheduled],
+    [draggingTask, queued, scheduled, t.list],
   );
 
   const handleDragEnd = useCallback(
@@ -172,12 +174,10 @@ export function TaskList({
       <div className="flex flex-col items-center justify-center rounded-[var(--radius-card)] border border-dashed border-line-strong bg-surface/70 px-6 py-14 text-center">
         <Inbox className="mb-3 h-7 w-7 text-ink-muted" />
         <p className="text-[var(--text-body)] font-medium text-ink-primary">
-          {normalizedQuery ? '没有匹配的排期任务' : '当前视图暂无任务'}
+          {normalizedQuery ? t.list.emptySearchTitle : t.list.emptyTitle}
         </p>
         <p className="mt-1 text-[var(--text-caption)] text-ink-muted">
-          {normalizedQuery
-            ? '试试更换关键词，或按 Esc 清空搜索查看全部排期。'
-            : '按 N 快速聚焦上方输入框，添加任务后列表会自动按截止日期排期。'}
+          {normalizedQuery ? t.list.emptySearchHint : t.list.emptyHint}
         </p>
       </div>
     );
@@ -204,11 +204,11 @@ export function TaskList({
                 <div className="flex h-9 items-center justify-between border-b border-queue-line/70 bg-queue-bg/65 px-3.5">
                   <div className="flex items-center gap-1.5 text-[var(--text-caption)] font-medium text-queue-fg">
                     <ArrowUpToLine className="h-3.5 w-3.5" />
-                    <span>插队优先</span>
+                    <span>{t.list.priorityQueue}</span>
                     <span className="tabular-nums opacity-75">· {queued.length}</span>
                   </div>
                   <span className="hidden text-[var(--text-micro)] text-queue-fg/80 sm:inline">
-                    {dragEnabled ? '拖拽或点 #顺位 调整 · 点 × 恢复排期' : '置顶于自动排期之前'}
+                    {dragEnabled ? t.list.priorityHintDrag : t.list.priorityHintStatic}
                   </span>
                 </div>
                 <SortableContext items={queuedIds} strategy={verticalListSortingStrategy}>
@@ -275,7 +275,7 @@ export function TaskList({
 
           <DragOverlay dropAnimation={DROP_ANIMATION}>
             {draggingTask ? (
-              <TaskDragPreview task={draggingTask} now={now} intent={dragIntent} />
+              <TaskDragPreview task={draggingTask} now={now} locale={locale} intent={dragIntent} />
             ) : null}
           </DragOverlay>
         </DndContext>
@@ -296,11 +296,11 @@ export function TaskList({
                 }`}
               />
               <CheckCircle2 className="h-3.5 w-3.5 text-done-fg" />
-              <span>已完成</span>
+              <span>{t.list.completed}</span>
               <span className="tabular-nums text-ink-muted">· {completed.length}</span>
             </div>
             <span className="text-[var(--text-micro)] text-ink-muted">
-              {completedExpanded ? '点击收起' : '点击展开'}
+              {completedExpanded ? t.list.collapse : t.list.expand}
             </span>
           </button>
 

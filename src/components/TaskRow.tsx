@@ -19,6 +19,7 @@ import {
   type TaskStatus,
   type UpdateTaskPatch,
 } from '@/domain/task';
+import { useI18n } from '@/i18n/useI18n';
 import { QueueRankBadge } from './QueueRankBadge';
 import { TaskRowActions } from './TaskRowActions';
 
@@ -117,6 +118,7 @@ function TaskRowBody({
   onReleaseFromQueue,
   onMoveInQueue,
 }: TaskRowProps & { drag?: DragBindings }) {
+  const { t } = useI18n();
   const [editingTitle, setEditingTitle] = useState(false);
   const [draftTitle, setDraftTitle] = useState(task.title);
   const titleInputRef = useRef<HTMLInputElement>(null);
@@ -197,8 +199,8 @@ function TaskRowBody({
             type="button"
             {...drag.attributes}
             {...drag.listeners}
-            aria-label="拖拽调整任务顺位"
-            title="按住拖拽可插队、调整顺位或恢复排期"
+            aria-label={t.row.dragAria}
+            title={t.row.dragTitle}
             className="mt-0.5 cursor-grab touch-none rounded p-0.5 text-ink-muted opacity-45 transition-opacity hover:text-ink-primary group-hover:opacity-100 active:cursor-grabbing sm:mt-0"
           >
             <GripVertical className="h-4 w-4" />
@@ -211,7 +213,7 @@ function TaskRowBody({
             checked={completed}
             onChange={() => onToggleComplete(task.id)}
             aria-label={
-              completed ? `将「${task.title}」标记为未完成` : `将「${task.title}」标记为已完成`
+              completed ? t.row.markUndoneAria(task.title) : t.row.markDoneAria(task.title)
             }
             className="peer sr-only"
           />
@@ -257,7 +259,7 @@ function TaskRowBody({
               onChange={(event) => setDraftTitle(event.target.value)}
               onBlur={commitTitle}
               onKeyDown={handleTitleKeyDown}
-              aria-label="编辑任务标题"
+              aria-label={t.row.editTitleAria}
               className="h-8 w-full rounded-[6px] border border-line-strong bg-surface px-2 text-base text-ink-primary focus:outline-none sm:h-7 sm:text-[var(--text-body)]"
             />
           ) : (
@@ -265,7 +267,7 @@ function TaskRowBody({
               <button
                 type="button"
                 onDoubleClick={() => setEditingTitle(true)}
-                title="双击可编辑标题"
+                title={t.row.doubleClickToEdit}
                 className={`line-clamp-2 cursor-text break-words text-left text-[var(--text-body)] leading-snug transition-colors sm:line-clamp-none sm:truncate ${
                   completed ? 'text-ink-muted line-through' : 'font-medium text-ink-primary'
                 }`}
@@ -276,8 +278,8 @@ function TaskRowBody({
                 <button
                   type="button"
                   onClick={() => setEditingTitle(true)}
-                  aria-label={`编辑「${task.title}」`}
-                  title="编辑标题"
+                  aria-label={t.row.editButtonAria(task.title)}
+                  title={t.row.editTitleTooltip}
                   className="shrink-0 rounded p-1 text-ink-muted opacity-70 transition-opacity hover:bg-surface hover:text-ink-primary focus:opacity-100 sm:opacity-0 sm:group-hover:opacity-100"
                 >
                   <Pencil className="h-3.5 w-3.5 sm:h-3 sm:w-3" />
