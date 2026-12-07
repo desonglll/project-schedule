@@ -55,9 +55,9 @@ export function TaskComposer({ now, inputRef, onAddTask }: TaskComposerProps) {
   return (
     <form
       onSubmit={handleSubmit}
-      className={`rounded-[var(--radius-card)] border bg-surface p-2.5 pl-3.5 transition-all duration-200 ${
+      className={`rounded-[var(--radius-card)] border bg-surface p-3 transition-all duration-200 sm:p-2.5 sm:pl-3.5 ${
         focused
-          ? 'border-line-strong shadow-[0_2px_12px_rgba(24,24,27,0.06)]'
+          ? 'border-line-strong shadow-[0_2px_12px_rgba(24,24,27,0.08)]'
           : 'border-line shadow-[var(--shadow-card)]'
       }`}
     >
@@ -75,19 +75,21 @@ export function TaskComposer({ now, inputRef, onAddTask }: TaskComposerProps) {
               setError(null);
             }
           }}
-          placeholder="新增排期任务（按 N 聚焦，⌘↵ 直接插队）…"
+          placeholder="新增排期任务…"
           aria-label="新任务标题"
-          className="h-9 flex-1 bg-transparent text-[var(--text-body)] text-ink-primary placeholder:text-ink-muted focus:outline-none"
+          className="h-10 w-full flex-1 bg-transparent text-base text-ink-primary placeholder:text-ink-muted focus:outline-none sm:h-9 sm:text-[var(--text-body)]"
         />
 
-        <div className="flex flex-wrap items-center justify-end gap-1.5">
-          <DeadlinePicker
-            value={deadline}
-            now={now}
-            onChange={setDeadline}
-            variant="composer"
-            align="right"
-          />
+        <div className="flex items-center justify-between gap-1.5 border-t border-line/70 pt-2.5 sm:justify-end sm:border-t-0 sm:pt-0">
+          <div className="min-w-0 flex-1 sm:flex-initial">
+            <DeadlinePicker
+              value={deadline}
+              now={now}
+              onChange={setDeadline}
+              variant="composer"
+              align="right"
+            />
+          </div>
 
           <button
             type="button"
@@ -107,7 +109,7 @@ export function TaskComposer({ now, inputRef, onAddTask }: TaskComposerProps) {
           <button
             type="submit"
             disabled={!title.trim()}
-            className="inline-flex h-9 shrink-0 items-center gap-1 rounded-[var(--radius-control)] bg-accent px-3.5 text-[var(--text-caption)] font-medium text-white transition-all hover:bg-accent-hover active:scale-[0.98] disabled:opacity-40"
+            className="inline-flex h-9 shrink-0 items-center gap-1 rounded-[var(--radius-control)] bg-accent px-3.5 text-[var(--text-caption)] font-medium text-accent-fg transition-all hover:bg-accent-hover active:scale-[0.98] disabled:opacity-40"
           >
             <Plus className="h-3.5 w-3.5" />
             添加

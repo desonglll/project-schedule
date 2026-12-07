@@ -1,22 +1,26 @@
 @theme {
   /* Surface & Canvas Tokens */
-  --color-canvas: #f5f5f2;
+  --color-canvas: #f7f6f3;
   --color-surface: #ffffff;
-  --color-surface-subtle: #fafaf8;
-  --color-surface-hover: #f3f3ef;
+  --color-surface-subtle: #faf9f6;
+  --color-surface-hover: #f1f0ec;
 
   /* Border Tokens */
-  --color-line: #e6e5df;
-  --color-line-strong: #d2d1c9;
+  --color-line: #e6e4dd;
+  --color-line-strong: #d3d0c7;
 
   /* Ink / Typography Tokens */
-  --color-ink-primary: #18181b;
-  --color-ink-secondary: #52525b;
-  --color-ink-muted: #8a8a93;
+  --color-ink-primary: #2f3437;
+  --color-ink-secondary: #5a5e62;
+  --color-ink-muted: #8b8f94;
 
-  /* Brand & Semantic Tokens (low-saturation, restrained) */
-  --color-accent: #1c1f26;
-  --color-accent-hover: #111318;
+  /* Brand & Semantic Tokens */
+  --color-accent: #2f3437;
+  --color-accent-hover: #1c1f21;
+  --color-accent-fg: #ffffff;
+
+  --color-toast-bg: #1f2326;
+  --color-toast-fg: #f8f8f7;
 
   --color-progress-fg: #1d4ed8;
   --color-progress-bg: #eff4ff;
@@ -49,8 +53,8 @@
   --radius-control: 8px;
   --radius-pill: 9999px;
   --shadow-card: 0 1px 2px rgba(24, 24, 27, 0.04), 0 0 0 1px rgba(24, 24, 27, 0.01);
-  --shadow-floating: 0 10px 28px rgba(24, 24, 27, 0.1), 0 2px 6px rgba(24, 24, 27, 0.05);
-  --shadow-drag: 0 14px 32px rgba(24, 24, 27, 0.14), 0 4px 10px rgba(24, 24, 27, 0.06);
+  --shadow-floating: 0 10px 28px rgba(24, 24, 27, 0.12), 0 2px 6px rgba(24, 24, 27, 0.06);
+  --shadow-drag: 0 14px 32px rgba(24, 24, 27, 0.16), 0 4px 10px rgba(24, 24, 27, 0.08);
 
   /* Motion Curves */
   --ease-spring: cubic-bezier(0.22, 1, 0.36, 1);

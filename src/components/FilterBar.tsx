@@ -36,7 +36,7 @@ export function FilterBar({
       <div
         role="tablist"
         aria-label="按任务状态筛选"
-        className="inline-flex w-fit max-w-full items-center overflow-x-auto rounded-[var(--radius-control)] border border-line bg-surface-subtle p-0.5"
+        className="no-scrollbar flex w-full items-center gap-0.5 overflow-x-auto rounded-[var(--radius-control)] border border-line bg-surface-subtle p-1 sm:inline-flex sm:w-fit sm:p-0.5"
       >
         {FILTER_OPTIONS.map((option) => {
           const active = filter === option.value;
@@ -48,13 +48,13 @@ export function FilterBar({
               role="tab"
               aria-selected={active}
               onClick={() => onFilterChange(option.value)}
-              className={`inline-flex shrink-0 items-center gap-1.5 rounded-[6px] px-2.5 py-1 text-[var(--text-caption)] font-medium transition-all ${
+              className={`inline-flex flex-1 shrink-0 items-center justify-center gap-1 rounded-[6px] px-2.5 py-1.5 text-[var(--text-caption)] font-medium transition-all sm:flex-initial sm:gap-1.5 sm:py-1 ${
                 active
                   ? 'bg-surface text-ink-primary shadow-[var(--shadow-card)]'
                   : 'text-ink-secondary hover:text-ink-primary'
               }`}
             >
-              <span>{option.label}</span>
+              <span className="whitespace-nowrap">{option.label}</span>
               <span
                 className={`text-[var(--text-micro)] tabular-nums ${
                   active ? 'text-ink-secondary' : 'text-ink-muted'
@@ -81,9 +81,9 @@ export function FilterBar({
                 event.currentTarget.blur();
               }
             }}
-            placeholder="搜索任务（按 /）…"
+            placeholder="搜索任务…"
             aria-label="搜索任务"
-            className="h-8 w-full rounded-[var(--radius-control)] border border-line bg-surface pl-8 pr-7 text-[var(--text-caption)] text-ink-primary placeholder:text-ink-muted transition-colors focus:border-line-strong focus:outline-none"
+            className="h-9 w-full rounded-[var(--radius-control)] border border-line bg-surface pl-8 pr-7 text-base text-ink-primary placeholder:text-ink-muted transition-colors focus:border-line-strong focus:outline-none sm:h-8 sm:text-[var(--text-caption)]"
           />
           {searchQuery && (
             <button
@@ -101,10 +101,10 @@ export function FilterBar({
           <button
             type="button"
             onClick={onClearCompleted}
-            className="inline-flex h-8 shrink-0 items-center gap-1 rounded-[var(--radius-control)] border border-line bg-surface px-2.5 text-[var(--text-caption)] text-ink-secondary transition-colors hover:border-overdue-line hover:bg-overdue-bg hover:text-overdue-fg active:scale-[0.98]"
+            className="inline-flex h-9 shrink-0 items-center gap-1 rounded-[var(--radius-control)] border border-line bg-surface px-2.5 text-[var(--text-caption)] text-ink-secondary transition-colors hover:border-overdue-line hover:bg-overdue-bg hover:text-overdue-fg active:scale-[0.98] sm:h-8"
           >
             <Trash2 className="h-3.5 w-3.5" />
-            清理已完成
+            <span className="whitespace-nowrap">清理已完成</span>
           </button>
         )}
       </div>

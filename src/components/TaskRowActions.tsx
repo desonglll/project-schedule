@@ -35,57 +35,61 @@ export function TaskRowActions({
   };
 
   return (
-    <div className="flex flex-wrap items-center justify-end gap-1.5 pl-7 sm:pl-0">
-      {!completed && (
+    <div className="flex flex-wrap items-center justify-between gap-1.5 sm:justify-end">
+      <div className="flex flex-wrap items-center gap-1.5">
+        {!completed && (
+          <button
+            type="button"
+            onClick={handleToggleInProgress}
+            title={inProgress ? '点击切回待开始' : '点击标记为进行中'}
+            className={`inline-flex h-7 items-center gap-1.5 rounded-[var(--radius-pill)] border px-2.5 text-[var(--text-micro)] font-medium transition-all active:scale-[0.97] ${
+              inProgress
+                ? 'border-progress-line bg-progress-bg text-progress-fg'
+                : 'border-line/70 bg-surface-subtle text-ink-secondary hover:border-line hover:bg-surface hover:text-ink-primary sm:border-transparent'
+            }`}
+          >
+            {inProgress ? (
+              <span className="animate-live-pulse h-1.5 w-1.5 rounded-full bg-progress-fg" />
+            ) : (
+              <Play className="h-2.5 w-2.5 text-ink-muted" />
+            )}
+            {TASK_STATUS_LABELS[task.status]}
+          </button>
+        )}
+
+        <DeadlinePicker
+          value={task.deadline}
+          now={now}
+          completed={completed}
+          variant="badge"
+          align="right"
+          onChange={(nextDeadline) => onUpdateTask(task.id, { deadline: nextDeadline })}
+        />
+      </div>
+
+      <div className="flex items-center gap-1">
+        {!completed && !queued && (
+          <button
+            type="button"
+            onClick={() => onJumpToFront(task.id)}
+            title="置顶插队到优先队列首位"
+            className="inline-flex h-7 items-center gap-1 rounded-[var(--radius-control)] border border-line/70 bg-surface-subtle px-2 text-[var(--text-micro)] font-medium text-ink-secondary transition-all hover:border-queue-line hover:bg-queue-bg hover:text-queue-fg active:scale-[0.97] sm:border-transparent sm:group-hover:border-line sm:group-hover:bg-surface"
+          >
+            <ArrowUpToLine className="h-3 w-3" />
+            插队
+          </button>
+        )}
+
         <button
           type="button"
-          onClick={handleToggleInProgress}
-          title={inProgress ? '点击切回待开始' : '点击标记为进行中'}
-          className={`inline-flex h-7 items-center gap-1.5 rounded-[var(--radius-pill)] border px-2.5 text-[var(--text-micro)] font-medium transition-all active:scale-[0.97] ${
-            inProgress
-              ? 'border-progress-line bg-progress-bg text-progress-fg'
-              : 'border-transparent bg-surface-subtle text-ink-secondary hover:border-line hover:bg-surface hover:text-ink-primary'
-          }`}
+          onClick={() => onDeleteTask(task.id)}
+          aria-label={`删除「${task.title}」`}
+          title="删除任务（支持撤销）"
+          className="inline-flex h-7 w-7 items-center justify-center rounded-[var(--radius-control)] text-ink-muted opacity-75 transition-all hover:bg-overdue-bg hover:text-overdue-fg active:scale-[0.95] focus:opacity-100 sm:opacity-50 sm:group-hover:opacity-100"
         >
-          {inProgress ? (
-            <span className="animate-live-pulse h-1.5 w-1.5 rounded-full bg-progress-fg" />
-          ) : (
-            <Play className="h-2.5 w-2.5 text-ink-muted" />
-          )}
-          {TASK_STATUS_LABELS[task.status]}
+          <Trash2 className="h-3.5 w-3.5" />
         </button>
-      )}
-
-      <DeadlinePicker
-        value={task.deadline}
-        now={now}
-        completed={completed}
-        variant="badge"
-        align="right"
-        onChange={(nextDeadline) => onUpdateTask(task.id, { deadline: nextDeadline })}
-      />
-
-      {!completed && !queued && (
-        <button
-          type="button"
-          onClick={() => onJumpToFront(task.id)}
-          title="置顶插队到优先队列首位"
-          className="inline-flex h-7 items-center gap-1 rounded-[var(--radius-control)] border border-transparent bg-surface-subtle px-2 text-[var(--text-micro)] font-medium text-ink-secondary transition-all hover:border-queue-line hover:bg-queue-bg hover:text-queue-fg active:scale-[0.97] group-hover:border-line group-hover:bg-surface"
-        >
-          <ArrowUpToLine className="h-3 w-3" />
-          插队
-        </button>
-      )}
-
-      <button
-        type="button"
-        onClick={() => onDeleteTask(task.id)}
-        aria-label={`删除「${task.title}」`}
-        title="删除任务（支持撤销）"
-        className="inline-flex h-7 w-7 items-center justify-center rounded-[var(--radius-control)] text-ink-muted opacity-50 transition-all hover:bg-overdue-bg hover:text-overdue-fg active:scale-[0.95] group-hover:opacity-100 focus:opacity-100"
-      >
-        <Trash2 className="h-3.5 w-3.5" />
-      </button>
+      </div>
     </div>
   );
 }

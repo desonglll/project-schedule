@@ -125,7 +125,7 @@ export function ScheduleHeaderDropBar({
         <span>按截止日期排期</span>
         <span className="tabular-nums text-ink-muted">· {count}</span>
       </div>
-      <span className="text-[var(--text-micro)] text-ink-muted">
+      <span className="hidden text-[var(--text-micro)] text-ink-muted sm:inline">
         {isDraggingQueued
           ? '松开即可移出插队，恢复按截止日期排序'
           : dragEnabled

@@ -3,6 +3,7 @@ import { type ChangeEvent, useEffect, useRef, useState } from 'react';
 import { describeDeadline, formatLocalIsoDate } from '@/domain/deadline';
 import { isTaskCompleted, isTaskQueued, type ScheduleTask, type TaskFilter } from '@/domain/task';
 import { serializeTasksForExport } from '@/storage/taskStorage';
+import { AppearanceMenu } from './AppearanceMenu';
 
 interface ScheduleHeaderProps {
   tasks: ScheduleTask[];
@@ -102,75 +103,85 @@ export function ScheduleHeader({
   };
 
   return (
-    <header className="flex flex-col gap-3.5 border-b border-line pb-5">
-      <div className="flex items-start justify-between gap-4">
-        <div className="space-y-1">
-          <div className="flex flex-wrap items-center gap-2.5">
+    <header className="flex flex-col gap-3 border-b border-line pb-4 sm:gap-3.5 sm:pb-5">
+      <div className="flex items-start justify-between gap-2.5 sm:gap-4">
+        <div className="min-w-0 space-y-1">
+          <div className="flex flex-wrap items-center gap-2">
             <h1 className="text-[var(--text-heading)] font-semibold tracking-tight text-ink-primary">
               项目排期
             </h1>
             <span className="inline-flex items-center gap-1 rounded-[var(--radius-pill)] border border-line bg-surface px-2 py-0.5 text-[var(--text-micro)] text-ink-muted">
-              <HardDrive className="h-3 w-3" />
-              {syncMode === 'api'
-                ? 'API / CLI 实时同步'
-                : lastSavedAt
-                  ? '本地已自动记忆'
-                  : '本地记忆已开启'}
+              <HardDrive className="h-3 w-3 shrink-0" />
+              <span className="sm:hidden">{syncMode === 'api' ? 'API 同步' : '本地记忆'}</span>
+              <span className="hidden sm:inline">
+                {syncMode === 'api'
+                  ? 'API / CLI 实时同步'
+                  : lastSavedAt
+                    ? '本地已自动记忆'
+                    : '本地记忆已开启'}
+              </span>
             </span>
           </div>
           <p className="text-[var(--text-caption)] text-ink-secondary">
-            {todayFormatted} · 自动按截止日期升序排列，支持随时插队与状态跟踪
+            {todayFormatted}
+            <span className="hidden sm:inline">
+              {' '}
+              · 自动按截止日期升序排列，支持随时插队与状态跟踪
+            </span>
           </p>
         </div>
 
-        <div className="relative" ref={menuRef}>
-          <button
-            type="button"
-            onClick={() => setMenuOpen((prev) => !prev)}
-            className="inline-flex h-8 w-8 items-center justify-center rounded-[var(--radius-control)] border border-line bg-surface text-ink-secondary transition-colors hover:border-line-strong hover:bg-surface-hover hover:text-ink-primary active:scale-[0.96]"
-            aria-label="数据管理选项"
-            aria-expanded={menuOpen}
-          >
-            <MoreHorizontal className="h-4 w-4" />
-          </button>
+        <div className="flex shrink-0 items-center gap-1.5">
+          <AppearanceMenu />
+          <div className="relative" ref={menuRef}>
+            <button
+              type="button"
+              onClick={() => setMenuOpen((prev) => !prev)}
+              className="inline-flex h-9 w-9 items-center justify-center rounded-[var(--radius-control)] border border-line bg-surface text-ink-secondary transition-colors hover:border-line-strong hover:bg-surface-hover hover:text-ink-primary active:scale-[0.96] sm:h-8 sm:w-8"
+              aria-label="数据管理选项"
+              aria-expanded={menuOpen}
+            >
+              <MoreHorizontal className="h-4 w-4" />
+            </button>
 
-          {menuOpen && (
-            <div className="animate-popover-enter absolute right-0 top-10 z-30 w-44 rounded-[var(--radius-card)] border border-line bg-surface p-1.5 shadow-[var(--shadow-floating)]">
-              <button
-                type="button"
-                onClick={handleExport}
-                className="flex w-full items-center gap-2 rounded-[var(--radius-control)] px-2.5 py-1.5 text-left text-[var(--text-caption)] text-ink-primary transition-colors hover:bg-surface-hover"
-              >
-                <Download className="h-3.5 w-3.5 text-ink-secondary" />
-                导出备份 JSON
-              </button>
-              <button
-                type="button"
-                onClick={() => fileInputRef.current?.click()}
-                className="flex w-full items-center gap-2 rounded-[var(--radius-control)] px-2.5 py-1.5 text-left text-[var(--text-caption)] text-ink-primary transition-colors hover:bg-surface-hover"
-              >
-                <Upload className="h-3.5 w-3.5 text-ink-secondary" />
-                导入备份 JSON
-              </button>
-              <div className="my-1 border-t border-line" />
-              <button
-                type="button"
-                onClick={handleReset}
-                className="flex w-full items-center gap-2 rounded-[var(--radius-control)] px-2.5 py-1.5 text-left text-[var(--text-caption)] text-ink-secondary transition-colors hover:bg-surface-hover hover:text-ink-primary"
-              >
-                <RotateCcw className="h-3.5 w-3.5" />
-                恢复示例数据
-              </button>
-            </div>
-          )}
+            {menuOpen && (
+              <div className="animate-popover-enter absolute right-0 top-11 z-30 w-44 rounded-[var(--radius-card)] border border-line bg-surface p-1.5 shadow-[var(--shadow-floating)] sm:top-10">
+                <button
+                  type="button"
+                  onClick={handleExport}
+                  className="flex w-full items-center gap-2 rounded-[var(--radius-control)] px-2.5 py-2 text-left text-[var(--text-caption)] text-ink-primary transition-colors hover:bg-surface-hover sm:py-1.5"
+                >
+                  <Download className="h-3.5 w-3.5 text-ink-secondary" />
+                  导出备份 JSON
+                </button>
+                <button
+                  type="button"
+                  onClick={() => fileInputRef.current?.click()}
+                  className="flex w-full items-center gap-2 rounded-[var(--radius-control)] px-2.5 py-2 text-left text-[var(--text-caption)] text-ink-primary transition-colors hover:bg-surface-hover sm:py-1.5"
+                >
+                  <Upload className="h-3.5 w-3.5 text-ink-secondary" />
+                  导入备份 JSON
+                </button>
+                <div className="my-1 border-t border-line" />
+                <button
+                  type="button"
+                  onClick={handleReset}
+                  className="flex w-full items-center gap-2 rounded-[var(--radius-control)] px-2.5 py-2 text-left text-[var(--text-caption)] text-ink-secondary transition-colors hover:bg-surface-hover hover:text-ink-primary sm:py-1.5"
+                >
+                  <RotateCcw className="h-3.5 w-3.5" />
+                  恢复示例数据
+                </button>
+              </div>
+            )}
 
-          <input
-            ref={fileInputRef}
-            type="file"
-            accept="application/json,.json"
-            onChange={handleImportFile}
-            className="hidden"
-          />
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept="application/json,.json"
+              onChange={handleImportFile}
+              className="hidden"
+            />
+          </div>
         </div>
       </div>
 

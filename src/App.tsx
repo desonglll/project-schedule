@@ -5,6 +5,7 @@ import { TaskComposer } from '@/components/TaskComposer';
 import { TaskList } from '@/components/TaskList';
 import { ToastBar } from '@/components/ToastBar';
 import { isTaskCompleted } from '@/domain/task';
+import { useAppearanceStore } from '@/store/useAppearanceStore';
 import { useTaskStore } from '@/store/useTaskStore';
 
 function isEditableElement(target: EventTarget | null): boolean {
@@ -49,6 +50,7 @@ export function App() {
   const undoLastAction = useTaskStore((state) => state.undoLastAction);
   const dismissToast = useTaskStore((state) => state.dismissToast);
   const showNotice = useTaskStore((state) => state.showNotice);
+  const syncSystemPreference = useAppearanceStore((state) => state.syncSystemPreference);
 
   const composerInputRef = useRef<HTMLInputElement>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
@@ -61,12 +63,16 @@ export function App() {
       void hydrateFromApi();
     };
     const timer = window.setInterval(() => setNow(new Date()), 30_000);
+    const mediaQuery = window.matchMedia('(prefers-color-scheme: dark)');
+    const handleSchemeChange = () => syncSystemPreference();
     window.addEventListener('focus', handleFocus);
+    mediaQuery.addEventListener('change', handleSchemeChange);
     return () => {
       window.clearInterval(timer);
       window.removeEventListener('focus', handleFocus);
+      mediaQuery.removeEventListener('change', handleSchemeChange);
     };
-  }, [hydrateFromApi]);
+  }, [hydrateFromApi, syncSystemPreference]);
 
   const filterCounts = useMemo<FilterCounts>(() => {
     let done = 0;
@@ -118,8 +124,8 @@ export function App() {
   }, [undoLastAction, undoSnapshot]);
 
   return (
-    <div className="min-h-screen bg-canvas text-ink-primary">
-      <main className="mx-auto flex w-full max-w-[880px] flex-col gap-5 px-4 pb-20 pt-8 sm:px-6 sm:pt-10">
+    <div className="min-h-dvh bg-canvas text-ink-primary">
+      <main className="mx-auto flex w-full max-w-[880px] flex-col gap-4 px-3.5 pb-[calc(5.5rem+env(safe-area-inset-bottom))] pt-[max(1.25rem,env(safe-area-inset-top))] sm:gap-5 sm:px-6 sm:pb-20 sm:pt-10">
         <ScheduleHeader
           tasks={tasks}
           now={now}

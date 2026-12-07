@@ -33,7 +33,7 @@ export function DeadlinePicker({
 
   const triggerClass =
     variant === 'composer'
-      ? `inline-flex h-9 shrink-0 items-center gap-1.5 rounded-[var(--radius-control)] border px-2.5 text-[var(--text-caption)] tabular-nums transition-colors active:scale-[0.98] ${
+      ? `inline-flex h-9 w-full shrink-0 items-center justify-center gap-1.5 rounded-[var(--radius-control)] border px-2.5 text-[var(--text-caption)] tabular-nums transition-colors active:scale-[0.98] sm:w-auto sm:justify-start ${
           open
             ? 'border-ink-primary bg-surface text-ink-primary'
             : 'border-line bg-surface-subtle text-ink-primary hover:border-line-strong hover:bg-surface'

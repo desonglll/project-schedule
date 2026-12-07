@@ -205,7 +205,7 @@ function TaskRowBody({
           </button>
         )}
 
-        <label className="relative mt-0.5 inline-flex shrink-0 cursor-pointer items-center justify-center sm:mt-0">
+        <label className="relative -m-1 mt-0 inline-flex shrink-0 cursor-pointer items-center justify-center p-1 sm:m-0 sm:p-0">
           <input
             type="checkbox"
             checked={completed}
@@ -216,7 +216,7 @@ function TaskRowBody({
             className="peer sr-only"
           />
           <span
-            className={`flex h-[18px] w-[18px] items-center justify-center rounded-[5px] border transition-colors duration-150 peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-progress-fg active:scale-90 ${
+            className={`flex h-5 w-5 items-center justify-center rounded-[6px] border transition-colors duration-150 peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-progress-fg active:scale-90 sm:h-[18px] sm:w-[18px] sm:rounded-[5px] ${
               completed
                 ? 'animate-check-pop border-done-fg bg-done-fg text-white'
                 : 'border-line-strong bg-surface hover:border-ink-primary'
@@ -258,15 +258,15 @@ function TaskRowBody({
               onBlur={commitTitle}
               onKeyDown={handleTitleKeyDown}
               aria-label="编辑任务标题"
-              className="h-7 w-full rounded-[6px] border border-line-strong bg-surface px-2 text-[var(--text-body)] text-ink-primary focus:outline-none"
+              className="h-8 w-full rounded-[6px] border border-line-strong bg-surface px-2 text-base text-ink-primary focus:outline-none sm:h-7 sm:text-[var(--text-body)]"
             />
           ) : (
-            <div className="flex items-center gap-1.5">
+            <div className="flex items-start gap-1.5 sm:items-center">
               <button
                 type="button"
                 onDoubleClick={() => setEditingTitle(true)}
                 title="双击可编辑标题"
-                className={`cursor-text truncate text-left text-[var(--text-body)] leading-snug transition-colors ${
+                className={`line-clamp-2 cursor-text break-words text-left text-[var(--text-body)] leading-snug transition-colors sm:line-clamp-none sm:truncate ${
                   completed ? 'text-ink-muted line-through' : 'font-medium text-ink-primary'
                 }`}
               >
@@ -278,9 +278,9 @@ function TaskRowBody({
                   onClick={() => setEditingTitle(true)}
                   aria-label={`编辑「${task.title}」`}
                   title="编辑标题"
-                  className="rounded p-1 text-ink-muted opacity-0 transition-opacity hover:bg-surface hover:text-ink-primary group-hover:opacity-100 focus:opacity-100"
+                  className="shrink-0 rounded p-1 text-ink-muted opacity-70 transition-opacity hover:bg-surface hover:text-ink-primary focus:opacity-100 sm:opacity-0 sm:group-hover:opacity-100"
                 >
-                  <Pencil className="h-3 w-3" />
+                  <Pencil className="h-3.5 w-3.5 sm:h-3 sm:w-3" />
                 </button>
               )}
             </div>

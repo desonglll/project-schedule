@@ -88,6 +88,9 @@ function QueueRankMenu({
   onRelease,
   onClose,
 }: QueueRankMenuProps) {
+  const [isMobile, setIsMobile] = useState(() =>
+    typeof window !== 'undefined' ? window.innerWidth < 640 : false,
+  );
   const [coords, setCoords] = useState<{ top: number; left: number } | null>(null);
   const menuRef = useRef<HTMLDivElement>(null);
 
@@ -95,6 +98,12 @@ function QueueRankMenu({
   const isLast = rank >= totalQueued - 1;
 
   const updatePosition = useCallback(() => {
+    const mobile = window.innerWidth < 640;
+    setIsMobile(mobile);
+    if (mobile) {
+      setCoords({ top: 0, left: 0 });
+      return;
+    }
     const trigger = triggerRef.current;
     if (!trigger) {
       return;
@@ -151,13 +160,8 @@ function QueueRankMenu({
     action();
   };
 
-  return createPortal(
-    <div
-      ref={menuRef}
-      role="menu"
-      style={{ top: coords.top, left: coords.left, width: MENU_WIDTH }}
-      className="animate-popover-enter fixed z-50 rounded-[12px] border border-line bg-surface p-1.5 shadow-[var(--shadow-floating)]"
-    >
+  const menuItems = (
+    <>
       {totalQueued > 1 && (
         <>
           <button
@@ -165,9 +169,9 @@ function QueueRankMenu({
             role="menuitem"
             disabled={isFirst}
             onClick={() => runAction(onJumpToFront)}
-            className="flex w-full items-center gap-2 rounded-[8px] px-2.5 py-1.5 text-left text-[var(--text-caption)] text-ink-primary transition-colors hover:bg-surface-hover disabled:opacity-35"
+            className="flex w-full items-center gap-2 rounded-[8px] px-3 py-2.5 text-left text-[var(--text-body)] text-ink-primary transition-colors hover:bg-surface-hover disabled:opacity-35 sm:px-2.5 sm:py-1.5 sm:text-[var(--text-caption)]"
           >
-            <ArrowUpToLine className="h-3.5 w-3.5 text-queue-fg" />
+            <ArrowUpToLine className="h-4 w-4 text-queue-fg sm:h-3.5 sm:w-3.5" />
             置顶至首位 (#1)
           </button>
           <button
@@ -175,9 +179,9 @@ function QueueRankMenu({
             role="menuitem"
             disabled={isFirst}
             onClick={() => runAction(onMoveUp)}
-            className="flex w-full items-center gap-2 rounded-[8px] px-2.5 py-1.5 text-left text-[var(--text-caption)] text-ink-primary transition-colors hover:bg-surface-hover disabled:opacity-35"
+            className="flex w-full items-center gap-2 rounded-[8px] px-3 py-2.5 text-left text-[var(--text-body)] text-ink-primary transition-colors hover:bg-surface-hover disabled:opacity-35 sm:px-2.5 sm:py-1.5 sm:text-[var(--text-caption)]"
           >
-            <ArrowUp className="h-3.5 w-3.5 text-ink-secondary" />
+            <ArrowUp className="h-4 w-4 text-ink-secondary sm:h-3.5 sm:w-3.5" />
             顺位上移一位
           </button>
           <button
@@ -185,9 +189,9 @@ function QueueRankMenu({
             role="menuitem"
             disabled={isLast}
             onClick={() => runAction(onMoveDown)}
-            className="flex w-full items-center gap-2 rounded-[8px] px-2.5 py-1.5 text-left text-[var(--text-caption)] text-ink-primary transition-colors hover:bg-surface-hover disabled:opacity-35"
+            className="flex w-full items-center gap-2 rounded-[8px] px-3 py-2.5 text-left text-[var(--text-body)] text-ink-primary transition-colors hover:bg-surface-hover disabled:opacity-35 sm:px-2.5 sm:py-1.5 sm:text-[var(--text-caption)]"
           >
-            <ArrowDown className="h-3.5 w-3.5 text-ink-secondary" />
+            <ArrowDown className="h-4 w-4 text-ink-secondary sm:h-3.5 sm:w-3.5" />
             顺位下移一位
           </button>
           <div className="my-1 border-t border-line" />
@@ -198,11 +202,47 @@ function QueueRankMenu({
         type="button"
         role="menuitem"
         onClick={() => runAction(onRelease)}
-        className="flex w-full items-center gap-2 rounded-[8px] px-2.5 py-1.5 text-left text-[var(--text-caption)] text-queue-fg transition-colors hover:bg-queue-bg"
+        className="flex w-full items-center gap-2 rounded-[8px] px-3 py-2.5 text-left text-[var(--text-body)] text-queue-fg transition-colors hover:bg-queue-bg sm:px-2.5 sm:py-1.5 sm:text-[var(--text-caption)]"
       >
-        <RotateCcw className="h-3.5 w-3.5" />
+        <RotateCcw className="h-4 w-4 sm:h-3.5 sm:w-3.5" />
         取消插队，恢复排期
       </button>
+    </>
+  );
+
+  if (isMobile) {
+    return createPortal(
+      <div className="fixed inset-0 z-50 flex items-end">
+        <button
+          type="button"
+          aria-label="关闭插队菜单"
+          onClick={onClose}
+          className="animate-scrim-enter fixed inset-0 bg-black/45 backdrop-blur-[2px]"
+        />
+        <div
+          ref={menuRef}
+          role="menu"
+          className="animate-sheet-enter relative z-10 w-full rounded-t-[20px] border-t border-line bg-surface p-3 pb-[max(1.25rem,env(safe-area-inset-bottom))] shadow-[var(--shadow-floating)]"
+        >
+          <div className="mx-auto mb-2.5 h-1 w-9 rounded-full bg-line-strong" />
+          <div className="mb-1.5 px-3 text-[var(--text-caption)] font-medium text-ink-muted">
+            调整插队顺位（当前 #{rank + 1}）
+          </div>
+          {menuItems}
+        </div>
+      </div>,
+      document.body,
+    );
+  }
+
+  return createPortal(
+    <div
+      ref={menuRef}
+      role="menu"
+      style={{ top: coords.top, left: coords.left, width: MENU_WIDTH }}
+      className="animate-popover-enter fixed z-50 rounded-[var(--radius-card)] border border-line bg-surface p-1.5 shadow-[var(--shadow-floating)]"
+    >
+      {menuItems}
     </div>,
     document.body,
   );

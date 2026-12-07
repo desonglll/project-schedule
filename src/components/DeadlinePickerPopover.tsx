@@ -1,4 +1,4 @@
-import { ChevronLeft, ChevronRight, Clock, Zap } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Clock, X, Zap } from 'lucide-react';
 import {
   type RefObject,
   useCallback,
@@ -54,6 +54,9 @@ export function DeadlinePickerPopover({
     year: initialDateParts.year,
     month: initialDateParts.month,
   });
+  const [isMobile, setIsMobile] = useState(() =>
+    typeof window !== 'undefined' ? window.innerWidth < 640 : false,
+  );
   const [coords, setCoords] = useState<{ top: number; left: number; ready: boolean }>({
     top: -9999,
     left: -9999,
@@ -84,6 +87,13 @@ export function DeadlinePickerPopover({
     viewMonth.year === todayParts.year && viewMonth.month === todayParts.month;
 
   const updatePosition = useCallback(() => {
+    const mobile = window.innerWidth < 640;
+    setIsMobile(mobile);
+    if (mobile) {
+      setCoords({ top: 0, left: 0, ready: true });
+      return;
+    }
+
     const trigger = triggerRef.current;
     const popover = popoverRef.current;
     if (!trigger || !popover) {
@@ -173,20 +183,8 @@ export function DeadlinePickerPopover({
   const formattedDraftTime = `${String(draftHours).padStart(2, '0')}:${String(draftMinutes).padStart(2, '0')}`;
   const nowMinutes = now.getHours() * 60 + now.getMinutes();
 
-  return createPortal(
-    <div
-      ref={popoverRef}
-      role="dialog"
-      aria-label="选择截止日期与时间"
-      style={{
-        top: coords.top,
-        left: coords.left,
-        visibility: coords.ready ? 'visible' : 'hidden',
-      }}
-      className={`fixed z-50 flex max-h-[calc(100vh-24px)] max-w-[calc(100vw-24px)] flex-col overflow-y-auto rounded-[14px] border border-line bg-surface shadow-[var(--shadow-floating)] sm:flex-row ${
-        coords.ready ? 'animate-popover-enter' : ''
-      }`}
-    >
+  const body = (
+    <div className="flex flex-col sm:flex-row">
       {/* Left column: contextual quick presets */}
       <div className="flex w-full shrink-0 flex-col justify-between border-b border-line bg-surface-subtle/55 p-3 sm:w-[232px] sm:border-b-0 sm:border-r">
         <div className="space-y-1.5">
@@ -198,13 +196,13 @@ export function DeadlinePickerPopover({
             <span className="whitespace-nowrap">一键生效</span>
           </div>
 
-          <div className="space-y-1">
+          <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-1 sm:gap-1">
             {upcomingPresets.map((preset) => (
               <button
                 key={preset.id}
                 type="button"
                 onClick={() => onApply(preset.iso)}
-                className="flex w-full items-center justify-between gap-2 whitespace-nowrap rounded-[8px] border border-line/80 bg-surface px-2.5 py-1.5 text-left transition-colors hover:border-ink-primary/35 hover:bg-surface-hover active:scale-[0.99]"
+                className="flex w-full items-center justify-between gap-1.5 whitespace-nowrap rounded-[var(--radius-control)] border border-line/80 bg-surface px-2.5 py-2 text-left transition-colors hover:border-ink-primary/35 hover:bg-surface-hover active:scale-[0.99] sm:py-1.5"
               >
                 <span className="text-[var(--text-caption)] font-medium tabular-nums text-ink-primary">
                   {preset.label}
@@ -218,13 +216,13 @@ export function DeadlinePickerPopover({
         </div>
 
         <div className="mt-2.5 border-t border-line pt-2.5">
-          <div className="grid grid-cols-2 gap-1">
+          <div className="grid grid-cols-2 gap-1.5 sm:gap-1">
             {compactPresets.map((preset) => (
               <button
                 key={preset.id}
                 type="button"
                 onClick={() => onApply(preset.iso)}
-                className="flex items-center justify-between gap-1 whitespace-nowrap rounded-[7px] border border-line/70 bg-surface px-2 py-1 text-left transition-colors hover:border-line-strong hover:bg-surface-hover active:scale-[0.98]"
+                className="flex items-center justify-between gap-1 whitespace-nowrap rounded-[var(--radius-control)] border border-line/70 bg-surface px-2 py-1.5 text-left transition-colors hover:border-line-strong hover:bg-surface-hover active:scale-[0.98] sm:py-1"
               >
                 <span className="text-[var(--text-micro)] font-medium text-ink-primary">
                   {preset.label}
@@ -259,17 +257,17 @@ export function DeadlinePickerPopover({
                   setViewMonth((prev) => shiftCalendarMonth(prev.year, prev.month, -1))
                 }
                 aria-label="上个月"
-                className="inline-flex h-6 w-6 items-center justify-center rounded-[6px] text-ink-secondary transition-colors hover:bg-surface-hover hover:text-ink-primary"
+                className="inline-flex h-7 w-7 items-center justify-center rounded-[6px] text-ink-secondary transition-colors hover:bg-surface-hover hover:text-ink-primary sm:h-6 sm:w-6"
               >
-                <ChevronLeft className="h-3.5 w-3.5" />
+                <ChevronLeft className="h-4 w-4 sm:h-3.5 sm:w-3.5" />
               </button>
               <button
                 type="button"
                 onClick={() => setViewMonth((prev) => shiftCalendarMonth(prev.year, prev.month, 1))}
                 aria-label="下个月"
-                className="inline-flex h-6 w-6 items-center justify-center rounded-[6px] text-ink-secondary transition-colors hover:bg-surface-hover hover:text-ink-primary"
+                className="inline-flex h-7 w-7 items-center justify-center rounded-[6px] text-ink-secondary transition-colors hover:bg-surface-hover hover:text-ink-primary sm:h-6 sm:w-6"
               >
-                <ChevronRight className="h-3.5 w-3.5" />
+                <ChevronRight className="h-4 w-4 sm:h-3.5 sm:w-3.5" />
               </button>
             </div>
           </div>
@@ -295,9 +293,9 @@ export function DeadlinePickerPopover({
                   onClick={() => setDraftDate(cell.iso)}
                   aria-label={cell.iso}
                   aria-pressed={isSelected}
-                  className={`relative mx-auto flex h-7 w-7 items-center justify-center rounded-[7px] text-[var(--text-caption)] tabular-nums transition-colors active:scale-95 ${
+                  className={`relative mx-auto flex h-8 w-8 items-center justify-center rounded-[7px] text-[var(--text-caption)] tabular-nums transition-colors active:scale-95 sm:h-7 sm:w-7 ${
                     isSelected
-                      ? 'bg-accent font-semibold text-white'
+                      ? 'bg-accent font-semibold text-accent-fg'
                       : isToday
                         ? 'border border-ink-primary/35 font-semibold text-ink-primary hover:bg-surface-hover'
                         : !cell.inCurrentMonth
@@ -324,14 +322,14 @@ export function DeadlinePickerPopover({
           <div className="flex items-center justify-between gap-2">
             <span className="inline-flex items-center gap-1 whitespace-nowrap text-[var(--text-caption)] text-ink-secondary">
               <Clock className="h-3.5 w-3.5 text-ink-muted" />
-              时间
+              具体时间
             </span>
             <input
               type="time"
               value={formattedDraftTime}
               onChange={(event) => handleTimeInputChange(event.target.value)}
               aria-label="截止具体时间"
-              className="h-7 rounded-[7px] border border-line bg-surface-subtle px-2 text-[var(--text-caption)] font-medium tabular-nums text-ink-primary focus:border-line-strong focus:outline-none"
+              className="h-8 rounded-[7px] border border-line bg-surface-subtle px-2 text-base font-medium tabular-nums text-ink-primary focus:border-line-strong focus:outline-none sm:h-7 sm:text-[var(--text-caption)]"
             />
           </div>
 
@@ -348,9 +346,9 @@ export function DeadlinePickerPopover({
                     setDraftHours(slot.hours);
                     setDraftMinutes(slot.minutes);
                   }}
-                  className={`rounded-[6px] border py-1 text-[10px] tabular-nums transition-colors ${
+                  className={`rounded-[6px] border py-1.5 text-[11px] tabular-nums transition-colors sm:py-1 sm:text-[10px] ${
                     active
-                      ? 'border-accent bg-accent font-medium text-white'
+                      ? 'border-accent bg-accent font-medium text-accent-fg'
                       : slotPastToday
                         ? 'border-line/50 bg-surface-subtle/50 text-ink-muted/60 hover:border-line-strong hover:text-ink-primary'
                         : 'border-line/80 bg-surface-subtle text-ink-secondary hover:border-line-strong hover:text-ink-primary'
@@ -362,20 +360,73 @@ export function DeadlinePickerPopover({
             })}
           </div>
 
-          <div className="flex items-center justify-between pt-0.5">
+          <div className="flex items-center justify-between pt-1">
             <span className="whitespace-nowrap text-[var(--text-micro)] tabular-nums text-ink-muted">
               {draftDate} {formattedDraftTime}
             </span>
             <button
               type="button"
               onClick={handleConfirm}
-              className="inline-flex h-7 shrink-0 items-center rounded-[7px] bg-accent px-3 text-[var(--text-caption)] font-medium text-white transition-colors hover:bg-accent-hover active:scale-[0.98]"
+              className="inline-flex h-8 shrink-0 items-center rounded-[var(--radius-control)] bg-accent px-4 text-[var(--text-caption)] font-medium text-accent-fg transition-colors hover:bg-accent-hover active:scale-[0.98] sm:h-7 sm:px-3"
             >
               确定
             </button>
           </div>
         </div>
       </div>
+    </div>
+  );
+
+  if (isMobile) {
+    return createPortal(
+      <div className="fixed inset-0 z-50 flex items-end">
+        <button
+          type="button"
+          aria-label="关闭日期时间选择"
+          onClick={onClose}
+          className="animate-scrim-enter fixed inset-0 bg-black/45 backdrop-blur-[2px]"
+        />
+        <div
+          ref={popoverRef}
+          role="dialog"
+          aria-label="选择截止日期与时间"
+          className="animate-sheet-enter relative z-10 max-h-[88dvh] w-full overflow-y-auto rounded-t-[20px] border-t border-line bg-surface pb-[max(0.75rem,env(safe-area-inset-bottom))] shadow-[var(--shadow-floating)]"
+        >
+          <div className="sticky top-0 z-10 flex items-center justify-between border-b border-line bg-surface px-4 py-2.5">
+            <span className="text-[var(--text-body)] font-semibold text-ink-primary">
+              选择截止时间
+            </span>
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="关闭"
+              className="inline-flex h-8 w-8 items-center justify-center rounded-full bg-surface-subtle text-ink-secondary"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          </div>
+          {body}
+        </div>
+      </div>,
+      document.body,
+    );
+  }
+
+  return createPortal(
+    <div
+      ref={popoverRef}
+      role="dialog"
+      aria-label="选择截止日期与时间"
+      style={{
+        top: coords.top,
+        left: coords.left,
+        visibility: coords.ready ? 'visible' : 'hidden',
+      }}
+      className={`fixed z-50 max-h-[calc(100vh-24px)] max-w-[calc(100vw-24px)] overflow-y-auto rounded-[var(--radius-card)] border border-line bg-surface shadow-[var(--shadow-floating)] ${
+        coords.ready ? 'animate-popover-enter' : ''
+      }`}
+    >
+      {body}
     </div>,
     document.body,
   );

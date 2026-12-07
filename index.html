@@ -1,9 +1,29 @@
 <!doctype html>
-<html lang="zh-CN">
+<html lang="zh-CN" data-theme="notion" data-mode="light">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, viewport-fit=cover"
+    />
+    <meta name="theme-color" content="#f7f6f3" />
     <title>项目排期 — Project Schedule</title>
+    <script>
+      (() => {
+        try {
+          const raw = localStorage.getItem('project-schedule:appearance:v1');
+          const parsed = raw ? JSON.parse(raw) : {};
+          const themes = ['notion', 'apple', 'github', 'google'];
+          const modes = ['light', 'dark', 'system'];
+          const theme = themes.includes(parsed.theme) ? parsed.theme : 'notion';
+          const mode = modes.includes(parsed.mode) ? parsed.mode : 'system';
+          const prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
+          const resolved = mode === 'system' ? (prefersDark ? 'dark' : 'light') : mode;
+          document.documentElement.dataset.theme = theme;
+          document.documentElement.dataset.mode = resolved;
+        } catch {}
+      })();
+    </script>
   </head>
   <body>
     <div id="root"></div>

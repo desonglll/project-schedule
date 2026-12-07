@@ -8,6 +8,7 @@ import {
   KeyboardSensor,
   MeasuringStrategy,
   PointerSensor,
+  TouchSensor,
   useSensor,
   useSensors,
 } from '@dnd-kit/core';
@@ -89,6 +90,7 @@ export function TaskList({
 
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 2 } }),
+    useSensor(TouchSensor, { activationConstraint: { delay: 180, tolerance: 6 } }),
     useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
   );
 
@@ -205,7 +207,7 @@ export function TaskList({
                     <span>插队优先</span>
                     <span className="tabular-nums opacity-75">· {queued.length}</span>
                   </div>
-                  <span className="text-[var(--text-micro)] text-queue-fg/80">
+                  <span className="hidden text-[var(--text-micro)] text-queue-fg/80 sm:inline">
                     {dragEnabled ? '拖拽或点 #顺位 调整 · 点 × 恢复排期' : '置顶于自动排期之前'}
                   </span>
                 </div>
