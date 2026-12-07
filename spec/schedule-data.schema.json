@@ -55,9 +55,34 @@
           "type": ["integer", "null"],
           "minimum": 0
         },
+        "details": {
+          "type": "string",
+          "description": "Optional rich task details stored in standard Markdown."
+        },
+        "attachments": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/TaskAttachment"
+          }
+        },
         "createdAt": { "type": "string", "minLength": 1 },
         "updatedAt": { "type": "string", "minLength": 1 },
         "completedAt": { "type": ["string", "null"] }
+      }
+    },
+    "TaskAttachment": {
+      "type": "object",
+      "required": ["id", "name", "mimeType", "size", "url", "createdAt"],
+      "additionalProperties": false,
+      "properties": {
+        "id": { "type": "string", "minLength": 1 },
+        "name": { "type": "string", "minLength": 1 },
+        "mimeType": { "type": "string", "minLength": 1 },
+        "size": { "type": "integer", "minimum": 0 },
+        "url": { "type": "string", "minLength": 1 },
+        "storageFileName": { "type": "string", "minLength": 1 },
+        "dataUrl": { "type": "string" },
+        "createdAt": { "type": "string", "minLength": 1 }
       }
     }
   }

@@ -2,11 +2,13 @@ import { type DraggableAttributes, useDraggable, useDroppable } from '@dnd-kit/c
 import type { SyntheticListenerMap } from '@dnd-kit/core/dist/hooks/utilities';
 import { useSortable } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
-import { GripVertical, Pencil } from 'lucide-react';
+import { ChevronRight, FileText, GripVertical, Paperclip, Pencil } from 'lucide-react';
 import {
   type CSSProperties,
   type KeyboardEvent,
+  lazy,
   memo,
+  Suspense,
   useCallback,
   useEffect,
   useRef,
@@ -22,6 +24,10 @@ import {
 import { useI18n } from '@/i18n/useI18n';
 import { QueueRankBadge } from './QueueRankBadge';
 import { TaskRowActions } from './TaskRowActions';
+
+const LazyTaskDetailPanel = lazy(() =>
+  import('./TaskDetailPanel').then((mod) => ({ default: mod.TaskDetailPanel })),
+);
 
 export interface TaskRowProps {
   task: ScheduleTask;
@@ -121,12 +127,15 @@ function TaskRowBody({
   const { t } = useI18n();
   const [editingTitle, setEditingTitle] = useState(false);
   const [draftTitle, setDraftTitle] = useState(task.title);
+  const [expanded, setExpanded] = useState(false);
   const titleInputRef = useRef<HTMLInputElement>(null);
 
   const completed = isTaskCompleted(task);
   const queued = isTaskQueued(task);
   const inProgress = task.status === 'in_progress';
   const isDragging = drag?.isDragging ?? false;
+  const hasDetails = Boolean(task.details?.trim());
+  const attachmentCount = task.attachments?.length ?? 0;
 
   useEffect(() => {
     setDraftTitle(task.title);
@@ -170,7 +179,7 @@ function TaskRowBody({
     <li
       ref={drag?.setRef}
       style={drag?.style}
-      className={`group relative flex flex-col gap-2.5 px-3.5 py-3 md:flex-row md:items-center md:justify-between ${
+      className={`group relative flex flex-col px-3.5 py-3 ${
         isDragging
           ? 'bg-surface-subtle/90 opacity-30'
           : queued && !completed
@@ -193,113 +202,158 @@ function TaskRowBody({
         />
       )}
 
-      <div className="relative flex min-w-0 flex-1 items-start gap-2.5 sm:items-center">
-        {drag && (
+      <div className="relative flex flex-col gap-2.5 md:flex-row md:items-center md:justify-between">
+        <div className="relative flex min-w-0 flex-1 items-start gap-2 sm:items-center">
+          {drag && (
+            <button
+              type="button"
+              {...drag.attributes}
+              {...drag.listeners}
+              aria-label={t.row.dragAria}
+              title={t.row.dragTitle}
+              className="mt-0.5 cursor-grab touch-none rounded p-0.5 text-ink-muted opacity-45 transition-opacity hover:text-ink-primary group-hover:opacity-100 active:cursor-grabbing sm:mt-0"
+            >
+              <GripVertical className="h-4 w-4" />
+            </button>
+          )}
+
           <button
             type="button"
-            {...drag.attributes}
-            {...drag.listeners}
-            aria-label={t.row.dragAria}
-            title={t.row.dragTitle}
-            className="mt-0.5 cursor-grab touch-none rounded p-0.5 text-ink-muted opacity-45 transition-opacity hover:text-ink-primary group-hover:opacity-100 active:cursor-grabbing sm:mt-0"
-          >
-            <GripVertical className="h-4 w-4" />
-          </button>
-        )}
-
-        <label className="relative -m-1 mt-0 inline-flex shrink-0 cursor-pointer items-center justify-center p-1 sm:m-0 sm:p-0">
-          <input
-            type="checkbox"
-            checked={completed}
-            onChange={() => onToggleComplete(task.id)}
-            aria-label={
-              completed ? t.row.markUndoneAria(task.title) : t.row.markDoneAria(task.title)
-            }
-            className="peer sr-only"
-          />
-          <span
-            className={`flex h-5 w-5 items-center justify-center rounded-[6px] border transition-colors duration-150 peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-progress-fg active:scale-90 sm:h-[18px] sm:w-[18px] sm:rounded-[5px] ${
-              completed
-                ? 'animate-check-pop border-done-fg bg-done-fg text-white'
-                : 'border-line-strong bg-surface hover:border-ink-primary'
+            onClick={() => setExpanded((prev) => !prev)}
+            aria-expanded={expanded}
+            aria-label={expanded ? t.row.collapseDetailsAria : t.row.expandDetailsAria}
+            title={expanded ? t.row.collapseDetailsAria : t.row.expandDetailsAria}
+            className={`mt-0.5 inline-flex h-5 w-5 shrink-0 items-center justify-center rounded text-ink-muted transition-colors hover:bg-surface-hover hover:text-ink-primary sm:mt-0 ${
+              expanded || hasDetails || attachmentCount > 0
+                ? 'opacity-90'
+                : 'opacity-45 group-hover:opacity-100'
             }`}
           >
-            {completed && (
-              <svg viewBox="0 0 12 12" fill="none" aria-hidden="true" className="h-3 w-3">
-                <path
-                  d="M2.5 6.2L5 8.7L9.5 3.6"
-                  stroke="currentColor"
-                  strokeWidth="1.9"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  className="animate-check-draw"
-                />
-              </svg>
-            )}
-          </span>
-        </label>
-
-        {queued && (
-          <QueueRankBadge
-            rank={queuedIndex}
-            totalQueued={queuedCount}
-            onJumpToFront={() => onJumpToFront(task.id)}
-            onMoveUp={() => onMoveInQueue(task.id, -1)}
-            onMoveDown={() => onMoveInQueue(task.id, 1)}
-            onRelease={() => onReleaseFromQueue(task.id)}
-          />
-        )}
-
-        <div className="min-w-0 flex-1">
-          {editingTitle ? (
-            <input
-              ref={titleInputRef}
-              type="text"
-              value={draftTitle}
-              onChange={(event) => setDraftTitle(event.target.value)}
-              onBlur={commitTitle}
-              onKeyDown={handleTitleKeyDown}
-              aria-label={t.row.editTitleAria}
-              className="h-8 w-full rounded-[6px] border border-line-strong bg-surface px-2 text-base text-ink-primary focus:outline-none sm:h-7 sm:text-[var(--text-body)]"
+            <ChevronRight
+              className={`h-3.5 w-3.5 transition-transform duration-150 ${expanded ? 'rotate-90' : ''}`}
             />
-          ) : (
-            <div className="flex items-start gap-1.5 sm:items-center">
-              <button
-                type="button"
-                onDoubleClick={() => setEditingTitle(true)}
-                title={t.row.doubleClickToEdit}
-                className={`line-clamp-2 cursor-text break-words text-left text-[var(--text-body)] leading-snug transition-colors sm:line-clamp-none sm:truncate ${
-                  completed ? 'text-ink-muted line-through' : 'font-medium text-ink-primary'
-                }`}
-              >
-                {task.title}
-              </button>
-              {!completed && (
+          </button>
+
+          <label className="relative -m-1 mt-0 inline-flex shrink-0 cursor-pointer items-center justify-center p-1 sm:m-0 sm:p-0">
+            <input
+              type="checkbox"
+              checked={completed}
+              onChange={() => onToggleComplete(task.id)}
+              aria-label={
+                completed ? t.row.markUndoneAria(task.title) : t.row.markDoneAria(task.title)
+              }
+              className="peer sr-only"
+            />
+            <span
+              className={`flex h-5 w-5 items-center justify-center rounded-[6px] border transition-colors duration-150 peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-progress-fg active:scale-90 sm:h-[18px] sm:w-[18px] sm:rounded-[5px] ${
+                completed
+                  ? 'animate-check-pop border-done-fg bg-done-fg text-white'
+                  : 'border-line-strong bg-surface hover:border-ink-primary'
+              }`}
+            >
+              {completed && (
+                <svg viewBox="0 0 12 12" fill="none" aria-hidden="true" className="h-3 w-3">
+                  <path
+                    d="M2.5 6.2L5 8.7L9.5 3.6"
+                    stroke="currentColor"
+                    strokeWidth="1.9"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    className="animate-check-draw"
+                  />
+                </svg>
+              )}
+            </span>
+          </label>
+
+          {queued && (
+            <QueueRankBadge
+              rank={queuedIndex}
+              totalQueued={queuedCount}
+              onJumpToFront={() => onJumpToFront(task.id)}
+              onMoveUp={() => onMoveInQueue(task.id, -1)}
+              onMoveDown={() => onMoveInQueue(task.id, 1)}
+              onRelease={() => onReleaseFromQueue(task.id)}
+            />
+          )}
+
+          <div className="min-w-0 flex-1">
+            {editingTitle ? (
+              <input
+                ref={titleInputRef}
+                type="text"
+                value={draftTitle}
+                onChange={(event) => setDraftTitle(event.target.value)}
+                onBlur={commitTitle}
+                onKeyDown={handleTitleKeyDown}
+                aria-label={t.row.editTitleAria}
+                className="h-8 w-full rounded-[6px] border border-line-strong bg-surface px-2 text-base text-ink-primary focus:outline-none sm:h-7 sm:text-[var(--text-body)]"
+              />
+            ) : (
+              <div className="flex items-start gap-1.5 sm:items-center">
                 <button
                   type="button"
-                  onClick={() => setEditingTitle(true)}
-                  aria-label={t.row.editButtonAria(task.title)}
-                  title={t.row.editTitleTooltip}
-                  className="shrink-0 rounded p-1 text-ink-muted opacity-70 transition-opacity hover:bg-surface hover:text-ink-primary focus:opacity-100 sm:opacity-0 sm:group-hover:opacity-100"
+                  onDoubleClick={() => setEditingTitle(true)}
+                  title={t.row.doubleClickToEdit}
+                  className={`line-clamp-2 cursor-text break-words text-left text-[var(--text-body)] leading-snug transition-colors sm:line-clamp-none sm:truncate ${
+                    completed ? 'text-ink-muted line-through' : 'font-medium text-ink-primary'
+                  }`}
                 >
-                  <Pencil className="h-3.5 w-3.5 sm:h-3 sm:w-3" />
+                  {task.title}
                 </button>
-              )}
-            </div>
-          )}
+                {(hasDetails || attachmentCount > 0) && (
+                  <button
+                    type="button"
+                    onClick={() => setExpanded((prev) => !prev)}
+                    title={t.row.hasDetailsTitle}
+                    className="inline-flex shrink-0 items-center gap-1 rounded-[var(--radius-pill)] border border-line bg-surface-subtle px-1.5 py-0.5 text-[10px] text-ink-muted transition-colors hover:border-line-strong hover:text-ink-primary"
+                  >
+                    {hasDetails && <FileText className="h-2.5 w-2.5" />}
+                    {attachmentCount > 0 && (
+                      <span className="inline-flex items-center gap-0.5 tabular-nums">
+                        <Paperclip className="h-2.5 w-2.5" />
+                        {attachmentCount}
+                      </span>
+                    )}
+                  </button>
+                )}
+                {!completed && (
+                  <button
+                    type="button"
+                    onClick={() => setEditingTitle(true)}
+                    aria-label={t.row.editButtonAria(task.title)}
+                    title={t.row.editTitleTooltip}
+                    className="shrink-0 rounded p-1 text-ink-muted opacity-70 transition-opacity hover:bg-surface hover:text-ink-primary focus:opacity-100 sm:opacity-0 sm:group-hover:opacity-100"
+                  >
+                    <Pencil className="h-3.5 w-3.5 sm:h-3 sm:w-3" />
+                  </button>
+                )}
+              </div>
+            )}
+          </div>
+        </div>
+
+        <div className="relative shrink-0">
+          <TaskRowActions
+            task={task}
+            now={now}
+            onSetStatus={onSetStatus}
+            onUpdateTask={onUpdateTask}
+            onDeleteTask={onDeleteTask}
+            onJumpToFront={onJumpToFront}
+          />
         </div>
       </div>
 
-      <div className="relative shrink-0">
-        <TaskRowActions
-          task={task}
-          now={now}
-          onSetStatus={onSetStatus}
-          onUpdateTask={onUpdateTask}
-          onDeleteTask={onDeleteTask}
-          onJumpToFront={onJumpToFront}
-        />
-      </div>
+      {expanded && (
+        <Suspense
+          fallback={
+            <div className="mt-2.5 h-24 animate-pulse rounded-[var(--radius-control)] border border-line bg-canvas/55 sm:ml-6" />
+          }
+        >
+          <LazyTaskDetailPanel task={task} onUpdateTask={onUpdateTask} />
+        </Suspense>
+      )}
     </li>
   );
 }

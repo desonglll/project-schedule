@@ -57,6 +57,158 @@
   display: none;
 }
 
+/* WYSIWYG Markdown editor (Tiptap / ProseMirror) */
+.task-wysiwyg-editor .ProseMirror {
+  outline: none;
+  min-height: 76px;
+  font-size: var(--text-caption);
+  line-height: 1.65;
+  color: var(--color-ink-primary);
+  word-break: break-word;
+}
+
+.task-wysiwyg-editor .ProseMirror p {
+  margin: 0.25rem 0;
+}
+
+.task-wysiwyg-editor .ProseMirror p:first-child {
+  margin-top: 0;
+}
+
+.task-wysiwyg-editor .ProseMirror p:last-child {
+  margin-bottom: 0;
+}
+
+.task-wysiwyg-editor .ProseMirror h1 {
+  font-size: 1rem;
+  font-weight: 650;
+  margin: 0.5rem 0 0.25rem;
+}
+
+.task-wysiwyg-editor .ProseMirror h2 {
+  font-size: 0.92rem;
+  font-weight: 600;
+  margin: 0.45rem 0 0.2rem;
+}
+
+.task-wysiwyg-editor .ProseMirror h3 {
+  font-size: 0.85rem;
+  font-weight: 600;
+  margin: 0.4rem 0 0.15rem;
+}
+
+.task-wysiwyg-editor .ProseMirror ul,
+.task-wysiwyg-editor .ProseMirror ol {
+  padding-left: 1.25rem;
+  margin: 0.3rem 0;
+}
+
+.task-wysiwyg-editor .ProseMirror ul {
+  list-style-type: disc;
+}
+
+.task-wysiwyg-editor .ProseMirror ol {
+  list-style-type: decimal;
+}
+
+.task-wysiwyg-editor .ProseMirror ul[data-type="taskList"] {
+  list-style: none;
+  padding-left: 0;
+}
+
+.task-wysiwyg-editor .ProseMirror ul[data-type="taskList"] li {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.45rem;
+  margin: 0.2rem 0;
+}
+
+.task-wysiwyg-editor .ProseMirror ul[data-type="taskList"] li > label {
+  margin-top: 0.18rem;
+  flex-shrink: 0;
+  user-select: none;
+}
+
+.task-wysiwyg-editor .ProseMirror ul[data-type="taskList"] li > label input[type="checkbox"] {
+  accent-color: var(--color-accent);
+  width: 14px;
+  height: 14px;
+}
+
+.task-wysiwyg-editor .ProseMirror ul[data-type="taskList"] li > div {
+  flex: 1;
+  min-width: 0;
+}
+
+.task-wysiwyg-editor .ProseMirror ul[data-type="taskList"] li[data-checked="true"] > div {
+  text-decoration: line-through;
+  color: var(--color-ink-muted);
+}
+
+.task-wysiwyg-editor .ProseMirror blockquote {
+  margin: 0.35rem 0;
+  padding-left: 0.75rem;
+  border-left: 2.5px solid var(--color-line-strong);
+  color: var(--color-ink-secondary);
+}
+
+.task-wysiwyg-editor .ProseMirror code {
+  font-family: var(--font-mono);
+  font-size: 0.9em;
+  background-color: var(--color-surface-subtle);
+  border: 1px solid var(--color-line);
+  border-radius: 4px;
+  padding: 0.05rem 0.3rem;
+}
+
+.task-wysiwyg-editor .ProseMirror pre {
+  margin: 0.4rem 0;
+  padding: 0.55rem 0.7rem;
+  border-radius: var(--radius-control);
+  background-color: var(--color-surface-subtle);
+  border: 1px solid var(--color-line);
+  overflow-x: auto;
+}
+
+.task-wysiwyg-editor .ProseMirror pre code {
+  background: transparent;
+  border: 0;
+  padding: 0;
+  font-size: 0.85em;
+}
+
+.task-wysiwyg-editor .ProseMirror a {
+  color: var(--color-progress-fg);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.task-wysiwyg-editor .ProseMirror img {
+  display: block;
+  max-width: 100%;
+  max-height: 300px;
+  width: auto;
+  height: auto;
+  margin: 0.45rem 0;
+  border-radius: 8px;
+  border: 1px solid var(--color-line);
+  object-fit: contain;
+}
+
+.task-wysiwyg-editor .ProseMirror hr {
+  border: 0;
+  border-top: 1px solid var(--color-line);
+  margin: 0.6rem 0;
+}
+
+.task-wysiwyg-editor .ProseMirror p.is-editor-empty:first-child::before {
+  content: attr(data-placeholder);
+  float: left;
+  color: var(--color-ink-muted);
+  pointer-events: none;
+  height: 0;
+}
+
 @keyframes row-enter {
   from {
     opacity: 0;

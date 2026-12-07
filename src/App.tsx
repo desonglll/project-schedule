@@ -52,6 +52,7 @@ export function App() {
   const setFilter = useTaskStore((state) => state.setFilter);
   const setSearchQuery = useTaskStore((state) => state.setSearchQuery);
   const importTasksJson = useTaskStore((state) => state.importTasksJson);
+  const importTasksMarkdown = useTaskStore((state) => state.importTasksMarkdown);
   const resetToStarterTasks = useTaskStore((state) => state.resetToStarterTasks);
   const undoLastAction = useTaskStore((state) => state.undoLastAction);
   const dismissToast = useTaskStore((state) => state.dismissToast);
@@ -144,6 +145,7 @@ export function App() {
           onLinkOpenFile={linkLocalOpenFile}
           onUnlinkFile={unlinkLocalFile}
           onImportJson={importTasksJson}
+          onImportMarkdown={importTasksMarkdown}
           onResetStarter={resetToStarterTasks}
           onSelectFilter={setFilter}
           onNotify={showNotice}

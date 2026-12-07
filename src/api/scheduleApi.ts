@@ -1,10 +1,15 @@
-import type { ScheduleTask } from '@/domain/task';
+import type { ScheduleTask, TaskAttachment } from '@/domain/task';
 
 const REQUEST_TIMEOUT_MS = 1800;
+const UPLOAD_TIMEOUT_MS = 12000;
 
-async function fetchWithTimeout(input: string, init?: RequestInit): Promise<Response> {
+async function fetchWithTimeout(
+  input: string,
+  init?: RequestInit,
+  timeoutMs: number = REQUEST_TIMEOUT_MS,
+): Promise<Response> {
   const controller = new AbortController();
-  const timer = window.setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+  const timer = window.setTimeout(() => controller.abort(), timeoutMs);
   try {
     return await fetch(input, { ...init, signal: controller.signal });
   } finally {
@@ -97,6 +102,31 @@ export async function updateRemoteStorageLocation(
     throw new Error(payload.error?.message ?? `HTTP ${response.status}`);
   }
   return payload;
+}
+
+export async function uploadAttachmentToApi(input: {
+  name: string;
+  mimeType: string;
+  dataBase64: string;
+}): Promise<TaskAttachment | null> {
+  try {
+    const response = await fetchWithTimeout(
+      '/api/v1/attachments',
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(input),
+      },
+      UPLOAD_TIMEOUT_MS,
+    );
+    if (!response.ok) {
+      return null;
+    }
+    const payload = (await response.json()) as { attachment?: TaskAttachment };
+    return payload.attachment ?? null;
+  } catch {
+    return null;
+  }
 }
 
 export async function syncRemoteTasks(tasks: readonly ScheduleTask[]): Promise<boolean> {

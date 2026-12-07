@@ -95,6 +95,57 @@ describe('REST API, OpenAPI 3.1, and CLI integration', () => {
       expect(switchBody.dataFile).toBe(switchedFile);
       expect(switchBody.migrated).toBe(true);
       expect(switchBody.tasks.some((t) => t.title === 'AI 排期联调验证')).toBe(true);
+
+      // Upload attachment via POST /api/v1/attachments and fetch it back
+      const sampleBytes = Buffer.from('hello-attachment');
+      const uploadRes = await fetch(`${baseUrl}/api/v1/attachments`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          name: 'spec.txt',
+          mimeType: 'text/plain',
+          dataBase64: sampleBytes.toString('base64'),
+        }),
+      });
+      expect(uploadRes.status).toBe(201);
+      const uploaded = (await uploadRes.json()) as {
+        attachment: { id: string; url: string; storageFileName: string; name: string };
+      };
+      expect(uploaded.attachment.url).toContain('/api/v1/attachments/');
+
+      const getAttRes = await fetch(`${baseUrl}${uploaded.attachment.url}`);
+      expect(getAttRes.status).toBe(200);
+      expect(await getAttRes.text()).toBe('hello-attachment');
+
+      // Attach to task + export Markdown via CLI and confirm attachment file is copied
+      const patchRes = await fetch(`${baseUrl}/api/v1/tasks/${created.task.id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          details: `Detail body with [spec](${uploaded.attachment.url})`,
+          attachments: [
+            {
+              ...uploaded.attachment,
+              mimeType: 'text/plain',
+              size: sampleBytes.length,
+              createdAt: new Date().toISOString(),
+            },
+          ],
+        }),
+      });
+      expect(patchRes.status).toBe(200);
+
+      const exportDir = path.join(path.dirname(dataFile), 'md-export');
+      const exportOut: string[] = [];
+      const exportCode = await runCli(
+        ['export', 'md', '--out', exportDir, '--data', switchedFile, '--json'],
+        { stdout: (text) => exportOut.push(text), stderr: () => {} },
+      );
+      expect(exportCode).toBe(0);
+      const exportedMd = await readFile(path.join(exportDir, 'schedule.md'), 'utf8');
+      expect(exportedMd).toContain('./attachments/spec.txt');
+      const copiedAtt = await readFile(path.join(exportDir, 'attachments', 'spec.txt'), 'utf8');
+      expect(copiedAtt).toBe('hello-attachment');
     } finally {
       await new Promise<void>((resolve) => server.close(() => resolve()));
     }

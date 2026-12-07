@@ -206,6 +206,75 @@
         }
       }
     },
+    "/api/v1/attachments": {
+      "post": {
+        "operationId": "uploadAttachment",
+        "summary": "上传任务图片或文件附件至数据目录旁的 attachments/ 文件夹",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["name", "dataBase64"],
+                "properties": {
+                  "name": {
+                    "type": "string"
+                  },
+                  "mimeType": {
+                    "type": "string"
+                  },
+                  "dataBase64": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "附件上传成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "attachment": {
+                      "$ref": "#/components/schemas/TaskAttachment"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/attachments/{fileName}": {
+      "get": {
+        "operationId": "getAttachment",
+        "summary": "读取已上传的任务附件二进制内容",
+        "parameters": [
+          {
+            "name": "fileName",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "附件内容"
+          },
+          "404": {
+            "description": "附件不存在"
+          }
+        }
+      }
+    },
     "/api/v1/tasks": {
       "get": {
         "operationId": "listTasks",
@@ -702,6 +771,17 @@
             "minimum": 0,
             "description": "插队优先顺位（0 为首位）；null 表示按截止时间自动排序"
           },
+          "details": {
+            "type": "string",
+            "description": "任务 Markdown 详情（支持 WYSIWYG 编辑、图片与子待办）"
+          },
+          "attachments": {
+            "type": "array",
+            "description": "任务关联的图片或文件附件列表",
+            "items": {
+              "$ref": "#/components/schemas/TaskAttachment"
+            }
+          },
           "createdAt": {
             "type": "string",
             "format": "date-time"
@@ -712,6 +792,34 @@
           },
           "completedAt": {
             "type": ["string", "null"],
+            "format": "date-time"
+          }
+        }
+      },
+      "TaskAttachment": {
+        "type": "object",
+        "required": ["id", "name", "mimeType", "size", "url", "createdAt"],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "mimeType": {
+            "type": "string"
+          },
+          "size": {
+            "type": "integer"
+          },
+          "url": {
+            "type": "string"
+          },
+          "storageFileName": {
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "string",
             "format": "date-time"
           }
         }

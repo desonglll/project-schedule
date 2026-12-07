@@ -10,6 +10,19 @@ Task_Status :: enum u8 {
     DONE;
 }
 
+Task_Attachment :: struct {
+    id:                string;
+    name:              string;
+    mime_type:         string;
+    size:              s64;
+    url:               string;
+    has_storage_file:  bool;
+    storage_file_name: string;
+    has_data_url:      bool;
+    data_url:          string;
+    created_at:        string;
+}
+
 Schedule_Task :: struct {
     id:                     string;
     title:                  string;
@@ -18,6 +31,9 @@ Schedule_Task :: struct {
     previous_active_status: Task_Status; // TODO or IN_PROGRESS
     has_queue_order:        bool;
     queue_order:            s64;
+    has_details:            bool;
+    details:                string;
+    attachments:            [..] Task_Attachment;
     created_at:             string;
     updated_at:             string;
     has_completed_at:       bool;

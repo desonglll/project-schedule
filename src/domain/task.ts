@@ -13,6 +13,20 @@ export type ActiveTaskStatus = Exclude<TaskStatus, 'done'>;
 
 export type TaskFilter = 'all' | 'active' | 'in_progress' | 'todo' | 'done';
 
+export interface TaskAttachment {
+  id: string;
+  name: string;
+  mimeType: string;
+  size: number;
+  /** Disk-backed API URL (/api/v1/attachments/<file>), relative path, or data: URL */
+  url: string;
+  /** Optional relative file name under the attachments directory (e.g. "att-123-spec.png") */
+  storageFileName?: string;
+  /** Inline base64 data URL used in browser-only localStorage mode */
+  dataUrl?: string;
+  createdAt: string;
+}
+
 export interface ScheduleTask {
   id: string;
   title: string;
@@ -25,6 +39,10 @@ export interface ScheduleTask {
    * Values are normalized to contiguous 0-based integers across active queued tasks.
    */
   queueOrder: number | null;
+  /** Optional rich task details stored as standard Markdown */
+  details?: string;
+  /** Optional image or file attachments associated with this task */
+  attachments?: TaskAttachment[];
   createdAt: string;
   updatedAt: string;
   completedAt: string | null;
@@ -35,11 +53,47 @@ export interface CreateTaskInput {
   deadline: string;
   status?: ActiveTaskStatus;
   jumpToFront?: boolean;
+  details?: string;
+  attachments?: TaskAttachment[];
 }
 
 export interface UpdateTaskPatch {
   title?: string;
   deadline?: string;
+  details?: string;
+  attachments?: TaskAttachment[];
+}
+
+export function sanitizeAttachmentFileName(rawName: string): string {
+  const base = rawName.trim().replace(/^.*[/\\]/, '');
+  const cleaned = base
+    .replace(/[^a-zA-Z0-9._\-\u4e00-\u9fff\u3040-\u30ff]+/g, '-')
+    .replace(/^-+|-+$/g, '');
+  return cleaned || 'attachment';
+}
+
+export function isImageAttachment(attachment: Pick<TaskAttachment, 'mimeType' | 'name'>): boolean {
+  if (attachment.mimeType.toLowerCase().startsWith('image/')) {
+    return true;
+  }
+  return /\.(png|jpe?g|gif|webp|svg|avif|bmp)$/i.test(attachment.name);
+}
+
+function normalizeDetails(value: string | undefined): string | undefined {
+  if (value === undefined) {
+    return undefined;
+  }
+  const normalized = value.replace(/\r\n/g, '\n').trim();
+  return normalized.length > 0 ? normalized : undefined;
+}
+
+function normalizeAttachments(
+  value: readonly TaskAttachment[] | undefined,
+): TaskAttachment[] | undefined {
+  if (!value || value.length === 0) {
+    return undefined;
+  }
+  return [...value];
 }
 
 export const TASK_STATUS_LABELS: Record<TaskStatus, string> = {
@@ -78,6 +132,9 @@ export function createScheduleTask(
   const normalizedDeadline = normalizeDeadlineInput(input.deadline, nowDate);
   const activeStatus: ActiveTaskStatus = input.status ?? 'todo';
 
+  const details = normalizeDetails(input.details);
+  const attachments = normalizeAttachments(input.attachments);
+
   return {
     id,
     title,
@@ -85,6 +142,8 @@ export function createScheduleTask(
     status: activeStatus,
     previousActiveStatus: activeStatus,
     queueOrder: input.jumpToFront ? 0 : null,
+    ...(details !== undefined ? { details } : {}),
+    ...(attachments !== undefined ? { attachments } : {}),
     createdAt: nowIso,
     updatedAt: nowIso,
     completedAt: null,
@@ -105,17 +164,41 @@ export function applyTaskPatch(
   }
   const nextDeadline =
     patch.deadline !== undefined ? normalizeDeadlineInput(patch.deadline, nowDate) : task.deadline;
+  const nextDetails = patch.details !== undefined ? normalizeDetails(patch.details) : task.details;
+  const nextAttachments =
+    patch.attachments !== undefined ? normalizeAttachments(patch.attachments) : task.attachments;
 
-  if (nextTitle === task.title && nextDeadline === task.deadline) {
+  const sameDetails = nextDetails === task.details;
+  const sameAttachments =
+    patch.attachments === undefined ||
+    JSON.stringify(nextAttachments ?? []) === JSON.stringify(task.attachments ?? []);
+
+  if (
+    nextTitle === task.title &&
+    nextDeadline === task.deadline &&
+    sameDetails &&
+    sameAttachments
+  ) {
     return task;
   }
 
-  return {
+  const nextTask: ScheduleTask = {
     ...task,
     title: nextTitle,
     deadline: nextDeadline,
     updatedAt: nowIso,
   };
+  if (nextDetails !== undefined) {
+    nextTask.details = nextDetails;
+  } else {
+    delete nextTask.details;
+  }
+  if (nextAttachments !== undefined) {
+    nextTask.attachments = nextAttachments;
+  } else {
+    delete nextTask.attachments;
+  }
+  return nextTask;
 }
 
 export function transitionTaskStatus(

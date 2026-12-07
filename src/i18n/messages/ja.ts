@@ -18,11 +18,24 @@ export const jaMessages: MessageCatalog = {
     queuedPill: '優先中',
     urgentPill: '今日 / 期限切れ',
     dataMenuAria: 'データ管理メニュー',
+    exportMarkdown: 'Markdown をエクスポート',
+    exportMarkdownFolder: 'Markdown と添付をフォルダへ保存…',
+    copyMarkdown: 'Markdown をコピー',
+    importMarkdown: 'Markdown を貼付 / インポート…',
     exportJson: 'JSON バックアップを出力',
     importJson: 'JSON バックアップを読込',
     resetStarter: 'サンプルデータに戻す',
     exportSuccess: 'スケジュール JSON をエクスポートしました',
-    importError: 'インポートに失敗しました。JSON 形式を確認してください',
+    exportMarkdownSuccess: (attachmentCount, isZip) =>
+      isZip
+        ? `Markdown と添付 ${attachmentCount} 件をエクスポートしました (.zip)`
+        : 'スケジュール Markdown をエクスポートしました (.md)',
+    exportFolderSuccess: (fileName, attachmentCount) =>
+      attachmentCount > 0
+        ? `${fileName} と添付 ${attachmentCount} 件を保存しました`
+        : `${fileName} を保存しました`,
+    copyMarkdownSuccess: 'Markdown をクリップボードにコピーしました',
+    importError: 'インポートに失敗しました。ファイル形式を確認してください',
   },
   composer: {
     placeholder: '新しいタスクを追加…',
@@ -78,6 +91,9 @@ export const jaMessages: MessageCatalog = {
   row: {
     dragAria: 'ドラッグして順序を変更',
     dragTitle: 'ドラッグで優先割り込み・並替・締切順復帰',
+    expandDetailsAria: 'タスク詳細を展開',
+    collapseDetailsAria: 'タスク詳細を折りたたむ',
+    hasDetailsTitle: 'Markdown 詳細または添付ファイルあり',
     markDoneAria: (title) => `「${title}」を完了にする`,
     markUndoneAria: (title) => `「${title}」を未完了に戻す`,
     editTitleAria: 'タスク名を編集',
@@ -90,6 +106,46 @@ export const jaMessages: MessageCatalog = {
     jumpTitle: '優先キューの先頭 (#1) に割り込み',
     deleteAria: (title) => `「${title}」を削除`,
     deleteTitle: 'タスクを削除（元に戻せます）',
+  },
+  details: {
+    placeholder:
+      'Markdown で詳細を記入（# 見出し、- [ ] チェックリスト、**太字**）または画像を貼付/ドロップ…',
+    bold: '太字',
+    italic: '斜体',
+    code: 'インラインコード',
+    heading: '見出し',
+    bulletList: '箇条書き',
+    taskList: 'チェックリスト',
+    quote: '引用',
+    insertImage: '画像を挿入',
+    attachFile: 'ファイルを添付',
+    toggleMarkdownSource: 'Markdown ソース切替',
+    sourcePlaceholder: 'Markdown ソースを編集…',
+    attachmentsHeading: (count) => `添付ファイル (${count})`,
+    removeAttachmentAria: (name) => `添付 ${name} を削除`,
+    downloadAttachmentAria: (name) => `${name} を開く / ダウンロード`,
+    pasteHint: 'スクリーンショット貼付・ファイルドロップ対応',
+    uploadFailed: 'ファイルの添付に失敗しました',
+  },
+  markdownImport: {
+    title: 'Markdown を貼付 / インポート',
+    closeAria: 'Markdown インポートを閉じる',
+    description:
+      'Markdown のチェックリストや箇条書きを貼り付けられます。@YYYY-MM-DD、@+2h、#1 優先順位、[x] 完了、インデント詳細に対応。',
+    placeholder:
+      '- [ ] `#1` リリースノート公開 `@2026-12-10 18:00`\n  変更点とスクリーンショットを添付\n- [ ] PR レビュー `@+4h`',
+    loadFile: '.md ファイルを読込',
+    previewSummary: (count, queued, withDetails) =>
+      `${count} 件のタスクを検出${queued > 0 ? ` · 優先 ${queued} 件` : ''}${withDetails > 0 ? ` · 詳細あり ${withDetails} 件` : ''}`,
+    emptyPreview: '上に Markdown リストを貼り付けるとプレビューが表示されます。',
+    modeAppend: '現在の予定に追加',
+    modeReplace: '現在の予定を置換',
+    cancel: 'キャンセル',
+    confirmImport: (count) => `${count} 件をインポート`,
+    importedToast: (count, replaced) =>
+      replaced
+        ? `Markdown から ${count} 件で置換しました`
+        : `Markdown から ${count} 件を追加インポートしました`,
   },
   queueMenu: {
     badgeTitle: 'クリックで順位変更または解除',

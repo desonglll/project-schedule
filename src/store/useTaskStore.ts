@@ -5,6 +5,7 @@ import {
   syncRemoteTasks,
   updateRemoteStorageLocation,
 } from '@/api/scheduleApi';
+import { parseScheduleFromMarkdown } from '@/domain/markdownSchedule';
 import {
   addTaskWithQueueHandling,
   jumpTaskInQueue,
@@ -43,6 +44,10 @@ function tToast() {
 
 function tStorage() {
   return getMessages(useLocaleStore.getState().locale).storage;
+}
+
+function tMarkdownImport() {
+  return getMessages(useLocaleStore.getState().locale).markdownImport;
 }
 
 export type StorageSyncMode = 'local' | 'file' | 'api';
@@ -86,6 +91,7 @@ interface TaskStoreState {
   setFilter: (filter: TaskFilter) => void;
   setSearchQuery: (query: string) => void;
   importTasksJson: (rawJson: string) => number;
+  importTasksMarkdown: (rawMarkdown: string, mode?: 'append' | 'replace') => number;
   resetToStarterTasks: () => void;
   undoLastAction: () => void;
   dismissToast: () => void;
@@ -471,6 +477,26 @@ export const useTaskStore = create<TaskStoreState>((set, get) => ({
       toast: makeToast(tToast().importedTasks(imported.length), { tone: 'success', canUndo: true }),
     });
     return imported.length;
+  },
+
+  importTasksMarkdown: (rawMarkdown, mode = 'append') => {
+    const prevTasks = get().tasks;
+    const parsed = parseScheduleFromMarkdown(rawMarkdown);
+    if (parsed.length === 0) {
+      return 0;
+    }
+    const nextTasks = mode === 'replace' ? parsed : normalizeQueueOrders([...prevTasks, ...parsed]);
+    const lastSavedAt = persistAndStamp(nextTasks, get().filter);
+    set({
+      tasks: nextTasks,
+      lastSavedAt,
+      undoSnapshot: prevTasks,
+      toast: makeToast(tMarkdownImport().importedToast(parsed.length, mode === 'replace'), {
+        tone: 'success',
+        canUndo: true,
+      }),
+    });
+    return parsed.length;
   },
 
   resetToStarterTasks: () => {

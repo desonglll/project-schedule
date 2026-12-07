@@ -1,13 +1,30 @@
-import { AlertCircle, Download, MoreHorizontal, RotateCcw, Upload } from 'lucide-react';
+import {
+  AlertCircle,
+  ClipboardCopy,
+  ClipboardPaste,
+  Download,
+  FileDown,
+  FolderDown,
+  MoreHorizontal,
+  RotateCcw,
+  Upload,
+} from 'lucide-react';
 import { type ChangeEvent, useEffect, useRef, useState } from 'react';
 import { describeDeadline, formatLocalIsoDate } from '@/domain/deadline';
+import { buildMarkdownExportBundle } from '@/domain/markdownSchedule';
 import { isTaskCompleted, isTaskQueued, type ScheduleTask, type TaskFilter } from '@/domain/task';
 import { formatHeaderDate } from '@/i18n';
 import { useI18n } from '@/i18n/useI18n';
+import {
+  downloadMarkdownExport,
+  exportMarkdownToLocalFolder,
+  supportsDirectoryExport,
+} from '@/storage/markdownExportClient';
 import { serializeTasksForExport } from '@/storage/taskStorage';
 import type { StorageSource, StorageSyncMode } from '@/store/useTaskStore';
 import { AppearanceMenu } from './AppearanceMenu';
 import { LanguageMenu } from './LanguageMenu';
+import { MarkdownImportModal } from './MarkdownImportModal';
 import { StorageStatusPopover } from './StorageStatusPopover';
 
 interface ScheduleHeaderProps {
@@ -22,6 +39,7 @@ interface ScheduleHeaderProps {
   onLinkOpenFile: () => Promise<boolean>;
   onUnlinkFile: () => void;
   onImportJson: (rawJson: string) => number;
+  onImportMarkdown: (rawMarkdown: string, mode?: 'append' | 'replace') => number;
   onResetStarter: () => void;
   onSelectFilter: (filter: TaskFilter) => void;
   onNotify: (message: string, tone?: 'default' | 'success' | 'warning') => void;
@@ -39,14 +57,17 @@ export function ScheduleHeader({
   onLinkOpenFile,
   onUnlinkFile,
   onImportJson,
+  onImportMarkdown,
   onResetStarter,
   onSelectFilter,
   onNotify,
 }: ScheduleHeaderProps) {
   const { locale, t } = useI18n();
   const [menuOpen, setMenuOpen] = useState(false);
+  const [mdImportOpen, setMdImportOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const canExportFolder = supportsDirectoryExport();
 
   const todayIso = formatLocalIsoDate(now);
   const todayFormatted = formatHeaderDate(now, locale);
@@ -94,6 +115,38 @@ export function ScheduleHeader({
     URL.revokeObjectURL(url);
     setMenuOpen(false);
     onNotify(t.header.exportSuccess, 'success');
+  };
+
+  const handleExportMarkdown = async () => {
+    setMenuOpen(false);
+    const res = await downloadMarkdownExport(tasks, now);
+    onNotify(t.header.exportMarkdownSuccess(res.attachmentCount, res.kind === 'zip'), 'success');
+  };
+
+  const handleExportMarkdownFolder = async () => {
+    setMenuOpen(false);
+    try {
+      const res = await exportMarkdownToLocalFolder(tasks, now);
+      if (res) {
+        onNotify(t.header.exportFolderSuccess(res.fileName, res.attachmentCount), 'success');
+      }
+    } catch (error) {
+      if (error instanceof DOMException && error.name === 'AbortError') {
+        return;
+      }
+      onNotify(error instanceof Error ? error.message : t.header.importError, 'warning');
+    }
+  };
+
+  const handleCopyMarkdown = async () => {
+    setMenuOpen(false);
+    const bundle = buildMarkdownExportBundle(tasks, now);
+    try {
+      await navigator.clipboard.writeText(bundle.markdown);
+      onNotify(t.header.copyMarkdownSuccess, 'success');
+    } catch {
+      onNotify(t.header.importError, 'warning');
+    }
   };
 
   const handleImportFile = async (event: ChangeEvent<HTMLInputElement>) => {
@@ -158,14 +211,52 @@ export function ScheduleHeader({
             </button>
 
             {menuOpen && (
-              <div className="animate-popover-enter absolute right-0 top-11 z-30 w-48 rounded-[var(--radius-card)] border border-line bg-surface p-1.5 shadow-[var(--shadow-floating)] sm:top-10">
+              <div className="animate-popover-enter absolute right-0 top-11 z-30 w-60 rounded-[var(--radius-card)] border border-line bg-surface p-1.5 shadow-[var(--shadow-floating)] sm:top-10">
+                <button
+                  type="button"
+                  onClick={() => void handleExportMarkdown()}
+                  className="flex w-full items-center gap-2 rounded-[var(--radius-control)] px-2.5 py-2 text-left text-[var(--text-caption)] text-ink-primary transition-colors hover:bg-surface-hover sm:py-1.5"
+                >
+                  <FileDown className="h-3.5 w-3.5 shrink-0 text-ink-secondary" />
+                  <span className="truncate">{t.header.exportMarkdown}</span>
+                </button>
+                {canExportFolder && (
+                  <button
+                    type="button"
+                    onClick={() => void handleExportMarkdownFolder()}
+                    className="flex w-full items-center gap-2 rounded-[var(--radius-control)] px-2.5 py-2 text-left text-[var(--text-caption)] text-ink-primary transition-colors hover:bg-surface-hover sm:py-1.5"
+                  >
+                    <FolderDown className="h-3.5 w-3.5 shrink-0 text-ink-secondary" />
+                    <span className="truncate">{t.header.exportMarkdownFolder}</span>
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => void handleCopyMarkdown()}
+                  className="flex w-full items-center gap-2 rounded-[var(--radius-control)] px-2.5 py-2 text-left text-[var(--text-caption)] text-ink-primary transition-colors hover:bg-surface-hover sm:py-1.5"
+                >
+                  <ClipboardCopy className="h-3.5 w-3.5 shrink-0 text-ink-secondary" />
+                  <span className="truncate">{t.header.copyMarkdown}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMenuOpen(false);
+                    setMdImportOpen(true);
+                  }}
+                  className="flex w-full items-center gap-2 rounded-[var(--radius-control)] px-2.5 py-2 text-left text-[var(--text-caption)] text-ink-primary transition-colors hover:bg-surface-hover sm:py-1.5"
+                >
+                  <ClipboardPaste className="h-3.5 w-3.5 shrink-0 text-ink-secondary" />
+                  <span className="truncate">{t.header.importMarkdown}</span>
+                </button>
+                <div className="my-1 border-t border-line" />
                 <button
                   type="button"
                   onClick={handleExport}
                   className="flex w-full items-center gap-2 rounded-[var(--radius-control)] px-2.5 py-2 text-left text-[var(--text-caption)] text-ink-primary transition-colors hover:bg-surface-hover sm:py-1.5"
                 >
                   <Download className="h-3.5 w-3.5 shrink-0 text-ink-secondary" />
-                  {t.header.exportJson}
+                  <span className="truncate">{t.header.exportJson}</span>
                 </button>
                 <button
                   type="button"
@@ -173,7 +264,7 @@ export function ScheduleHeader({
                   className="flex w-full items-center gap-2 rounded-[var(--radius-control)] px-2.5 py-2 text-left text-[var(--text-caption)] text-ink-primary transition-colors hover:bg-surface-hover sm:py-1.5"
                 >
                   <Upload className="h-3.5 w-3.5 shrink-0 text-ink-secondary" />
-                  {t.header.importJson}
+                  <span className="truncate">{t.header.importJson}</span>
                 </button>
                 <div className="my-1 border-t border-line" />
                 <button
@@ -182,7 +273,7 @@ export function ScheduleHeader({
                   className="flex w-full items-center gap-2 rounded-[var(--radius-control)] px-2.5 py-2 text-left text-[var(--text-caption)] text-ink-secondary transition-colors hover:bg-surface-hover hover:text-ink-primary sm:py-1.5"
                 >
                   <RotateCcw className="h-3.5 w-3.5 shrink-0" />
-                  {t.header.resetStarter}
+                  <span className="truncate">{t.header.resetStarter}</span>
                 </button>
               </div>
             )}
@@ -235,6 +326,10 @@ export function ScheduleHeader({
           )}
         </div>
       </div>
+
+      {mdImportOpen && (
+        <MarkdownImportModal onImport={onImportMarkdown} onClose={() => setMdImportOpen(false)} />
+      )}
     </header>
   );
 }

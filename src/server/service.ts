@@ -136,7 +136,13 @@ export class ScheduleService {
 
   async updateTask(
     idOrPrefix: string,
-    patch: { title?: string; deadline?: string; status?: TaskStatus },
+    patch: {
+      title?: string;
+      deadline?: string;
+      status?: TaskStatus;
+      details?: string;
+      attachments?: ScheduleTask['attachments'];
+    },
   ): Promise<ScheduleTask> {
     const tasks = await this.store.readTasks();
     const target = resolveTaskOrThrow(tasks, idOrPrefix);
@@ -145,7 +151,16 @@ export class ScheduleService {
 
     let updatedTarget: ScheduleTask;
     try {
-      updatedTarget = applyTaskPatch(target, { title: patch.title, deadline: patch.deadline }, now);
+      updatedTarget = applyTaskPatch(
+        target,
+        {
+          title: patch.title,
+          deadline: patch.deadline,
+          details: patch.details,
+          attachments: patch.attachments,
+        },
+        now,
+      );
       if (patch.status !== undefined) {
         updatedTarget = transitionTaskStatus(updatedTarget, patch.status, nowIso);
       }

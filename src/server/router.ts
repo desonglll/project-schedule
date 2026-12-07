@@ -9,11 +9,24 @@ import { FileTaskStore, inspectDataFileLocation } from './fileStore.ts';
 import { buildOpenApiSpec, renderApiDocsHtml } from './openapi.ts';
 import { ScheduleService, ServiceError } from './service.ts';
 
+const taskAttachmentBodySchema = z.object({
+  id: z.string().min(1),
+  name: z.string().min(1),
+  mimeType: z.string().min(1),
+  size: z.number().int().nonnegative(),
+  url: z.string().min(1),
+  storageFileName: z.string().min(1).optional(),
+  dataUrl: z.string().optional(),
+  createdAt: z.string().min(1),
+});
+
 const createTaskBodySchema = z.object({
   title: z.string().min(1, '标题不能为空'),
   deadline: z.string().min(1, '截止时间不能为空'),
   status: z.enum(['todo', 'in_progress']).optional(),
   jumpToFront: z.boolean().optional(),
+  details: z.string().optional(),
+  attachments: z.array(taskAttachmentBodySchema).optional(),
 });
 
 const updateTaskBodySchema = z
@@ -21,11 +34,24 @@ const updateTaskBodySchema = z
     title: z.string().min(1).optional(),
     deadline: z.string().min(1).optional(),
     status: z.enum(TASK_STATUSES).optional(),
+    details: z.string().optional(),
+    attachments: z.array(taskAttachmentBodySchema).optional(),
   })
   .refine(
-    (data) => data.title !== undefined || data.deadline !== undefined || data.status !== undefined,
-    '至少需要提供一个要更新的字段（title / deadline / status）',
+    (data) =>
+      data.title !== undefined ||
+      data.deadline !== undefined ||
+      data.status !== undefined ||
+      data.details !== undefined ||
+      data.attachments !== undefined,
+    '至少需要提供一个要更新的字段（title / deadline / status / details / attachments）',
   );
+
+const uploadAttachmentBodySchema = z.object({
+  name: z.string().min(1),
+  mimeType: z.string().min(1).optional(),
+  dataBase64: z.string().min(1),
+});
 
 const setStatusBodySchema = z.object({
   status: z.enum(TASK_STATUSES),
@@ -51,6 +77,8 @@ const syncTasksBodySchema = z.object({
       status: z.enum(TASK_STATUSES),
       previousActiveStatus: z.enum(['todo', 'in_progress']),
       queueOrder: z.number().int().nonnegative().nullable(),
+      details: z.string().optional(),
+      attachments: z.array(taskAttachmentBodySchema).optional(),
       createdAt: z.string().min(1),
       updatedAt: z.string().min(1),
       completedAt: z.string().nullable(),
@@ -63,7 +91,7 @@ const updateStorageBodySchema = z.object({
   migrate: z.boolean().optional(),
 });
 
-const MAX_BODY_BYTES = 1024 * 1024;
+const MAX_BODY_BYTES = 16 * 1024 * 1024;
 
 const STATIC_MIME_TYPES: Record<string, string> = {
   '.html': 'text/html; charset=utf-8',
@@ -72,6 +100,13 @@ const STATIC_MIME_TYPES: Record<string, string> = {
   '.json': 'application/json; charset=utf-8',
   '.svg': 'image/svg+xml',
   '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.gif': 'image/gif',
+  '.webp': 'image/webp',
+  '.pdf': 'application/pdf',
+  '.txt': 'text/plain; charset=utf-8',
+  '.md': 'text/markdown; charset=utf-8',
   '.ico': 'image/x-icon',
 };
 
@@ -226,6 +261,40 @@ export function createScheduleServer(options: { dataFile?: string; webDir?: stri
           });
           return;
         }
+      }
+
+      if (method === 'POST' && pathname === '/api/v1/attachments') {
+        const body = parseOrThrow(uploadAttachmentBodySchema, await readJsonBody(req));
+        const base64Clean = body.dataBase64.replace(/^data:[^;]+;base64,/, '');
+        const bytes = Buffer.from(base64Clean, 'base64');
+        const attachment = await store.saveAttachment({
+          name: body.name,
+          mimeType: body.mimeType ?? 'application/octet-stream',
+          bytes,
+        });
+        sendJson(res, 201, { attachment });
+        return;
+      }
+
+      const attachmentGetMatch = /^\/api\/v1\/attachments\/([^/]+)$/.exec(pathname);
+      if (method === 'GET' && attachmentGetMatch) {
+        const fileName = decodeURIComponent(attachmentGetMatch[1] ?? '');
+        const bytes = await store.readAttachmentBytes(fileName);
+        if (!bytes) {
+          sendJson(res, 404, {
+            error: { code: 'ATTACHMENT_NOT_FOUND', message: `附件不存在：${fileName}` },
+          });
+          return;
+        }
+        const ext = path.extname(fileName).toLowerCase();
+        const contentType = STATIC_MIME_TYPES[ext] ?? 'application/octet-stream';
+        res.writeHead(200, {
+          'Content-Type': contentType,
+          'Access-Control-Allow-Origin': '*',
+          'Cache-Control': 'public, max-age=31536000, immutable',
+        });
+        res.end(bytes);
+        return;
       }
 
       if (pathname === '/api/v1/tasks') {

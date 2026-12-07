@@ -145,6 +145,23 @@ resolve_data_file_path :: (override_path: string) -> string {
     return resolve_data_file_location(override_path).data_file;
 }
 
+append_attachment_json :: (sb: *String_Builder, a: Task_Attachment, indent: string) {
+    print_to_builder(sb, "%{\n", indent);
+    print_to_builder(sb, "%  \"id\": ", indent); json_append_escaped_string(sb, a.id); append(sb, ",\n");
+    print_to_builder(sb, "%  \"name\": ", indent); json_append_escaped_string(sb, a.name); append(sb, ",\n");
+    print_to_builder(sb, "%  \"mimeType\": ", indent); json_append_escaped_string(sb, a.mime_type); append(sb, ",\n");
+    print_to_builder(sb, "%  \"size\": %,\n", indent, a.size);
+    print_to_builder(sb, "%  \"url\": ", indent); json_append_escaped_string(sb, a.url); append(sb, ",\n");
+    if a.has_storage_file {
+        print_to_builder(sb, "%  \"storageFileName\": ", indent); json_append_escaped_string(sb, a.storage_file_name); append(sb, ",\n");
+    }
+    if a.has_data_url {
+        print_to_builder(sb, "%  \"dataUrl\": ", indent); json_append_escaped_string(sb, a.data_url); append(sb, ",\n");
+    }
+    print_to_builder(sb, "%  \"createdAt\": ", indent); json_append_escaped_string(sb, a.created_at); append(sb, "\n");
+    print_to_builder(sb, "%}", indent);
+}
+
 append_task_json :: (sb: *String_Builder, t: Schedule_Task, indent: string) {
     print_to_builder(sb, "%{\n", indent);
     print_to_builder(sb, "%  \"id\": ", indent);
@@ -166,6 +183,23 @@ append_task_json :: (sb: *String_Builder, t: Schedule_Task, indent: string) {
         print_to_builder(sb, "%  \"queueOrder\": %,\n", indent, t.queue_order);
     } else {
         print_to_builder(sb, "%  \"queueOrder\": null,\n", indent);
+    }
+
+    if t.has_details && t.details.count > 0 {
+        print_to_builder(sb, "%  \"details\": ", indent);
+        json_append_escaped_string(sb, t.details);
+        append(sb, ",\n");
+    }
+
+    if t.attachments.count > 0 {
+        print_to_builder(sb, "%  \"attachments\": [\n", indent);
+        att_indent := sprint("%    ", indent);
+        for t.attachments {
+            append_attachment_json(sb, it, att_indent);
+            if it_index < t.attachments.count - 1 append(sb, ",");
+            append(sb, "\n");
+        }
+        print_to_builder(sb, "%  ],\n", indent);
     }
 
     print_to_builder(sb, "%  \"createdAt\": ", indent);
@@ -224,6 +258,45 @@ parse_task_from_json :: (v: *Json_Value, now_ms: s64, tz_offset_min: s64) -> Sch
     if comp && comp.kind == .STRING && comp.string_value.count > 0 {
         t.has_completed_at = true;
         t.completed_at = comp.string_value;
+    }
+
+    det := json_get(v, "details");
+    if det && det.kind == .STRING && det.string_value.count > 0 {
+        t.has_details = true;
+        t.details = det.string_value;
+    }
+
+    atts := json_get(v, "attachments");
+    if atts && atts.kind == .ARRAY {
+        for atts.array_values {
+            if !it || it.kind != .OBJECT continue;
+            aid, aok1 := json_get_string(it, "id");
+            aname, aok2 := json_get_string(it, "name");
+            amime, aok3 := json_get_string(it, "mimeType");
+            aurl, aok4 := json_get_string(it, "url");
+            acreated, aok5 := json_get_string(it, "createdAt");
+            asize := json_get(it, "size");
+            if !aok1 || !aok2 || !aok3 || !aok4 || !aok5 || !asize || asize.kind != .NUMBER continue;
+            att := Task_Attachment.{
+                id = aid,
+                name = aname,
+                mime_type = amime,
+                size = asize.number_value,
+                url = aurl,
+                created_at = acreated,
+            };
+            sfn, sfn_ok := json_get_string(it, "storageFileName");
+            if sfn_ok && sfn.count > 0 {
+                att.has_storage_file = true;
+                att.storage_file_name = sfn;
+            }
+            durl, durl_ok := json_get_string(it, "dataUrl");
+            if durl_ok && durl.count > 0 {
+                att.has_data_url = true;
+                att.data_url = durl;
+            }
+            array_add(*t.attachments, att);
+        }
     }
 
     return t, true;

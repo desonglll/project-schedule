@@ -35,10 +35,17 @@ export interface MessageCatalog {
     queuedPill: string;
     urgentPill: string;
     dataMenuAria: string;
+    exportMarkdown: string;
+    exportMarkdownFolder: string;
+    copyMarkdown: string;
+    importMarkdown: string;
     exportJson: string;
     importJson: string;
     resetStarter: string;
     exportSuccess: string;
+    exportMarkdownSuccess: (attachmentCount: number, isZip: boolean) => string;
+    exportFolderSuccess: (fileName: string, attachmentCount: number) => string;
+    copyMarkdownSuccess: string;
     importError: string;
   };
   composer: {
@@ -85,6 +92,9 @@ export interface MessageCatalog {
   row: {
     dragAria: string;
     dragTitle: string;
+    expandDetailsAria: string;
+    collapseDetailsAria: string;
+    hasDetailsTitle: string;
     markDoneAria: (title: string) => string;
     markUndoneAria: (title: string) => string;
     editTitleAria: string;
@@ -97,6 +107,39 @@ export interface MessageCatalog {
     jumpTitle: string;
     deleteAria: (title: string) => string;
     deleteTitle: string;
+  };
+  details: {
+    placeholder: string;
+    bold: string;
+    italic: string;
+    code: string;
+    heading: string;
+    bulletList: string;
+    taskList: string;
+    quote: string;
+    insertImage: string;
+    attachFile: string;
+    toggleMarkdownSource: string;
+    sourcePlaceholder: string;
+    attachmentsHeading: (count: number) => string;
+    removeAttachmentAria: (name: string) => string;
+    downloadAttachmentAria: (name: string) => string;
+    pasteHint: string;
+    uploadFailed: string;
+  };
+  markdownImport: {
+    title: string;
+    closeAria: string;
+    description: string;
+    placeholder: string;
+    loadFile: string;
+    previewSummary: (count: number, queued: number, withDetails: number) => string;
+    emptyPreview: string;
+    modeAppend: string;
+    modeReplace: string;
+    cancel: string;
+    confirmImport: (count: number) => string;
+    importedToast: (count: number, replaced: boolean) => string;
   };
   queueMenu: {
     badgeTitle: string;

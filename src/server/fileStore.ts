@@ -5,7 +5,14 @@ import path from 'node:path';
 import { z } from 'zod';
 import { isValidDeadline, normalizeDeadlineInput } from '../domain/deadline.ts';
 import { normalizeQueueOrders } from '../domain/scheduleSort.ts';
-import { createStarterTasks, type ScheduleTask, TASK_STATUSES } from '../domain/task.ts';
+import {
+  createStarterTasks,
+  createTaskId,
+  type ScheduleTask,
+  sanitizeAttachmentFileName,
+  TASK_STATUSES,
+  type TaskAttachment,
+} from '../domain/task.ts';
 import {
   STANDARD_CONFIG_FILE_NAME,
   STANDARD_DATA_DIR_NAME,
@@ -27,6 +34,17 @@ export interface DataFileInfo extends DataFileResolution {
   taskCount: number;
 }
 
+const taskAttachmentSchema = z.object({
+  id: z.string().min(1),
+  name: z.string().min(1),
+  mimeType: z.string().min(1),
+  size: z.number().int().nonnegative(),
+  url: z.string().min(1),
+  storageFileName: z.string().min(1).optional(),
+  dataUrl: z.string().optional(),
+  createdAt: z.string().min(1),
+});
+
 const scheduleTaskSchema = z.object({
   id: z.string().min(1),
   title: z.string().min(1),
@@ -37,6 +55,8 @@ const scheduleTaskSchema = z.object({
   status: z.enum(TASK_STATUSES),
   previousActiveStatus: z.enum(['todo', 'in_progress']),
   queueOrder: z.number().int().nonnegative().nullable(),
+  details: z.string().optional(),
+  attachments: z.array(taskAttachmentSchema).optional(),
   createdAt: z.string().min(1),
   updatedAt: z.string().min(1),
   completedAt: z.string().nullable(),
@@ -297,6 +317,53 @@ export class FileTaskStore {
     const starter = createStarterTasks();
     await this.writeTasks(starter);
     return starter;
+  }
+
+  getAttachmentsDir(): string {
+    return path.join(path.dirname(this.filePath), 'attachments');
+  }
+
+  async saveAttachment(input: {
+    name: string;
+    mimeType: string;
+    bytes: Uint8Array;
+  }): Promise<TaskAttachment> {
+    const id = `att-${createTaskId().slice(0, 12)}`;
+    const safeName = sanitizeAttachmentFileName(input.name);
+    const storageFileName = `${id}-${safeName}`;
+    const attachmentsDir = this.getAttachmentsDir();
+    await mkdir(attachmentsDir, { recursive: true });
+
+    const destPath = path.join(attachmentsDir, storageFileName);
+    const tempPath = `${destPath}.${process.pid}.${Date.now()}.tmp`;
+    await writeFile(tempPath, input.bytes);
+    await rename(tempPath, destPath);
+
+    return {
+      id,
+      name: safeName,
+      mimeType: input.mimeType || 'application/octet-stream',
+      size: input.bytes.byteLength,
+      url: `/api/v1/attachments/${encodeURIComponent(storageFileName)}`,
+      storageFileName,
+      createdAt: new Date().toISOString(),
+    };
+  }
+
+  async readAttachmentBytes(storageFileName: string): Promise<Buffer | null> {
+    const cleanName = path.basename(storageFileName);
+    if (!cleanName || cleanName !== storageFileName || cleanName.includes('..')) {
+      return null;
+    }
+    const targetPath = path.join(this.getAttachmentsDir(), cleanName);
+    try {
+      return await readFile(targetPath);
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
+        return null;
+      }
+      throw error;
+    }
   }
 
   async writeTasks(tasks: readonly ScheduleTask[]): Promise<ScheduleTask[]> {

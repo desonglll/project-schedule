@@ -18,11 +18,24 @@ export const enMessages: MessageCatalog = {
     queuedPill: 'Queued',
     urgentPill: 'Today / Overdue',
     dataMenuAria: 'Data management options',
+    exportMarkdown: 'Export Markdown',
+    exportMarkdownFolder: 'Export Markdown + files to folder…',
+    copyMarkdown: 'Copy Markdown',
+    importMarkdown: 'Paste / Import Markdown…',
     exportJson: 'Export JSON backup',
     importJson: 'Import JSON backup',
     resetStarter: 'Reset sample tasks',
     exportSuccess: 'Exported schedule JSON backup',
-    importError: 'Import failed — please check JSON format',
+    exportMarkdownSuccess: (attachmentCount, isZip) =>
+      isZip
+        ? `Exported Markdown + ${attachmentCount} attachment${attachmentCount === 1 ? '' : 's'} (.zip)`
+        : 'Exported schedule Markdown (.md)',
+    exportFolderSuccess: (fileName, attachmentCount) =>
+      attachmentCount > 0
+        ? `Saved ${fileName} and copied ${attachmentCount} attachment${attachmentCount === 1 ? '' : 's'}`
+        : `Saved ${fileName}`,
+    copyMarkdownSuccess: 'Copied schedule as Markdown',
+    importError: 'Import failed — please check file format',
   },
   composer: {
     placeholder: 'Add a scheduled task…',
@@ -78,6 +91,9 @@ export const enMessages: MessageCatalog = {
   row: {
     dragAria: 'Drag to reorder task',
     dragTitle: 'Drag to jump queue, reorder, or restore schedule',
+    expandDetailsAria: 'Expand task details',
+    collapseDetailsAria: 'Collapse task details',
+    hasDetailsTitle: 'Has Markdown details or attachments',
     markDoneAria: (title) => `Mark "${title}" as done`,
     markUndoneAria: (title) => `Mark "${title}" as not done`,
     editTitleAria: 'Edit task title',
@@ -90,6 +106,46 @@ export const enMessages: MessageCatalog = {
     jumpTitle: 'Jump to #1 in priority queue',
     deleteAria: (title) => `Delete "${title}"`,
     deleteTitle: 'Delete task (undoable)',
+  },
+  details: {
+    placeholder:
+      'Write notes in Markdown (# heading, - [ ] checklist, **bold**) or paste/drop images…',
+    bold: 'Bold',
+    italic: 'Italic',
+    code: 'Inline code',
+    heading: 'Heading',
+    bulletList: 'Bullet list',
+    taskList: 'Checklist',
+    quote: 'Quote',
+    insertImage: 'Insert image',
+    attachFile: 'Attach file',
+    toggleMarkdownSource: 'Toggle raw Markdown',
+    sourcePlaceholder: 'Write raw Markdown…',
+    attachmentsHeading: (count) => `Attachments (${count})`,
+    removeAttachmentAria: (name) => `Remove attachment ${name}`,
+    downloadAttachmentAria: (name) => `Open or download ${name}`,
+    pasteHint: 'Paste screenshots or drop files',
+    uploadFailed: 'Failed to attach file',
+  },
+  markdownImport: {
+    title: 'Paste / Import Markdown',
+    closeAria: 'Close Markdown import dialog',
+    description:
+      'Paste any Markdown checklist, bullet list, or exported schedule. Supports @YYYY-MM-DD, @+2h, #1 queue rank, [x] done, and indented details.',
+    placeholder:
+      '- [ ] `#1` Ship release notes `@2026-12-10 18:00`\n  Include changelog and screenshots\n- [ ] Review PRs `@+4h`\n- [x] Fix layout overflow',
+    loadFile: 'Load .md file',
+    previewSummary: (count, queued, withDetails) =>
+      `Detected ${count} ${count === 1 ? 'task' : 'tasks'}${queued > 0 ? ` · ${queued} queued` : ''}${withDetails > 0 ? ` · ${withDetails} with details` : ''}`,
+    emptyPreview: 'Paste Markdown bullet or checklist items above to preview.',
+    modeAppend: 'Append to schedule',
+    modeReplace: 'Replace schedule',
+    cancel: 'Cancel',
+    confirmImport: (count) => `Import ${count} ${count === 1 ? 'task' : 'tasks'}`,
+    importedToast: (count, replaced) =>
+      replaced
+        ? `Replaced schedule with ${count} Markdown ${count === 1 ? 'task' : 'tasks'}`
+        : `Imported ${count} Markdown ${count === 1 ? 'task' : 'tasks'}`,
   },
   queueMenu: {
     badgeTitle: 'Click to adjust priority rank or release',

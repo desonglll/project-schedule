@@ -14,6 +14,17 @@ export const STORAGE_SCHEMA_VERSION = 1;
 
 const TASK_FILTERS = ['all', 'active', 'in_progress', 'todo', 'done'] as const;
 
+const taskAttachmentSchema = z.object({
+  id: z.string().min(1),
+  name: z.string().min(1),
+  mimeType: z.string().min(1),
+  size: z.number().int().nonnegative(),
+  url: z.string().min(1),
+  storageFileName: z.string().min(1).optional(),
+  dataUrl: z.string().optional(),
+  createdAt: z.string().min(1),
+});
+
 const scheduleTaskSchema = z.object({
   id: z.string().min(1),
   title: z.string().min(1),
@@ -24,6 +35,8 @@ const scheduleTaskSchema = z.object({
   status: z.enum(TASK_STATUSES),
   previousActiveStatus: z.enum(['todo', 'in_progress']),
   queueOrder: z.number().int().nonnegative().nullable(),
+  details: z.string().optional(),
+  attachments: z.array(taskAttachmentSchema).optional(),
   createdAt: z.string().min(1),
   updatedAt: z.string().min(1),
   completedAt: z.string().nullable(),

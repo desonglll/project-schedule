@@ -18,11 +18,24 @@ export const zhCNMessages: MessageCatalog = {
     queuedPill: '插队中',
     urgentPill: '今日/逾期',
     dataMenuAria: '数据管理选项',
+    exportMarkdown: '导出 Markdown',
+    exportMarkdownFolder: '导出 Markdown + 附件到文件夹…',
+    copyMarkdown: '复制 Markdown',
+    importMarkdown: '粘贴 / 导入 Markdown…',
     exportJson: '导出备份 JSON',
     importJson: '导入备份 JSON',
     resetStarter: '恢复示例数据',
     exportSuccess: '已导出排期备份 JSON',
-    importError: '导入失败，请检查 JSON 格式',
+    exportMarkdownSuccess: (attachmentCount, isZip) =>
+      isZip
+        ? `已导出 Markdown 与 ${attachmentCount} 个附件（.zip 打包）`
+        : '已导出排期 Markdown（.md）',
+    exportFolderSuccess: (fileName, attachmentCount) =>
+      attachmentCount > 0
+        ? `已写入 ${fileName} 并复制 ${attachmentCount} 个附件文件`
+        : `已写入 ${fileName}`,
+    copyMarkdownSuccess: '已复制排期 Markdown 到剪贴板',
+    importError: '导入失败，请检查文件格式',
   },
   composer: {
     placeholder: '新增排期任务…',
@@ -78,6 +91,9 @@ export const zhCNMessages: MessageCatalog = {
   row: {
     dragAria: '拖拽调整任务顺位',
     dragTitle: '按住拖拽可插队、调整顺位或恢复排期',
+    expandDetailsAria: '展开任务详情',
+    collapseDetailsAria: '收起任务详情',
+    hasDetailsTitle: '包含 Markdown 详情或附件',
     markDoneAria: (title) => `将「${title}」标记为已完成`,
     markUndoneAria: (title) => `将「${title}」标记为未完成`,
     editTitleAria: '编辑任务标题',
@@ -90,6 +106,46 @@ export const zhCNMessages: MessageCatalog = {
     jumpTitle: '置顶插队到优先队列首位',
     deleteAria: (title) => `删除「${title}」`,
     deleteTitle: '删除任务（支持撤销）',
+  },
+  details: {
+    placeholder:
+      '输入 Markdown 详情（支持 # 标题、- [ ] 待办、**加粗**），或直接粘贴截图 / 拖入文件…',
+    bold: '加粗',
+    italic: '斜体',
+    code: '行内代码',
+    heading: '标题',
+    bulletList: '无序列表',
+    taskList: '子待办',
+    quote: '引用',
+    insertImage: '插入图片',
+    attachFile: '添加附件',
+    toggleMarkdownSource: '切换 Markdown 源码',
+    sourcePlaceholder: '编辑 Markdown 源码…',
+    attachmentsHeading: (count) => `附件 (${count})`,
+    removeAttachmentAria: (name) => `移除附件 ${name}`,
+    downloadAttachmentAria: (name) => `查看或下载 ${name}`,
+    pasteHint: '支持粘贴截图或拖入文件',
+    uploadFailed: '添加附件失败',
+  },
+  markdownImport: {
+    title: '粘贴 / 导入 Markdown',
+    closeAria: '关闭 Markdown 导入窗口',
+    description:
+      '支持直接粘贴任意 Markdown 清单或本工具导出的文档。自动识别 @YYYY-MM-DD、@+2h、#1 插队、[x] 已完成，以及缩进的任务详情。',
+    placeholder:
+      '- [ ] `#1` 完成版本发布说明 `@2026-12-10 18:00`\n  附带更新日志与截图\n- [ ] 评审 PR `@+4h`\n- [x] 修复弹窗溢出',
+    loadFile: '选择 .md 文件',
+    previewSummary: (count, queued, withDetails) =>
+      `已识别 ${count} 条任务${queued > 0 ? ` · ${queued} 条插队` : ''}${withDetails > 0 ? ` · ${withDetails} 条含详情` : ''}`,
+    emptyPreview: '在上方粘贴 Markdown 列表或待办项即可实时预览。',
+    modeAppend: '追加到当前排期',
+    modeReplace: '覆盖当前排期',
+    cancel: '取消',
+    confirmImport: (count) => `导入 ${count} 条任务`,
+    importedToast: (count, replaced) =>
+      replaced
+        ? `已用 Markdown 覆盖导入 ${count} 条任务`
+        : `已从 Markdown 追加导入 ${count} 条任务`,
   },
   queueMenu: {
     badgeTitle: '点击调整插队顺位或取消插队',

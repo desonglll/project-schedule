@@ -1,6 +1,11 @@
-import { writeFile } from 'node:fs/promises';
+import { copyFile, mkdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
+import {
+  buildMarkdownExportBundle,
+  parseScheduleFromMarkdown,
+} from '../domain/markdownSchedule.ts';
+import { normalizeQueueOrders } from '../domain/scheduleSort.ts';
 import type { ScheduleTask, TaskFilter, TaskStatus } from '../domain/task.ts';
 import { APP_NAME, APP_VERSION, CLI_NAME } from '../domain/version.ts';
 import { FileTaskStore, inspectDataFileLocation } from '../server/fileStore.ts';
@@ -77,6 +82,7 @@ export async function runCli(
         jump: { type: 'boolean', short: 'j' },
         position: { type: 'string', short: 'p' },
         out: { type: 'string', short: 'o' },
+        replace: { type: 'boolean' },
         port: { type: 'string' },
         host: { type: 'string' },
       },
@@ -523,6 +529,116 @@ export async function runCli(
             `Exists:    ${info.exists ? `yes (${info.taskCount} tasks)` : 'no (will initialize on first command)'}`,
             'Set path:  sch path set <path>  |  sch path reset',
           ].join('\n'),
+        );
+        return 0;
+      }
+
+      case 'export': {
+        const format = (positionals[1] ?? 'md').toLowerCase();
+        if (format !== 'md' && format !== 'markdown') {
+          throw new ServiceError('VALIDATION_ERROR', '仅支持导出格式：md / markdown', 400);
+        }
+        const tasks = runtime.apiUrl
+          ? (await callRemoteApi<{ tasks: ScheduleTask[] }>(runtime.apiUrl, '/api/v1/tasks')).tasks
+          : await service.listTasks();
+        const bundle = buildMarkdownExportBundle(tasks);
+        const rawOut = typeof values.out === 'string' ? values.out.trim() : '';
+
+        if (!rawOut) {
+          if (runtime.json) {
+            runtime.stdout(
+              JSON.stringify(
+                {
+                  markdown: bundle.markdown,
+                  attachmentCount: bundle.attachments.length,
+                },
+                null,
+                2,
+              ),
+            );
+          } else {
+            runtime.stdout(bundle.markdown.trimEnd());
+          }
+          return 0;
+        }
+
+        const resolvedOut = path.resolve(rawOut);
+        const isMdFile = /\.(?:md|markdown)$/i.test(resolvedOut);
+        const mdPath = isMdFile ? resolvedOut : path.join(resolvedOut, 'schedule.md');
+        const outDir = path.dirname(mdPath);
+        await mkdir(outDir, { recursive: true });
+        await writeFile(mdPath, bundle.markdown, 'utf8');
+
+        const copiedFiles: string[] = [];
+        if (bundle.attachments.length > 0) {
+          const attOutDir = path.join(outDir, 'attachments');
+          await mkdir(attOutDir, { recursive: true });
+          const sourceAttDir = service.store.getAttachmentsDir();
+          for (const item of bundle.attachments) {
+            const destPath = path.join(attOutDir, item.fileName);
+            if (item.attachment.storageFileName) {
+              const srcPath = path.join(
+                sourceAttDir,
+                path.basename(item.attachment.storageFileName),
+              );
+              try {
+                await copyFile(srcPath, destPath);
+                copiedFiles.push(destPath);
+                continue;
+              } catch {
+                // Fall through to dataUrl decoding if file not found on disk
+              }
+            }
+            const rawDataUrl =
+              item.attachment.dataUrl ??
+              (item.attachment.url.startsWith('data:') ? item.attachment.url : '');
+            if (rawDataUrl) {
+              const commaIdx = rawDataUrl.indexOf(',');
+              if (commaIdx !== -1) {
+                const body = rawDataUrl.slice(commaIdx + 1);
+                const buf = rawDataUrl.slice(0, commaIdx).includes(';base64')
+                  ? Buffer.from(body, 'base64')
+                  : Buffer.from(decodeURIComponent(body), 'utf8');
+                await writeFile(destPath, buf);
+                copiedFiles.push(destPath);
+              }
+            }
+          }
+        }
+
+        emit(
+          { ok: true, markdownFile: mdPath, copiedAttachments: copiedFiles },
+          `已导出 Markdown：${mdPath}${copiedFiles.length > 0 ? `（已复制 ${copiedFiles.length} 个附件至 ${path.join(outDir, 'attachments')}）` : ''}`,
+        );
+        return 0;
+      }
+
+      case 'import': {
+        const format = (positionals[1] ?? 'md').toLowerCase();
+        if (format !== 'md' && format !== 'markdown') {
+          throw new ServiceError('VALIDATION_ERROR', '仅支持导入格式：md / markdown', 400);
+        }
+        const filePath = requireArg(positionals[2], 'markdown-file-path');
+        const rawMd = await readFile(path.resolve(filePath), 'utf8');
+        const parsed = parseScheduleFromMarkdown(rawMd);
+        const replace = Boolean(values.replace);
+        const existing = runtime.apiUrl
+          ? (await callRemoteApi<{ tasks: ScheduleTask[] }>(runtime.apiUrl, '/api/v1/tasks')).tasks
+          : await service.store.readTasks();
+        const nextTasks = replace ? parsed : normalizeQueueOrders([...existing, ...parsed]);
+
+        const saved = runtime.apiUrl
+          ? (
+              await callRemoteApi<{ tasks: ScheduleTask[] }>(runtime.apiUrl, '/api/v1/tasks/sync', {
+                method: 'PUT',
+                body: JSON.stringify({ tasks: nextTasks }),
+              })
+            ).tasks
+          : await service.replaceAllTasks(nextTasks);
+
+        emit(
+          { importedCount: parsed.length, totalCount: saved.length, replaced: replace },
+          `已从 Markdown ${replace ? '覆盖' : '追加'}导入 ${parsed.length} 条任务（当前共 ${saved.length} 条）`,
         );
         return 0;
       }
