@@ -105,6 +105,7 @@ jobs:
         run: |
           node scripts/bump-version.mjs "${{ steps.version.outputs.version }}"
           node src/cli/main.ts openapi --out openapi.json
+          bun run format
 
       - name: Verify before release
         run: |
