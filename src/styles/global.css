@@ -22,6 +22,17 @@
     font-family: inherit;
   }
 
+  button:not(:disabled),
+  [role="button"]:not([aria-disabled="true"]),
+  input[type="date"]:not(:disabled),
+  input[type="checkbox"]:not(:disabled) {
+    cursor: pointer;
+  }
+
+  button:disabled {
+    cursor: not-allowed;
+  }
+
   :focus-visible {
     outline: 2px solid var(--color-progress-fg);
     outline-offset: 2px;
