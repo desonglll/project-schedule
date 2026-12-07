@@ -119,11 +119,18 @@ main() {
   chmod +x "${TMP_DIR}/${asset}"
   mv "${TMP_DIR}/${asset}" "${INSTALL_DIR}/${BIN_NAME}"
 
+  # Also install built Web UI assets (~280 KB) so `sch --daemon --open` serves the full React app from any directory
+  local web_dir="${HOME}/.project-schedule/web"
+  if curl -fsSL "${base_url}/project-schedule-web.tar.gz" -o "${TMP_DIR}/web.tar.gz" 2>/dev/null; then
+    rm -rf "$web_dir"
+    mkdir -p "$web_dir"
+    tar -xzf "${TMP_DIR}/web.tar.gz" -C "$web_dir"
+    echo "Installed Web UI assets to ${web_dir}"
+  fi
+
   echo "Installed ${BIN_NAME} (${asset}) to ${INSTALL_DIR}/${BIN_NAME}"
   "${INSTALL_DIR}/${BIN_NAME}" --version || true
-  if [[ "$asset" == *"-jai-"* ]]; then
-    echo "Tip: Jai build is ultra-lightweight for task CLI; pass '--bun' to install the full build with 'sch serve --daemon'."
-  fi
+  echo "Quick start: ${BIN_NAME} --daemon --open"
 
   case ":${PATH}:" in
     *":${INSTALL_DIR}:"*) ;;

@@ -6,6 +6,7 @@ File_Utilities :: #import "File_Utilities";
 #import "String";
 System :: #import "System";
 Process :: #import "Process";
+Socket :: #import "Socket";
 #if OS != .WINDOWS {
     POSIX :: #import "POSIX";
 }
@@ -16,6 +17,8 @@ Process :: #import "Process";
 #load "store.jai";
 #load "formatters.jai";
 #load "update.jai";
+#load "server.jai";
+#load "daemon.jai";
 
 Cli_Options :: struct {
     help:           bool;
@@ -25,8 +28,15 @@ Cli_Options :: struct {
     jump:           bool;
     check:          bool;
     force:          bool;
+    daemon:         bool;
+    stop_daemon:    bool;
+    open_browser:   bool;
     has_position:   bool;
     position:       s64;
+    has_port:       bool;
+    port:           s64;
+    host:           string;
+    web_dir:        string;
     data_file:      string;
     filter:         string;
     status:         string;
@@ -58,6 +68,24 @@ parse_cli_args :: (raw_args: [] string) -> Cli_Options {
             opts.check = true;
         } else if arg == "-f" || arg == "--force" {
             opts.force = true;
+        } else if arg == "-D" || arg == "--daemon" {
+            opts.daemon = true;
+        } else if arg == "--stop" {
+            opts.stop_daemon = true;
+        } else if arg == "--open" {
+            opts.open_browser = true;
+        } else if arg == "--port" && i + 1 < raw_args.count {
+            i += 1;
+            pval, pok := string_to_int(raw_args[i]);
+            if !pok || pval <= 0 || pval > 65535 {
+                emit_error_and_exit("VALIDATION_ERROR", "--port 必须是 1-65535 的整数", opts.json);
+            }
+            opts.has_port = true;
+            opts.port = pval;
+        } else if arg == "--host" && i + 1 < raw_args.count {
+            i += 1; opts.host = raw_args[i];
+        } else if arg == "--web" && i + 1 < raw_args.count {
+            i += 1; opts.web_dir = raw_args[i];
         } else if arg == "--data" && i + 1 < raw_args.count {
             i += 1; opts.data_file = raw_args[i];
         } else if arg == "--filter" && i + 1 < raw_args.count {
@@ -158,6 +186,7 @@ main :: () {
     raw_args := get_command_line_arguments();
     opts := parse_cli_args(raw_args);
     cmd := ifx opts.positionals.count > 0 then opts.positionals[0] else "";
+    if cmd.count == 0 && (opts.daemon || opts.stop_daemon) cmd = "serve";
 
     if opts.version || cmd == "version" {
         if opts.json {
@@ -178,6 +207,74 @@ main :: () {
     now_iso := format_utc_iso_from_ms(now_ms);
     loc := resolve_data_file_location(opts.data_file);
     data_file := loc.data_file;
+
+    if cmd == "serve" {
+        sub := ifx opts.positionals.count > 1 then to_lower_copy(opts.positionals[1]) else "";
+        if sub == "status" {
+            emit_daemon_status(opts.json);
+            return;
+        }
+        if sub == "stop" || opts.stop_daemon {
+            stopped, was_running, pid := stop_daemon_process();
+            if opts.json {
+                print("{\"stopped\":%,\"wasRunning\":%,\"pid\":%}\n",
+                    ifx stopped then "true" else "false",
+                    ifx was_running then "true" else "false",
+                    ifx pid > 0 then sprint("%", pid) else "null");
+            } else if stopped {
+                print("已停止后台服务（PID %）\n", pid);
+            } else {
+                print("当前没有运行中的后台服务\n");
+            }
+            return;
+        }
+        if sub == "logs" {
+            emit_daemon_logs(opts.json);
+            return;
+        }
+
+        srv_host := trim(opts.host);
+        if srv_host.count == 0 {
+            eh, ok := get_env_string("HOST");
+            srv_host = ifx ok && trim(eh).count > 0 then trim(eh) else "127.0.0.1";
+        }
+        srv_port: s64 = 3456;
+        if opts.has_port {
+            srv_port = opts.port;
+        } else {
+            ep, ok := get_env_string("PORT");
+            if ok {
+                pv, pok := string_to_int(trim(ep));
+                if pok && pv > 0 && pv <= 65535 srv_port = pv;
+            }
+        }
+
+        rt := Server_Runtime.{
+            host = srv_host,
+            port = srv_port,
+            data_file = loc.data_file,
+            default_file = loc.default_data_file,
+            config_file = loc.config_file,
+            storage_source = loc.source,
+            has_flag_override = trim(opts.data_file).count > 0,
+            web_dir = resolve_web_dist_dir(opts.web_dir),
+        };
+
+        if sub == "restart" {
+            stop_daemon_process();
+            start_daemon_process(*rt, opts.open_browser, opts.json);
+            return;
+        }
+        if opts.daemon || sub == "start" {
+            start_daemon_process(*rt, opts.open_browser, opts.json);
+            return;
+        }
+
+        if opts.open_browser open_url_in_browser(sprint("http://%:%", rt.host, rt.port));
+        ok := run_http_server_blocking(*rt, quiet = false);
+        if !ok exit(1);
+        return;
+    }
 
     if cmd == "path" || cmd == "info" || cmd == "where" {
         sub := ifx opts.positionals.count > 1 then opts.positionals[1] else "";

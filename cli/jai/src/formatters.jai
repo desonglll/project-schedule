@@ -47,24 +47,8 @@ format_stats_text :: (s: Schedule_Stats) -> string {
 encode_single_task_envelope :: (key: string, task: Schedule_Task) -> string {
     sb: String_Builder;
     print_to_builder(*sb, "{\n  \"%\": ", key);
-    // Inline object indented by 2 spaces
-    append(*sb, "{\n");
-    append(*sb, "    \"id\": "); json_append_escaped_string(*sb, task.id); append(*sb, ",\n");
-    append(*sb, "    \"title\": "); json_append_escaped_string(*sb, task.title); append(*sb, ",\n");
-    append(*sb, "    \"deadline\": "); json_append_escaped_string(*sb, task.deadline); append(*sb, ",\n");
-    print_to_builder(*sb, "    \"status\": \"%\",\n", status_to_string(task.status));
-    print_to_builder(*sb, "    \"previousActiveStatus\": \"%\",\n", status_to_string(task.previous_active_status));
-    if task.has_queue_order && task.status != .DONE {
-        print_to_builder(*sb, "    \"queueOrder\": %,\n", task.queue_order);
-    } else {
-        append(*sb, "    \"queueOrder\": null,\n");
-    }
-    append(*sb, "    \"createdAt\": "); json_append_escaped_string(*sb, task.created_at); append(*sb, ",\n");
-    append(*sb, "    \"updatedAt\": "); json_append_escaped_string(*sb, task.updated_at); append(*sb, ",\n");
-    append(*sb, "    \"completedAt\": ");
-    if task.has_completed_at json_append_escaped_string(*sb, task.completed_at);
-    else append(*sb, "null");
-    append(*sb, "\n  }\n}");
+    append_task_json(*sb, task, "  ");
+    append(*sb, "\n}");
     return builder_to_string(*sb);
 }
 
@@ -197,6 +181,8 @@ sch (Jai native) — Project Schedule CLI (项目排期命令行工具，支持�
   clear-completed        清理所有已完成任务
   stats                  查看排期统计摘要
   path [set <p>|reset]   查看、设置或重置自定义数据文件路径（持久化到 config.json）
+  serve                  启动本地 Web UI 与 REST API（--port 3456 --host 127.0.0.1 --web <dir>）
+                         后台常驻: sch --daemon [--open] | sch serve status | stop | restart | logs
   update [vX.Y.Z]        检查并升级 sch 到最新版本（支持 --check / --force / --out <路径>）
 
 示例:
