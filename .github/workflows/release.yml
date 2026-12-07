@@ -2,26 +2,35 @@ name: Release
 
 on:
   push:
+    branches:
+      - main
     tags:
       - "v*"
   workflow_dispatch:
     inputs:
       tag:
-        description: "Release tag (e.g. v1.0.0)"
-        required: true
+        description: "Optional explicit release tag (e.g. v1.2.0); leave blank to auto-bump"
+        required: false
         type: string
 
 permissions:
   contents: write
 
+concurrency:
+  group: release-main
+  cancel-in-progress: false
+
 jobs:
   release:
-    name: Build Cross-Platform Binaries & Publish Release
+    name: Auto-Version, Build Cross-Platform Binaries & Publish Release
     runs-on: ubuntu-latest
+    if: "!startsWith(github.event.head_commit.message, 'chore(release):') && !contains(github.event.head_commit.message, '[skip release]')"
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: Setup Node.js
         uses: actions/setup-node@v4
@@ -36,12 +45,91 @@ jobs:
       - name: Install dependencies
         run: bun install --frozen-lockfile
 
+      - name: Determine release version & tag
+        id: version
+        env:
+          INPUT_TAG: ${{ inputs.tag }}
+          REF_TYPE: ${{ github.ref_type }}
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+
+          if [[ "$REF_TYPE" == "tag" ]]; then
+            TAG="$REF_NAME"
+            VER="${TAG#v}"
+            echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+            echo "version=$VER" >> "$GITHUB_OUTPUT"
+            echo "auto_bumped=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          if [[ -n "$INPUT_TAG" ]]; then
+            VER="${INPUT_TAG#v}"
+            TAG="v${VER}"
+            echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+            echo "version=$VER" >> "$GITHUB_OUTPUT"
+            echo "auto_bumped=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          # Push to main: if package.json version isn't tagged yet, release it;
+          # otherwise auto-bump minor (if any feat commit since last tag) or patch.
+          PKG_VER="$(node -p "require('./package.json').version")"
+          if ! git rev-parse "v${PKG_VER}" >/dev/null 2>&1; then
+            TAG="v${PKG_VER}"
+            echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+            echo "version=$PKG_VER" >> "$GITHUB_OUTPUT"
+            echo "auto_bumped=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          LATEST_TAG="$(git tag --list 'v*.*.*' --sort=-v:refname | head -n 1)"
+          BASE_VER="${LATEST_TAG#v}"
+          IFS='.' read -r MAJOR MINOR PATCH <<< "${BASE_VER:-1.0.0}"
+
+          if git log "${LATEST_TAG}..HEAD" --pretty=format:%s | grep -qE '^feat(\(.+\))?:'; then
+            MINOR=$((MINOR + 1))
+            PATCH=0
+          else
+            PATCH=$((PATCH + 1))
+          fi
+
+          NEXT_VER="${MAJOR}.${MINOR}.${PATCH}"
+          TAG="v${NEXT_VER}"
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "version=$NEXT_VER" >> "$GITHUB_OUTPUT"
+          echo "auto_bumped=true" >> "$GITHUB_OUTPUT"
+
+      - name: Sync bumped version files (when auto-bumped)
+        if: steps.version.outputs.auto_bumped == 'true'
+        run: |
+          node scripts/bump-version.mjs "${{ steps.version.outputs.version }}"
+          node src/cli/main.ts openapi --out openapi.json
+
       - name: Verify before release
         run: |
           bun run typecheck
           bun run lint
           bun run test
           bun run build
+
+      - name: Commit version bump & push git tag
+        if: github.ref_type != 'tag'
+        run: |
+          TAG="${{ steps.version.outputs.tag }}"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          if [[ -n "$(git status --porcelain)" ]]; then
+            git add package.json src/domain/version.ts cli/jai/src/model.jai openapi.json
+            git commit -m "chore(release): ${TAG} [skip ci]"
+            git push origin HEAD:main
+          fi
+
+          if ! git rev-parse "$TAG" >/dev/null 2>&1; then
+            git tag "$TAG"
+            git push origin "$TAG"
+          fi
 
       - name: Build multi-platform CLI binaries and release assets
         run: |
@@ -75,7 +163,7 @@ jobs:
       - name: Publish GitHub Release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
+          RELEASE_TAG: ${{ steps.version.outputs.tag }}
         run: |
           if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
             gh release upload "$RELEASE_TAG" release-assets/* --clobber
