@@ -6,6 +6,14 @@ VERSION="${PROJECT_SCHEDULE_VERSION:-latest}"
 INSTALL_DIR="${PROJECT_SCHEDULE_INSTALL_DIR:-$HOME/.local/bin}"
 FLAVOR="${PROJECT_SCHEDULE_FLAVOR:-auto}" # auto | jai | bun
 BIN_NAME="sch"
+TMP_DIR=""
+
+cleanup() {
+  if [[ -n "${TMP_DIR:-}" && -d "${TMP_DIR}" ]]; then
+    rm -rf "${TMP_DIR}"
+  fi
+}
+trap cleanup EXIT
 
 for arg in "$@"; do
   case "$arg" in
@@ -68,7 +76,7 @@ verify_checksum() {
 }
 
 main() {
-  local os arch base_url tmp_dir asset jai_asset bun_asset
+  local os arch base_url asset jai_asset bun_asset
   os="$(detect_os)"
   arch="$(detect_arch)"
   jai_asset="${BIN_NAME}-jai-${os}-${arch}"
@@ -80,40 +88,42 @@ main() {
     base_url="https://github.com/${REPO}/releases/download/${VERSION}"
   fi
 
-  tmp_dir="$(mktemp -d)"
-  trap 'rm -rf "$tmp_dir"' EXIT
+  TMP_DIR="$(mktemp -d)"
 
   if [[ "$FLAVOR" == "jai" ]]; then
     asset="$jai_asset"
     echo "Downloading ${asset} (native Jai build) from ${base_url}..."
-    curl -fsSL "${base_url}/${asset}" -o "${tmp_dir}/${asset}"
+    curl -fsSL "${base_url}/${asset}" -o "${TMP_DIR}/${asset}"
   elif [[ "$FLAVOR" == "bun" ]]; then
     asset="$bun_asset"
     echo "Downloading ${asset} from ${base_url}..."
-    curl -fsSL "${base_url}/${asset}" -o "${tmp_dir}/${asset}"
+    curl -fsSL "${base_url}/${asset}" -o "${TMP_DIR}/${asset}"
   else
     # auto: prefer ultra-lightweight native Jai binary if published for this platform, else fallback to Bun binary
-    if curl -fsSL "${base_url}/${jai_asset}" -o "${tmp_dir}/${jai_asset}" 2>/dev/null; then
+    if curl -fsSL "${base_url}/${jai_asset}" -o "${TMP_DIR}/${jai_asset}" 2>/dev/null; then
       asset="$jai_asset"
       echo "Downloaded ${asset} (native lightweight build)."
     else
       asset="$bun_asset"
       echo "Downloading ${asset} from ${base_url}..."
-      curl -fsSL "${base_url}/${asset}" -o "${tmp_dir}/${asset}"
+      curl -fsSL "${base_url}/${asset}" -o "${TMP_DIR}/${asset}"
     fi
   fi
 
-  if curl -fsSL "${base_url}/checksums.txt" -o "${tmp_dir}/checksums.txt" 2>/dev/null; then
-    verify_checksum "${tmp_dir}/${asset}" "${tmp_dir}/checksums.txt" "$asset"
+  if curl -fsSL "${base_url}/checksums.txt" -o "${TMP_DIR}/checksums.txt" 2>/dev/null; then
+    verify_checksum "${TMP_DIR}/${asset}" "${TMP_DIR}/checksums.txt" "$asset"
     echo "SHA256 checksum verified."
   fi
 
   mkdir -p "$INSTALL_DIR"
-  chmod +x "${tmp_dir}/${asset}"
-  mv "${tmp_dir}/${asset}" "${INSTALL_DIR}/${BIN_NAME}"
+  chmod +x "${TMP_DIR}/${asset}"
+  mv "${TMP_DIR}/${asset}" "${INSTALL_DIR}/${BIN_NAME}"
 
   echo "Installed ${BIN_NAME} (${asset}) to ${INSTALL_DIR}/${BIN_NAME}"
   "${INSTALL_DIR}/${BIN_NAME}" --version || true
+  if [[ "$asset" == *"-jai-"* ]]; then
+    echo "Tip: Jai build is ultra-lightweight for task CLI; pass '--bun' to install the full build with 'sch serve --daemon'."
+  fi
 
   case ":${PATH}:" in
     *":${INSTALL_DIR}:"*) ;;

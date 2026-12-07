@@ -106,7 +106,7 @@ export async function runCli(
 
   const values = parsed.values;
   const positionals = parsed.positionals;
-  const command = positionals[0];
+  const command = positionals[0] ?? (values.daemon || values.stop ? 'serve' : undefined);
 
   if (values.version || command === 'version') {
     stdout(
