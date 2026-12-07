@@ -7,7 +7,7 @@
 - **标准数据路径（Canonical Path）**：
   - macOS / Linux：`~/.project-schedule/schedule.json`
   - Windows：`%USERPROFILE%\.project-schedule\schedule.json`
-- **覆盖优先级**：`--data <path>` > `SCHEDULE_DATA_FILE` 环境变量 > 默认标准路径
+- **覆盖优先级**：`--data <path>` > `SCHEDULE_DATA_FILE` 环境变量 > `~/.project-schedule/config.json`（用户自定义路径，可通过 `sch path set <path>` 或 Web UI 设置） > 默认标准路径
 - **历史路径自动迁移**：仅当使用默认标准路径且 `~/.project-schedule/schedule.json` 尚不存在时，若当前工作目录存在合法的 `./data/schedule.json`，自动迁移至标准路径。
 - **防误覆写保护**：若目标文件已存在但 JSON 损坏或 schema 不匹配，必须报错退出（错误码 `CORRUPT_DATA_FILE`），禁止静默用示例数据覆盖用户文件。
 - 落盘必须原子写（同目录临时文件 + rename），严格符合 [schedule-data.schema.json](./schedule-data.schema.json)
@@ -28,20 +28,21 @@
 
 所有错误必须退出非零状态码；带 `--json` 时向 stderr 输出 `{"error":{"code":"...","message":"..."}}`。
 
-| 命令                                                                     | 说明                     | `--json` 返回结构                                                                                                       |
-| ------------------------------------------------------------------------ | ------------------------ | ----------------------------------------------------------------------------------------------------------------------- |
-| `sch --version`                                                          | 输出版本                 | `{"name":"sch","package":"project-schedule","version":"1.0.0"}`                                                         |
-| `sch list [--filter ...] [--status ...] [--queued] [--q ...]`            | 列出排期                 | `{"tasks":[...],"count":N}`                                                                                             |
-| `sch add <title> --deadline <str> [--status todo\|in_progress] [--jump]` | 新建任务                 | `{"task":{...}}`                                                                                                        |
-| `sch get <id-or-prefix>`                                                 | 查看详情（支持唯一前缀） | `{"task":{...}}`                                                                                                        |
-| `sch edit <id> [--title ...] [--deadline ...] [--status ...]`            | 编辑任务                 | `{"task":{...}}`                                                                                                        |
-| `sch status <id> <todo\|in_progress\|done>`                              | 变更状态                 | `{"task":{...}}`                                                                                                        |
-| `sch done <id>` / `sch reopen <id>` / `sch toggle <id>`                  | 勾选/取消完成            | `{"task":{...}}`                                                                                                        |
-| `sch jump <id> [--position N]`                                           | 任务插队（默认 `0`）     | `{"task":{...}}`                                                                                                        |
-| `sch release <id>`                                                       | 取消插队恢复排期         | `{"task":{...}}`                                                                                                        |
-| `sch move <id> <up\|down>`                                               | 插队顺位微调             | `{"task":{...}}`                                                                                                        |
-| `sch delete <id>`                                                        | 删除任务                 | `{"deleted":{...}}`                                                                                                     |
-| `sch clear-completed`                                                    | 清空已完成               | `{"removedCount":N,"tasks":[...]}`                                                                                      |
-| `sch stats`                                                              | 统计摘要                 | `{"stats":{"total":...,"active":...,"inProgress":...,"todo":...,"done":...,"queued":...,"overdue":...,"dueToday":...}}` |
-| `sch path` (`info` / `where`)                                            | 查看数据文件路径（只读） | `{"dataFile":"...","defaultDataFile":"...","source":"flag\|env\|default","exists":true,"taskCount":N}`                  |
-| `sch update [--check] [--force] [vX.Y.Z]`                                | 自更新 CLI               | `{"currentVersion":...,"latestVersion":...,"upToDate":...,"updated":...}`                                               |
+| 命令                                                                     | 说明                     | `--json` 返回结构                                                                                                                 |
+| ------------------------------------------------------------------------ | ------------------------ | --------------------------------------------------------------------------------------------------------------------------------- |
+| `sch --version`                                                          | 输出版本                 | `{"name":"sch","package":"project-schedule","version":"1.0.0"}`                                                                   |
+| `sch list [--filter ...] [--status ...] [--queued] [--q ...]`            | 列出排期                 | `{"tasks":[...],"count":N}`                                                                                                       |
+| `sch add <title> --deadline <str> [--status todo\|in_progress] [--jump]` | 新建任务                 | `{"task":{...}}`                                                                                                                  |
+| `sch get <id-or-prefix>`                                                 | 查看详情（支持唯一前缀） | `{"task":{...}}`                                                                                                                  |
+| `sch edit <id> [--title ...] [--deadline ...] [--status ...]`            | 编辑任务                 | `{"task":{...}}`                                                                                                                  |
+| `sch status <id> <todo\|in_progress\|done>`                              | 变更状态                 | `{"task":{...}}`                                                                                                                  |
+| `sch done <id>` / `sch reopen <id>` / `sch toggle <id>`                  | 勾选/取消完成            | `{"task":{...}}`                                                                                                                  |
+| `sch jump <id> [--position N]`                                           | 任务插队（默认 `0`）     | `{"task":{...}}`                                                                                                                  |
+| `sch release <id>`                                                       | 取消插队恢复排期         | `{"task":{...}}`                                                                                                                  |
+| `sch move <id> <up\|down>`                                               | 插队顺位微调             | `{"task":{...}}`                                                                                                                  |
+| `sch delete <id>`                                                        | 删除任务                 | `{"deleted":{...}}`                                                                                                               |
+| `sch clear-completed`                                                    | 清空已完成               | `{"removedCount":N,"tasks":[...]}`                                                                                                |
+| `sch stats`                                                              | 统计摘要                 | `{"stats":{"total":...,"active":...,"inProgress":...,"todo":...,"done":...,"queued":...,"overdue":...,"dueToday":...}}`           |
+| `sch path` (`info` / `where`)                                            | 查看数据文件路径（只读） | `{"dataFile":"...","defaultDataFile":"...","configFile":"...","source":"flag\|env\|config\|default","exists":true,"taskCount":N}` |
+| `sch path set <path>` / `sch path reset`                                 | 设置或重置用户数据路径   | `{"dataFile":"...","configFile":"...","source":"config\|default","migrated":true,"exists":true,"taskCount":N}`                    |
+| `sch update [--check] [--force] [vX.Y.Z]`                                | 自更新 CLI               | `{"currentVersion":...,"latestVersion":...,"upToDate":...,"updated":...}`                                                         |

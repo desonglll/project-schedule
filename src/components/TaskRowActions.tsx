@@ -36,17 +36,17 @@ export function TaskRowActions({
   };
 
   return (
-    <div className="flex flex-wrap items-center justify-between gap-1.5 sm:justify-end">
+    <div className="flex flex-wrap items-center justify-between gap-1.5 md:justify-end">
       <div className="flex flex-wrap items-center gap-1.5">
         {!completed && (
           <button
             type="button"
             onClick={handleToggleInProgress}
             title={inProgress ? t.row.switchToTodo : t.row.switchToInProgress}
-            className={`inline-flex h-7 items-center gap-1.5 rounded-[var(--radius-pill)] border px-2.5 text-[var(--text-micro)] font-medium transition-all active:scale-[0.97] ${
+            className={`inline-flex h-7 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-[var(--radius-pill)] border px-2.5 text-[var(--text-micro)] font-medium transition-all active:scale-[0.97] ${
               inProgress
                 ? 'border-progress-line bg-progress-bg text-progress-fg'
-                : 'border-line/70 bg-surface-subtle text-ink-secondary hover:border-line hover:bg-surface hover:text-ink-primary sm:border-transparent'
+                : 'border-line/70 bg-surface-subtle text-ink-secondary hover:border-line hover:bg-surface hover:text-ink-primary md:border-transparent'
             }`}
           >
             {inProgress ? (
@@ -68,13 +68,13 @@ export function TaskRowActions({
         />
       </div>
 
-      <div className="flex items-center gap-1">
+      <div className="flex shrink-0 items-center gap-1">
         {!completed && !queued && (
           <button
             type="button"
             onClick={() => onJumpToFront(task.id)}
             title={t.row.jumpTitle}
-            className="inline-flex h-7 items-center gap-1 rounded-[var(--radius-control)] border border-line/70 bg-surface-subtle px-2 text-[var(--text-micro)] font-medium text-ink-secondary transition-all hover:border-queue-line hover:bg-queue-bg hover:text-queue-fg active:scale-[0.97] sm:border-transparent sm:group-hover:border-line sm:group-hover:bg-surface"
+            className="inline-flex h-7 shrink-0 items-center gap-1 whitespace-nowrap rounded-[var(--radius-control)] border border-line/70 bg-surface-subtle px-2 text-[var(--text-micro)] font-medium text-ink-secondary transition-all hover:border-queue-line hover:bg-queue-bg hover:text-queue-fg active:scale-[0.97] md:border-transparent md:group-hover:border-line md:group-hover:bg-surface"
           >
             <ArrowUpToLine className="h-3 w-3" />
             {t.row.jump}
@@ -86,7 +86,7 @@ export function TaskRowActions({
           onClick={() => onDeleteTask(task.id)}
           aria-label={t.row.deleteAria(task.title)}
           title={t.row.deleteTitle}
-          className="inline-flex h-7 w-7 items-center justify-center rounded-[var(--radius-control)] text-ink-muted opacity-75 transition-all hover:bg-overdue-bg hover:text-overdue-fg active:scale-[0.95] focus:opacity-100 sm:opacity-50 sm:group-hover:opacity-100"
+          className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-[var(--radius-control)] text-ink-muted opacity-75 transition-all hover:bg-overdue-bg hover:text-overdue-fg active:scale-[0.95] focus:opacity-100 md:opacity-50 md:group-hover:opacity-100"
         >
           <Trash2 className="h-3.5 w-3.5" />
         </button>

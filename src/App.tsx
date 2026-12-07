@@ -28,11 +28,16 @@ export function App() {
   const lastSavedAt = useTaskStore((state) => state.lastSavedAt);
   const syncMode = useTaskStore((state) => state.syncMode);
   const storagePath = useTaskStore((state) => state.storagePath);
+  const storageSource = useTaskStore((state) => state.storageSource);
   const highlightedTaskId = useTaskStore((state) => state.highlightedTaskId);
   const highlightSeq = useTaskStore((state) => state.highlightSeq);
   const toast = useTaskStore((state) => state.toast);
   const undoSnapshot = useTaskStore((state) => state.undoSnapshot);
   const hydrateFromApi = useTaskStore((state) => state.hydrateFromApi);
+  const setApiStorageLocation = useTaskStore((state) => state.setApiStorageLocation);
+  const linkLocalSaveFile = useTaskStore((state) => state.linkLocalSaveFile);
+  const linkLocalOpenFile = useTaskStore((state) => state.linkLocalOpenFile);
+  const unlinkLocalFile = useTaskStore((state) => state.unlinkLocalFile);
 
   const addTask = useTaskStore((state) => state.addTask);
   const updateTask = useTaskStore((state) => state.updateTask);
@@ -133,6 +138,11 @@ export function App() {
           lastSavedAt={lastSavedAt}
           syncMode={syncMode}
           storagePath={storagePath}
+          storageSource={storageSource}
+          onSetApiStoragePath={setApiStorageLocation}
+          onLinkSaveFile={linkLocalSaveFile}
+          onLinkOpenFile={linkLocalOpenFile}
+          onUnlinkFile={unlinkLocalFile}
           onImportJson={importTasksJson}
           onResetStarter={resetToStarterTasks}
           onSelectFilter={setFilter}

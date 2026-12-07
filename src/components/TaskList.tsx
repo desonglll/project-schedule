@@ -201,13 +201,13 @@ export function TaskList({
           <section className="overflow-hidden rounded-[var(--radius-card)] border border-line bg-surface shadow-[var(--shadow-card)]">
             {queued.length > 0 && (
               <DroppableZone id={QUEUE_DROP_ZONE_ID} activeTone="queue">
-                <div className="flex h-9 items-center justify-between border-b border-queue-line/70 bg-queue-bg/65 px-3.5">
-                  <div className="flex items-center gap-1.5 text-[var(--text-caption)] font-medium text-queue-fg">
-                    <ArrowUpToLine className="h-3.5 w-3.5" />
-                    <span>{t.list.priorityQueue}</span>
+                <div className="flex h-9 items-center justify-between gap-3 border-b border-queue-line/70 bg-queue-bg/65 px-3.5">
+                  <div className="flex shrink-0 items-center gap-1.5 text-[var(--text-caption)] font-medium text-queue-fg">
+                    <ArrowUpToLine className="h-3.5 w-3.5 shrink-0" />
+                    <span className="whitespace-nowrap">{t.list.priorityQueue}</span>
                     <span className="tabular-nums opacity-75">· {queued.length}</span>
                   </div>
-                  <span className="hidden text-[var(--text-micro)] text-queue-fg/80 sm:inline">
+                  <span className="hidden min-w-0 truncate text-[var(--text-micro)] text-queue-fg/80 sm:inline">
                     {dragEnabled ? t.list.priorityHintDrag : t.list.priorityHintStatic}
                   </span>
                 </div>

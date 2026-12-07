@@ -24,6 +24,8 @@ export interface MessageCatalog {
     subtitle: string;
     syncApi: string;
     syncApiShort: string;
+    syncFile: string;
+    syncFileShort: string;
     syncSaved: string;
     syncLocal: string;
     syncLocalShort: string;
@@ -147,6 +149,7 @@ export interface MessageCatalog {
     panelTitle: string;
     closeAria: string;
     modeApiTitle: string;
+    modeFileTitle: string;
     modeLocalTitle: string;
     activeFileLabel: string;
     standardFileLabel: string;
@@ -155,6 +158,19 @@ export interface MessageCatalog {
     copyPath: string;
     copied: string;
     exportBackup: string;
+    changePath: string;
+    pathPlaceholder: string;
+    migrateCheckbox: string;
+    savePath: string;
+    saving: string;
+    resetDefault: string;
+    chooseNewFile: string;
+    openExistingFile: string;
+    unlinkFile: string;
+    pathUpdated: (path: string) => string;
+    fileLinked: (name: string) => string;
+    fileUnlinked: string;
+    updateFailed: string;
   };
   toast: {
     undo: string;

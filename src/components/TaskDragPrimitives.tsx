@@ -124,14 +124,14 @@ export function ScheduleHeaderDropBar({
   return (
     <div
       ref={allowDropToQueue ? setNodeRef : undefined}
-      className="flex h-9 items-center justify-between border-b border-line bg-surface-subtle px-3.5"
+      className="flex h-9 items-center justify-between gap-3 border-b border-line bg-surface-subtle px-3.5"
     >
-      <div className="flex items-center gap-1.5 text-[var(--text-caption)] font-medium text-ink-secondary">
-        <CalendarClock className="h-3.5 w-3.5" />
-        <span>{t.list.scheduledByDeadline}</span>
+      <div className="flex shrink-0 items-center gap-1.5 text-[var(--text-caption)] font-medium text-ink-secondary">
+        <CalendarClock className="h-3.5 w-3.5 shrink-0" />
+        <span className="whitespace-nowrap">{t.list.scheduledByDeadline}</span>
         <span className="tabular-nums text-ink-muted">· {count}</span>
       </div>
-      <span className="hidden text-[var(--text-micro)] text-ink-muted sm:inline">
+      <span className="hidden min-w-0 truncate text-[var(--text-micro)] text-ink-muted sm:inline">
         {isDraggingQueued
           ? t.list.scheduledHintRelease
           : dragEnabled

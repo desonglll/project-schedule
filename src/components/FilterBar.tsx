@@ -28,11 +28,11 @@ export function FilterBar({
 }: FilterBarProps) {
   const { t } = useI18n();
   return (
-    <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
+    <div className="flex flex-col gap-2.5 md:flex-row md:items-center md:justify-between">
       <div
         role="tablist"
         aria-label={t.filters.ariaLabel}
-        className="no-scrollbar flex w-full items-center gap-0.5 overflow-x-auto rounded-[var(--radius-control)] border border-line bg-surface-subtle p-1 sm:inline-flex sm:w-fit sm:p-0.5"
+        className="flex w-full flex-wrap items-center gap-1 rounded-[var(--radius-control)] border border-line bg-surface-subtle p-1 sm:inline-flex sm:w-fit sm:flex-nowrap sm:gap-0.5 sm:p-0.5"
       >
         {FILTER_VALUES.map((value) => {
           const active = filter === value;
@@ -44,7 +44,7 @@ export function FilterBar({
               role="tab"
               aria-selected={active}
               onClick={() => onFilterChange(value)}
-              className={`inline-flex flex-1 shrink-0 items-center justify-center gap-1 rounded-[6px] px-2.5 py-1.5 text-[var(--text-caption)] font-medium transition-all sm:flex-initial sm:gap-1.5 sm:py-1 ${
+              className={`inline-flex items-center justify-center gap-1 rounded-[6px] px-2.5 py-1.5 text-[var(--text-caption)] font-medium transition-all sm:gap-1.5 sm:py-1 ${
                 active
                   ? 'bg-surface text-ink-primary shadow-[var(--shadow-card)]'
                   : 'text-ink-secondary hover:text-ink-primary'
@@ -64,7 +64,7 @@ export function FilterBar({
       </div>
 
       <div className="flex items-center gap-2">
-        <label className="relative flex flex-1 items-center sm:w-52 sm:flex-initial">
+        <label className="relative flex min-w-0 flex-1 items-center md:w-52 md:flex-initial">
           <Search className="pointer-events-none absolute left-2.5 h-3.5 w-3.5 text-ink-muted" />
           <input
             ref={searchInputRef}

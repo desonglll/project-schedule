@@ -176,11 +176,13 @@ Project Schedule uses a single canonical file as the source of truth across the 
 
 1. `--data <path>` CLI flag
 2. `SCHEDULE_DATA_FILE` environment variable
-3. Default standard path: `~/.project-schedule/schedule.json`
+3. User-configured path in `~/.project-schedule/config.json` (via `sch path set <path>` or the Web UI storage popover)
+4. Default standard path: `~/.project-schedule/schedule.json`
 
-**Inspect & safeguard**:
+**Inspect, configure & safeguard**:
 
-- Run `sch path` (or `sch path --json`) anytime to see the exact active path, resolution source, and task count without modifying disk.
+- Run `sch path` (or `sch path --json`) anytime to inspect the active path, resolution source, and task count without modifying disk.
+- Run `sch path set ~/Documents/schedule.json` (or `sch path reset`) — or click the storage pill in the Web UI to pick a local JSON file or configure a custom path directly.
 - Connecting a browser with local tasks to a freshly initialized server **migrates your local tasks to the file** instead of overwriting them with sample tasks.
 - Existing files with invalid JSON are never silently overwritten with sample tasks.
 

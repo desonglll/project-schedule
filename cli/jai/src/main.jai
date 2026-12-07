@@ -180,6 +180,48 @@ main :: () {
     data_file := loc.data_file;
 
     if cmd == "path" || cmd == "info" || cmd == "where" {
+        sub := ifx opts.positionals.count > 1 then opts.positionals[1] else "";
+        if sub == "set" || sub == "reset" {
+            target_input := "";
+            if sub == "set" {
+                if opts.positionals.count < 3 emit_error_and_exit("MISSING_ARGUMENT", "用法：sch path set <path>", opts.json);
+                target_input = opts.positionals[2];
+            }
+
+            prev_path := loc.data_file;
+            target_path := ifx target_input.count > 0 then expand_user_path(target_input) else loc.default_data_file;
+            migrated := false;
+
+            if !File_Utilities.file_exists(target_path) && prev_path != target_path && File_Utilities.file_exists(prev_path) {
+                existing_tasks := read_tasks_from_file(prev_path, now_ms, tz_offset_min, loc.source, opts.json);
+                write_tasks_to_file(target_path, existing_tasks, now_ms, tz_offset_min);
+                migrated = true;
+            }
+
+            saved_path, saved_source, ok := save_configured_data_file(target_input, now_ms);
+            if !ok emit_error_and_exit("CONFIG_WRITE_ERROR", "无法写入配置文件", opts.json);
+
+            final_tasks := read_tasks_from_file(saved_path, now_ms, tz_offset_min, saved_source, opts.json);
+            info := Data_File_Info.{
+                data_file = saved_path,
+                default_data_file = loc.default_data_file,
+                config_file = loc.config_file,
+                source = saved_source,
+                exists = true,
+                task_count = final_tasks.count,
+            };
+            if opts.json print("%\n", encode_data_file_switch_envelope(info, migrated));
+            else print(
+                "Data file updated: %\nConfig file:       %\nSource:            %\nMigrated tasks:    %\nTasks:             %\n",
+                info.data_file,
+                info.config_file,
+                info.source,
+                ifx migrated then "yes" else "no",
+                info.task_count,
+            );
+            return;
+        }
+
         info := inspect_data_file_location(opts.data_file, now_ms, tz_offset_min);
         if opts.json print("%\n", encode_data_file_info_envelope(info));
         else print("%\n", format_data_file_info_text(info));

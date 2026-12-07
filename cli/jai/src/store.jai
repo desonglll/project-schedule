@@ -5,12 +5,14 @@ DATA_FILE_VERSION :: 1;
 Data_File_Resolution :: struct {
     data_file:         string;
     default_data_file: string;
-    source:            string; // "flag" | "env" | "default"
+    config_file:       string;
+    source:            string; // "flag" | "env" | "config" | "default"
 }
 
 Data_File_Info :: struct {
     data_file:         string;
     default_data_file: string;
+    config_file:       string;
     source:            string;
     exists:            bool;
     task_count:        s64;
@@ -28,27 +30,115 @@ get_env_string :: (name: string) -> string, bool {
     }
 }
 
-get_default_data_file_path :: () -> string {
+expand_user_path :: (raw_path: string) -> string {
+    trimmed := trim(raw_path);
+    if trimmed.count == 0 return "";
+    if trimmed == "~" {
+        home, ok := System.get_home_directory();
+        if ok && home.count > 0 return trim_right(home, "/\\");
+    }
+    if trimmed.count >= 2 && trimmed[0] == #char "~" && (trimmed[1] == #char "/" || trimmed[1] == #char "\\") {
+        home, ok := System.get_home_directory();
+        if ok && home.count > 0 {
+            return sprint("%/%", trim_right(home, "/\\"), slice(trimmed, 2, trimmed.count - 2));
+        }
+    }
+    return copy_string(trimmed);
+}
+
+get_default_data_dir :: () -> string {
     home, home_ok := System.get_home_directory();
     if home_ok && home.count > 0 {
-        return sprint("%/.project-schedule/schedule.json", trim_right(home, "/\\"));
+        return sprint("%/.project-schedule", trim_right(home, "/\\"));
     }
-    return "schedule.json";
+    return ".";
+}
+
+get_default_data_file_path :: () -> string {
+    dir := get_default_data_dir();
+    if dir == "." return "schedule.json";
+    return sprint("%/schedule.json", dir);
+}
+
+get_config_file_path :: () -> string {
+    env_cfg, env_ok := get_env_string("SCHEDULE_CONFIG_FILE");
+    if env_ok && trim(env_cfg).count > 0 {
+        return expand_user_path(env_cfg);
+    }
+    dir := get_default_data_dir();
+    if dir == "." return "config.json";
+    return sprint("%/config.json", dir);
+}
+
+read_configured_data_file :: (config_file: string) -> string, bool {
+    if !File_Utilities.file_exists(config_file) return "", false;
+    raw, read_ok := read_entire_file(config_file, log_errors = false);
+    if !read_ok return "", false;
+    root, parse_ok := json_parse(raw);
+    if !parse_ok || !root || root.kind != .OBJECT return "", false;
+    val, ok := json_get_string(root, "dataFile");
+    if !ok || trim(val).count == 0 return "", false;
+    return expand_user_path(val), true;
+}
+
+save_configured_data_file :: (next_path: string, now_ms: s64) -> string, string, bool {
+    config_file := get_config_file_path();
+    default_path := get_default_data_file_path();
+    expanded := expand_user_path(next_path);
+    resolved := ifx expanded.count > 0 then expanded else default_path;
+    is_default := resolved == default_path;
+
+    dir := path_strip_filename(config_file);
+    if dir.count > 0 {
+        clean_dir := trim_right(dir, "/\\");
+        if clean_dir.count > 0 make_directory_if_it_does_not_exist(clean_dir, recursive = true);
+    }
+
+    sb: String_Builder;
+    append(*sb, "{\n");
+    if !is_default {
+        append(*sb, "  \"dataFile\": ");
+        json_append_escaped_string(*sb, resolved);
+        append(*sb, ",\n");
+    }
+    append(*sb, "  \"updatedAt\": ");
+    json_append_escaped_string(*sb, format_utc_iso_from_ms(now_ms));
+    append(*sb, "\n}\n");
+
+    pid: s64 = 0;
+    #if OS != .WINDOWS {
+        pid = cast(s64) POSIX.getpid();
+    }
+    tmp_path := sprint("%.%.%.tmp", config_file, pid, now_ms);
+    if !write_entire_file(tmp_path, builder_to_string(*sb)) return resolved, "default", false;
+    if !File_Utilities.atomic_file_replace_or_just_rename_if_destination_file_does_not_exist(tmp_path, config_file) {
+        file_delete(tmp_path);
+        return resolved, "default", false;
+    }
+    return resolved, (ifx is_default then "default" else "config"), true;
 }
 
 resolve_data_file_location :: (override_path: string) -> Data_File_Resolution {
     default_path := get_default_data_file_path();
+    config_file := get_config_file_path();
+
     trimmed := trim(override_path);
     if trimmed.count > 0 {
-        return .{ data_file = copy_string(trimmed), default_data_file = default_path, source = "flag" };
+        return .{ data_file = expand_user_path(trimmed), default_data_file = default_path, config_file = config_file, source = "flag" };
     }
 
     env_path, env_ok := get_env_string("SCHEDULE_DATA_FILE");
     if env_ok && trim(env_path).count > 0 {
-        return .{ data_file = trim(env_path), default_data_file = default_path, source = "env" };
+        return .{ data_file = expand_user_path(env_path), default_data_file = default_path, config_file = config_file, source = "env" };
     }
 
-    return .{ data_file = default_path, default_data_file = default_path, source = "default" };
+    cfg_path, cfg_ok := read_configured_data_file(config_file);
+    if cfg_ok && cfg_path.count > 0 {
+        src := ifx cfg_path == default_path then "default" else "config";
+        return .{ data_file = cfg_path, default_data_file = default_path, config_file = config_file, source = src };
+    }
+
+    return .{ data_file = default_path, default_data_file = default_path, config_file = config_file, source = "default" };
 }
 
 resolve_data_file_path :: (override_path: string) -> string {
@@ -205,6 +295,7 @@ inspect_data_file_location :: (override_path: string, now_ms: s64, tz_offset_min
     info := Data_File_Info.{
         data_file = loc.data_file,
         default_data_file = loc.default_data_file,
+        config_file = loc.config_file,
         source = loc.source,
         exists = false,
         task_count = 0,

@@ -12,7 +12,7 @@ interface QueueRankBadgeProps {
   onRelease: () => void;
 }
 
-const MENU_WIDTH = 176;
+const MENU_WIDTH = 204;
 const MENU_ESTIMATED_HEIGHT = 160;
 const VIEWPORT_MARGIN = 12;
 

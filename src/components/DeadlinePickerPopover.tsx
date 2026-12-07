@@ -195,14 +195,16 @@ export function DeadlinePickerPopover({
   const body = (
     <div className="flex flex-col sm:flex-row">
       {/* Left column: contextual quick presets */}
-      <div className="flex w-full shrink-0 flex-col justify-between border-b border-line bg-surface-subtle/55 p-3 sm:w-[232px] sm:border-b-0 sm:border-r">
+      <div className="flex w-full shrink-0 flex-col gap-3 border-b border-line bg-surface-subtle/55 p-3 sm:w-[264px] sm:justify-between sm:border-b-0 sm:border-r">
         <div className="space-y-1.5">
-          <div className="flex items-center justify-between px-0.5 text-[var(--text-micro)] text-ink-muted">
-            <span className="inline-flex items-center gap-1 whitespace-nowrap font-medium text-ink-secondary">
-              <Zap className="h-3 w-3" />
-              {t.picker.nowHeader(currentPeriod, currentClockText)}
+          <div className="flex items-center justify-between gap-2 px-0.5 text-[var(--text-micro)] text-ink-muted">
+            <span className="inline-flex min-w-0 items-center gap-1 truncate font-medium text-ink-secondary">
+              <Zap className="h-3 w-3 shrink-0" />
+              <span className="truncate">
+                {t.picker.nowHeader(currentPeriod, currentClockText)}
+              </span>
             </span>
-            <span className="whitespace-nowrap">{t.picker.instantApply}</span>
+            <span className="shrink-0 whitespace-nowrap text-[11px]">{t.picker.instantApply}</span>
           </div>
 
           <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-1 sm:gap-1">
@@ -211,12 +213,12 @@ export function DeadlinePickerPopover({
                 key={preset.id}
                 type="button"
                 onClick={() => onApply(preset.iso)}
-                className="flex w-full items-center justify-between gap-1.5 whitespace-nowrap rounded-[var(--radius-control)] border border-line/80 bg-surface px-2.5 py-2 text-left transition-colors hover:border-ink-primary/35 hover:bg-surface-hover active:scale-[0.99] sm:py-1.5"
+                className="flex w-full min-w-0 items-center justify-between gap-2 rounded-[var(--radius-control)] border border-line/80 bg-surface px-2.5 py-2 text-left transition-colors hover:border-ink-primary/35 hover:bg-surface-hover active:scale-[0.99] sm:py-1.5"
               >
-                <span className="text-[var(--text-caption)] font-medium tabular-nums text-ink-primary">
+                <span className="min-w-0 truncate text-[var(--text-caption)] font-medium tabular-nums text-ink-primary">
                   {preset.label}
                 </span>
-                <span className="text-[var(--text-micro)] tabular-nums text-ink-muted">
+                <span className="shrink-0 whitespace-nowrap text-[var(--text-micro)] tabular-nums text-ink-muted">
                   {preset.sublabel}
                 </span>
               </button>
@@ -224,19 +226,21 @@ export function DeadlinePickerPopover({
           </div>
         </div>
 
-        <div className="mt-2.5 border-t border-line pt-2.5">
-          <div className="grid grid-cols-2 gap-1.5 sm:gap-1">
+        <div className="border-t border-line pt-2.5">
+          <div className="grid grid-cols-2 gap-1.5">
             {compactPresets.map((preset) => (
               <button
                 key={preset.id}
                 type="button"
                 onClick={() => onApply(preset.iso)}
-                className="flex items-center justify-between gap-1 whitespace-nowrap rounded-[var(--radius-control)] border border-line/70 bg-surface px-2 py-1.5 text-left transition-colors hover:border-line-strong hover:bg-surface-hover active:scale-[0.98] sm:py-1"
+                className="flex min-w-0 flex-col items-start gap-0.5 rounded-[var(--radius-control)] border border-line/70 bg-surface px-2.5 py-1.5 text-left transition-colors hover:border-line-strong hover:bg-surface-hover active:scale-[0.98]"
               >
-                <span className="text-[var(--text-micro)] font-medium text-ink-primary">
+                <span className="w-full truncate text-[var(--text-micro)] font-medium leading-tight text-ink-primary">
                   {preset.label}
                 </span>
-                <span className="text-[10px] tabular-nums text-ink-muted">{preset.sublabel}</span>
+                <span className="w-full truncate text-[10px] leading-tight tabular-nums text-ink-muted">
+                  {preset.sublabel}
+                </span>
               </button>
             ))}
           </div>
@@ -244,7 +248,7 @@ export function DeadlinePickerPopover({
       </div>
 
       {/* Right column: calendar + exact time */}
-      <div className="flex w-full shrink-0 flex-col justify-between p-3 sm:w-[268px]">
+      <div className="flex w-full shrink-0 flex-col justify-between p-3 sm:w-[304px]">
         <div>
           <div className="mb-1.5 flex items-center justify-between px-0.5">
             <span className="text-[var(--text-caption)] font-semibold tabular-nums text-ink-primary">
@@ -329,24 +333,24 @@ export function DeadlinePickerPopover({
 
         <div className="mt-2.5 space-y-2 border-t border-line pt-2.5">
           <div className="flex items-center justify-between gap-2">
-            <span className="inline-flex items-center gap-1 whitespace-nowrap text-[var(--text-caption)] text-ink-secondary">
-              <Clock className="h-3.5 w-3.5 text-ink-muted" />
+            <span className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap text-[var(--text-caption)] text-ink-secondary">
+              <Clock className="h-3.5 w-3.5 shrink-0 text-ink-muted" />
               {t.picker.exactTime}
             </span>
             {includeTime ? (
-              <div className="flex items-center gap-1.5">
+              <div className="flex min-w-0 items-center gap-1.5">
                 <input
                   type="time"
                   value={formattedDraftTime}
                   onChange={(event) => handleTimeInputChange(event.target.value)}
                   aria-label={t.picker.timeInputAria}
-                  className="h-8 rounded-[7px] border border-line bg-surface-subtle px-2 text-base font-medium tabular-nums text-ink-primary focus:border-line-strong focus:outline-none sm:h-7 sm:text-[var(--text-caption)]"
+                  className="h-8 w-[104px] rounded-[7px] border border-line bg-surface-subtle px-2 text-base font-medium tabular-nums text-ink-primary focus:border-line-strong focus:outline-none sm:h-7 sm:w-[108px] sm:text-[var(--text-caption)]"
                 />
                 <button
                   type="button"
                   onClick={() => setIncludeTime(false)}
                   title={t.picker.noTimeTitle}
-                  className="inline-flex h-8 shrink-0 items-center rounded-[7px] border border-line bg-surface-subtle px-2 text-[var(--text-micro)] text-ink-secondary transition-colors hover:border-line-strong hover:text-ink-primary sm:h-7"
+                  className="inline-flex h-8 shrink-0 items-center whitespace-nowrap rounded-[7px] border border-line bg-surface-subtle px-2 text-[var(--text-micro)] text-ink-secondary transition-colors hover:border-line-strong hover:text-ink-primary sm:h-7"
                 >
                   {t.picker.noTime}
                 </button>
@@ -355,14 +359,14 @@ export function DeadlinePickerPopover({
               <button
                 type="button"
                 onClick={() => setIncludeTime(true)}
-                className="inline-flex h-7 items-center rounded-[7px] border border-dashed border-line-strong bg-surface-subtle px-2.5 text-[var(--text-micro)] font-medium text-ink-secondary transition-colors hover:border-ink-primary/40 hover:text-ink-primary"
+                className="inline-flex h-7 shrink-0 items-center whitespace-nowrap rounded-[7px] border border-dashed border-line-strong bg-surface-subtle px-2.5 text-[var(--text-micro)] font-medium text-ink-secondary transition-colors hover:border-ink-primary/40 hover:text-ink-primary"
               >
                 {t.picker.addTime}
               </button>
             )}
           </div>
 
-          <div className="grid grid-cols-6 gap-1">
+          <div className="grid grid-cols-3 gap-1 sm:grid-cols-6">
             {QUICK_TIME_SLOTS.map((slot) => {
               const active =
                 includeTime && draftHours === slot.hours && draftMinutes === slot.minutes;
@@ -391,8 +395,8 @@ export function DeadlinePickerPopover({
             })}
           </div>
 
-          <div className="flex items-center justify-between pt-1">
-            <span className="whitespace-nowrap text-[var(--text-micro)] tabular-nums text-ink-muted">
+          <div className="flex items-center justify-between gap-2 pt-1">
+            <span className="min-w-0 truncate text-[var(--text-micro)] tabular-nums text-ink-muted">
               {includeTime
                 ? `${draftDate} ${formattedDraftTime}`
                 : t.picker.previewNoTime(draftDate)}
@@ -400,7 +404,7 @@ export function DeadlinePickerPopover({
             <button
               type="button"
               onClick={handleConfirm}
-              className="inline-flex h-8 shrink-0 items-center rounded-[var(--radius-control)] bg-accent px-4 text-[var(--text-caption)] font-medium text-accent-fg transition-colors hover:bg-accent-hover active:scale-[0.98] sm:h-7 sm:px-3"
+              className="inline-flex h-8 shrink-0 items-center whitespace-nowrap rounded-[var(--radius-control)] bg-accent px-4 text-[var(--text-caption)] font-medium text-accent-fg transition-colors hover:bg-accent-hover active:scale-[0.98] sm:h-7 sm:px-3"
             >
               {t.picker.confirm}
             </button>
@@ -455,7 +459,7 @@ export function DeadlinePickerPopover({
         left: coords.left,
         visibility: coords.ready ? 'visible' : 'hidden',
       }}
-      className={`fixed z-50 max-h-[calc(100vh-24px)] max-w-[calc(100vw-24px)] overflow-y-auto rounded-[var(--radius-card)] border border-line bg-surface shadow-[var(--shadow-floating)] ${
+      className={`fixed z-50 max-h-[calc(100vh-24px)] max-w-[calc(100vw-24px)] overflow-x-hidden overflow-y-auto rounded-[var(--radius-card)] border border-line bg-surface shadow-[var(--shadow-floating)] ${
         coords.ready ? 'animate-popover-enter' : ''
       }`}
     >

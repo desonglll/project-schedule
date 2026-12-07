@@ -15,8 +15,11 @@ const [cmd, ...baseArgs] = cliArgs;
 const tmpDir = mkdtempSync(path.join(os.tmpdir(), 'sch-conformance-'));
 const dataFile = path.join(tmpDir, 'schedule.json');
 
-function run(args, expectOk = true) {
-  const result = spawnSync(cmd, [...baseArgs, ...args], { encoding: 'utf8' });
+function run(args, expectOk = true, extraEnv = {}) {
+  const result = spawnSync(cmd, [...baseArgs, ...args], {
+    encoding: 'utf8',
+    env: { ...process.env, ...extraEnv },
+  });
   if (expectOk && result.status !== 0) {
     throw new Error(
       `Command failed (${result.status}): ${cmd} ${[...baseArgs, ...args].join(' ')}\nstdout: ${result.stdout}\nstderr: ${result.stderr}`,
@@ -145,7 +148,33 @@ try {
   assert.equal(pathAfter.exists, true);
   assert.equal(pathAfter.taskCount, rawDisk.tasks.length);
 
-  console.log(`PASS: CLI conformance suite passed for "${cliArgs.join(' ')}" (11/11 checks)`);
+  // 12. User-configurable storage path via `sch path set` / `sch path reset` (isolated HOME/config)
+  const isolatedHome = path.join(tmpDir, 'home');
+  const isolatedConfig = path.join(tmpDir, 'config.json');
+  const customFile = path.join(tmpDir, 'custom', 'my-schedule.json');
+  const isolatedEnv = {
+    HOME: isolatedHome,
+    USERPROFILE: isolatedHome,
+    SCHEDULE_CONFIG_FILE: isolatedConfig,
+    SCHEDULE_DATA_FILE: '',
+  };
+  const setRes = JSON.parse(
+    run(['path', 'set', customFile, '--data', dataFile, '--json'], true, isolatedEnv).stdout,
+  );
+  assert.equal(setRes.dataFile, customFile);
+  assert.equal(setRes.source, 'config');
+  assert.equal(setRes.migrated, true);
+  assert.equal(setRes.taskCount, rawDisk.tasks.length);
+
+  const inspectConfigured = JSON.parse(run(['path', '--json'], true, isolatedEnv).stdout);
+  assert.equal(inspectConfigured.dataFile, customFile);
+  assert.equal(inspectConfigured.source, 'config');
+
+  const resetRes = JSON.parse(run(['path', 'reset', '--json'], true, isolatedEnv).stdout);
+  assert.equal(resetRes.source, 'default');
+  assert.equal(resetRes.dataFile, path.join(isolatedHome, '.project-schedule', 'schedule.json'));
+
+  console.log(`PASS: CLI conformance suite passed for "${cliArgs.join(' ')}" (12/12 checks)`);
 } finally {
   rmSync(tmpDir, { recursive: true, force: true });
 }

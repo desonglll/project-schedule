@@ -44,6 +44,61 @@ export async function fetchRemoteTasks(): Promise<ScheduleTask[] | null> {
   return snapshot ? snapshot.tasks : null;
 }
 
+export interface RemoteStorageUpdateResult {
+  dataFile: string;
+  defaultDataFile: string;
+  configFile: string;
+  source: 'flag' | 'env' | 'config' | 'default';
+  migrated: boolean;
+  tasks: ScheduleTask[];
+}
+
+export async function fetchRemoteStorageInfo(): Promise<{
+  dataFile: string;
+  defaultDataFile: string;
+  source: 'flag' | 'env' | 'config' | 'default';
+} | null> {
+  try {
+    const response = await fetchWithTimeout('/api/v1/storage');
+    if (!response.ok) {
+      return null;
+    }
+    const payload = (await response.json()) as {
+      dataFile?: string;
+      defaultDataFile?: string;
+      source?: 'flag' | 'env' | 'config' | 'default';
+    };
+    if (!payload.dataFile) {
+      return null;
+    }
+    return {
+      dataFile: payload.dataFile,
+      defaultDataFile: payload.defaultDataFile ?? payload.dataFile,
+      source: payload.source ?? 'default',
+    };
+  } catch {
+    return null;
+  }
+}
+
+export async function updateRemoteStorageLocation(
+  dataFile: string | null,
+  migrate: boolean = true,
+): Promise<RemoteStorageUpdateResult> {
+  const response = await fetchWithTimeout('/api/v1/storage', {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ dataFile, migrate }),
+  });
+  const payload = (await response.json()) as RemoteStorageUpdateResult & {
+    error?: { message?: string };
+  };
+  if (!response.ok) {
+    throw new Error(payload.error?.message ?? `HTTP ${response.status}`);
+  }
+  return payload;
+}
+
 export async function syncRemoteTasks(tasks: readonly ScheduleTask[]): Promise<boolean> {
   try {
     const response = await fetchWithTimeout('/api/v1/tasks/sync', {

@@ -92,11 +92,13 @@ Project Schedule 为 Web UI、REST API 与所有语言版本的 `sch` CLI 规定
 
 1. `--data <path>` 命令行参数
 2. `SCHEDULE_DATA_FILE` 环境变量
-3. 标准默认路径：`~/.project-schedule/schedule.json`
+3. 用户自定义路径 `~/.project-schedule/config.json`（可通过 `sch path set <path>` 或 Web 顶栏存储弹窗设置）
+4. 标准默认路径：`~/.project-schedule/schedule.json`
 
-**防数据丢失保护**：
+**查看、自定义与防丢失保护**：
 
-- 随时运行 `sch path` 查看当前生效路径与任务数（纯只读，不会新建或修改文件）。
+- 随时运行 `sch path` 查看当前路径与任务数；运行 `sch path set ~/Documents/schedule.json` 切换自定义路径（自动迁移现有任务），`sch path reset` 恢复默认路径。
+- 在 Web 端点击顶部存储徽章：连接本地服务时可直接修改共享文件路径；纯浏览器模式下也可通过系统文件选择器直接关联本机任意 `.json` 文件实时写入。
 - 浏览器中已有自建任务时，首次连上刚初始化的本地服务会自动将浏览器任务**迁移写入**标准文件，绝不会用示例数据覆盖。
 - 若磁盘已有 `schedule.json` 但内容损坏，拒绝静默覆盖；浏览器 `localStorage` 异常时自动备份原文至 `project-schedule:state:v1:backup`。
 

@@ -5,6 +5,7 @@ import { isTaskCompleted, isTaskQueued, type ScheduleTask, type TaskFilter } fro
 import { formatHeaderDate } from '@/i18n';
 import { useI18n } from '@/i18n/useI18n';
 import { serializeTasksForExport } from '@/storage/taskStorage';
+import type { StorageSource, StorageSyncMode } from '@/store/useTaskStore';
 import { AppearanceMenu } from './AppearanceMenu';
 import { LanguageMenu } from './LanguageMenu';
 import { StorageStatusPopover } from './StorageStatusPopover';
@@ -13,8 +14,13 @@ interface ScheduleHeaderProps {
   tasks: ScheduleTask[];
   now: Date;
   lastSavedAt: string | null;
-  syncMode: 'local' | 'api';
+  syncMode: StorageSyncMode;
   storagePath: string | null;
+  storageSource: StorageSource | null;
+  onSetApiStoragePath: (nextPath: string | null, migrate?: boolean) => Promise<boolean>;
+  onLinkSaveFile: () => Promise<boolean>;
+  onLinkOpenFile: () => Promise<boolean>;
+  onUnlinkFile: () => void;
   onImportJson: (rawJson: string) => number;
   onResetStarter: () => void;
   onSelectFilter: (filter: TaskFilter) => void;
@@ -27,6 +33,11 @@ export function ScheduleHeader({
   lastSavedAt,
   syncMode,
   storagePath,
+  storageSource,
+  onSetApiStoragePath,
+  onLinkSaveFile,
+  onLinkOpenFile,
+  onUnlinkFile,
   onImportJson,
   onResetStarter,
   onSelectFilter,
@@ -116,7 +127,12 @@ export function ScheduleHeader({
             <StorageStatusPopover
               syncMode={syncMode}
               storagePath={storagePath}
+              storageSource={storageSource}
               lastSavedAt={lastSavedAt}
+              onSetApiStoragePath={onSetApiStoragePath}
+              onLinkSaveFile={onLinkSaveFile}
+              onLinkOpenFile={onLinkOpenFile}
+              onUnlinkFile={onUnlinkFile}
               onExportJson={handleExport}
               onNotify={onNotify}
             />

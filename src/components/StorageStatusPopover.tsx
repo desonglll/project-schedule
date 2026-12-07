@@ -1,13 +1,31 @@
-import { Check, Copy, Download, HardDrive, X } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import {
+  Check,
+  Copy,
+  Download,
+  FolderOpen,
+  HardDrive,
+  PencilLine,
+  RotateCcw,
+  Save,
+  Unlink,
+  X,
+} from 'lucide-react';
+import { type FormEvent, useEffect, useRef, useState } from 'react';
 import { STANDARD_DATA_DISPLAY_PATH } from '@/domain/version';
 import { useI18n } from '@/i18n/useI18n';
+import { supportsLocalFilePicker } from '@/storage/localFileHandle';
 import { STORAGE_KEY } from '@/storage/taskStorage';
+import type { StorageSource, StorageSyncMode } from '@/store/useTaskStore';
 
 interface StorageStatusPopoverProps {
-  syncMode: 'local' | 'api';
+  syncMode: StorageSyncMode;
   storagePath: string | null;
+  storageSource: StorageSource | null;
   lastSavedAt: string | null;
+  onSetApiStoragePath: (nextPath: string | null, migrate?: boolean) => Promise<boolean>;
+  onLinkSaveFile: () => Promise<boolean>;
+  onLinkOpenFile: () => Promise<boolean>;
+  onUnlinkFile: () => void;
   onExportJson: () => void;
   onNotify: (message: string, tone?: 'default' | 'success' | 'warning') => void;
 }
@@ -15,15 +33,25 @@ interface StorageStatusPopoverProps {
 export function StorageStatusPopover({
   syncMode,
   storagePath,
+  storageSource,
   lastSavedAt,
+  onSetApiStoragePath,
+  onLinkSaveFile,
+  onLinkOpenFile,
+  onUnlinkFile,
   onExportJson,
   onNotify,
 }: StorageStatusPopoverProps) {
   const { t } = useI18n();
   const [open, setOpen] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [editingPath, setEditingPath] = useState(false);
+  const [draftPath, setDraftPath] = useState('');
+  const [migrateTasks, setMigrateTasks] = useState(true);
+  const [saving, setSaving] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
 
+  const canPickLocalFile = supportsLocalFilePicker();
   const effectiveFilePath = storagePath ?? STANDARD_DATA_DISPLAY_PATH;
   const originLabel =
     typeof window !== 'undefined' && window.location?.origin
@@ -32,6 +60,7 @@ export function StorageStatusPopover({
 
   useEffect(() => {
     if (!open) {
+      setEditingPath(false);
       return;
     }
     const handleOutsideClick = (event: MouseEvent) => {
@@ -52,6 +81,22 @@ export function StorageStatusPopover({
     };
   }, [open]);
 
+  const badgeLabelShort =
+    syncMode === 'api'
+      ? t.app.syncApiShort
+      : syncMode === 'file'
+        ? t.app.syncFileShort
+        : t.app.syncLocalShort;
+
+  const badgeLabelFull =
+    syncMode === 'api'
+      ? t.app.syncApi
+      : syncMode === 'file'
+        ? t.app.syncFile
+        : lastSavedAt
+          ? t.app.syncSaved
+          : t.app.syncLocal;
+
   const handleCopyPath = async () => {
     try {
       await navigator.clipboard.writeText(effectiveFilePath);
@@ -60,6 +105,29 @@ export function StorageStatusPopover({
       window.setTimeout(() => setCopied(false), 1600);
     } catch {
       onNotify(effectiveFilePath, 'default');
+    }
+  };
+
+  const handleSaveApiPath = async (event: FormEvent) => {
+    event.preventDefault();
+    const trimmed = draftPath.trim();
+    if (!trimmed) {
+      return;
+    }
+    setSaving(true);
+    const ok = await onSetApiStoragePath(trimmed, migrateTasks);
+    setSaving(false);
+    if (ok) {
+      setEditingPath(false);
+    }
+  };
+
+  const handleResetApiPath = async () => {
+    setSaving(true);
+    const ok = await onSetApiStoragePath(null, migrateTasks);
+    setSaving(false);
+    if (ok) {
+      setEditingPath(false);
     }
   };
 
@@ -74,22 +142,18 @@ export function StorageStatusPopover({
         className="inline-flex items-center gap-1 rounded-[var(--radius-pill)] border border-line bg-surface px-2 py-0.5 text-[var(--text-micro)] text-ink-muted transition-colors hover:border-line-strong hover:bg-surface-hover hover:text-ink-primary"
       >
         <HardDrive className="h-3 w-3 shrink-0" />
-        <span className="sm:hidden">
-          {syncMode === 'api' ? t.app.syncApiShort : t.app.syncLocalShort}
-        </span>
-        <span className="hidden sm:inline">
-          {syncMode === 'api' ? t.app.syncApi : lastSavedAt ? t.app.syncSaved : t.app.syncLocal}
-        </span>
+        <span className="sm:hidden">{badgeLabelShort}</span>
+        <span className="hidden sm:inline">{badgeLabelFull}</span>
       </button>
 
       {open && (
         <div
           role="dialog"
           aria-label={t.storage.panelTitle}
-          className="animate-popover-enter fixed inset-x-3 bottom-3 z-40 rounded-[var(--radius-card)] border border-line bg-surface p-3.5 shadow-[var(--shadow-floating)] sm:absolute sm:inset-x-auto sm:bottom-auto sm:left-0 sm:top-8 sm:w-80"
+          className="animate-popover-enter fixed inset-x-3 bottom-3 z-40 rounded-[var(--radius-card)] border border-line bg-surface p-3.5 shadow-[var(--shadow-floating)] sm:absolute sm:inset-x-auto sm:bottom-auto sm:left-0 sm:top-8 sm:w-[344px]"
         >
-          <div className="mb-2.5 flex items-center justify-between gap-2">
-            <span className="text-[var(--text-caption)] font-medium text-ink-primary">
+          <div className="mb-2 flex items-center justify-between gap-2">
+            <span className="text-[var(--text-caption)] font-semibold text-ink-primary">
               {t.storage.panelTitle}
             </span>
             <button
@@ -103,13 +167,24 @@ export function StorageStatusPopover({
           </div>
 
           <p className="mb-2.5 text-[var(--text-micro)] text-ink-secondary">
-            {syncMode === 'api' ? t.storage.modeApiTitle : t.storage.modeLocalTitle}
+            {syncMode === 'api'
+              ? t.storage.modeApiTitle
+              : syncMode === 'file'
+                ? t.storage.modeFileTitle
+                : t.storage.modeLocalTitle}
           </p>
 
           <div className="space-y-2 rounded-[var(--radius-control)] border border-line bg-canvas/60 p-2.5">
             <div>
-              <div className="text-[11px] font-medium text-ink-muted">
-                {syncMode === 'api' ? t.storage.activeFileLabel : t.storage.standardFileLabel}
+              <div className="flex items-center justify-between gap-2 text-[11px] font-medium text-ink-muted">
+                <span>
+                  {syncMode === 'local' ? t.storage.standardFileLabel : t.storage.activeFileLabel}
+                </span>
+                {storageSource && syncMode === 'api' && (
+                  <span className="rounded bg-surface px-1.5 py-0.5 font-mono text-[10px] text-ink-secondary">
+                    {storageSource}
+                  </span>
+                )}
               </div>
               <code className="mt-0.5 block break-all font-mono text-[11px] text-ink-primary">
                 {effectiveFilePath}
@@ -128,25 +203,117 @@ export function StorageStatusPopover({
             )}
           </div>
 
+          {syncMode === 'api' && editingPath && (
+            <form onSubmit={(e) => void handleSaveApiPath(e)} className="mt-2.5 space-y-2">
+              <input
+                type="text"
+                value={draftPath}
+                onChange={(event) => setDraftPath(event.target.value)}
+                placeholder={t.storage.pathPlaceholder}
+                className="h-8 w-full rounded-[var(--radius-control)] border border-line bg-surface-subtle px-2.5 font-mono text-[12px] text-ink-primary placeholder:text-ink-muted focus:border-line-strong focus:outline-none"
+              />
+              <label className="flex cursor-pointer items-center gap-2 text-[11px] text-ink-secondary">
+                <input
+                  type="checkbox"
+                  checked={migrateTasks}
+                  onChange={(event) => setMigrateTasks(event.target.checked)}
+                  className="h-3.5 w-3.5 accent-accent"
+                />
+                <span>{t.storage.migrateCheckbox}</span>
+              </label>
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="submit"
+                  disabled={saving || !draftPath.trim()}
+                  className="inline-flex h-8 flex-1 items-center justify-center gap-1.5 rounded-[var(--radius-control)] bg-accent px-2.5 text-[var(--text-micro)] font-medium text-accent-fg transition-colors hover:bg-accent-hover disabled:opacity-45"
+                >
+                  <Save className="h-3.5 w-3.5" />
+                  <span>{saving ? t.storage.saving : t.storage.savePath}</span>
+                </button>
+                {storageSource === 'config' && (
+                  <button
+                    type="button"
+                    disabled={saving}
+                    onClick={() => void handleResetApiPath()}
+                    className="inline-flex h-8 items-center justify-center gap-1 rounded-[var(--radius-control)] border border-line bg-surface px-2.5 text-[var(--text-micro)] text-ink-secondary transition-colors hover:border-line-strong hover:text-ink-primary"
+                  >
+                    <RotateCcw className="h-3 w-3" />
+                    <span>{t.storage.resetDefault}</span>
+                  </button>
+                )}
+              </div>
+            </form>
+          )}
+
           {syncMode === 'local' && (
             <p className="mt-2.5 text-[11px] leading-relaxed text-ink-muted">
               {t.storage.localOnlyHint}
             </p>
           )}
 
-          <div className="mt-3 flex items-center gap-1.5">
+          {syncMode !== 'api' && canPickLocalFile && (
+            <div className="mt-2.5 grid grid-cols-2 gap-1.5">
+              <button
+                type="button"
+                onClick={() => void onLinkSaveFile()}
+                className="inline-flex items-center justify-center gap-1.5 rounded-[var(--radius-control)] border border-line bg-surface-subtle px-2.5 py-1.5 text-[var(--text-micro)] font-medium text-ink-primary transition-colors hover:border-line-strong hover:bg-surface-hover"
+              >
+                <Save className="h-3.5 w-3.5 shrink-0 text-ink-secondary" />
+                <span className="truncate">{t.storage.chooseNewFile}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => void onLinkOpenFile()}
+                className="inline-flex items-center justify-center gap-1.5 rounded-[var(--radius-control)] border border-line bg-surface-subtle px-2.5 py-1.5 text-[var(--text-micro)] font-medium text-ink-primary transition-colors hover:border-line-strong hover:bg-surface-hover"
+              >
+                <FolderOpen className="h-3.5 w-3.5 shrink-0 text-ink-secondary" />
+                <span className="truncate">{t.storage.openExistingFile}</span>
+              </button>
+            </div>
+          )}
+
+          <div className="mt-2.5 flex items-center gap-1.5 border-t border-line pt-2.5">
+            {syncMode === 'api' && !editingPath && (
+              <button
+                type="button"
+                onClick={() => {
+                  setDraftPath(effectiveFilePath);
+                  setEditingPath(true);
+                }}
+                className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-[var(--radius-control)] border border-line bg-surface px-2.5 py-1.5 text-[var(--text-micro)] font-medium text-ink-primary transition-colors hover:border-line-strong hover:bg-surface-hover"
+              >
+                <PencilLine className="h-3.5 w-3.5 shrink-0" />
+                <span className="truncate">{t.storage.changePath}</span>
+              </button>
+            )}
+
+            {syncMode === 'file' && (
+              <button
+                type="button"
+                onClick={() => {
+                  onUnlinkFile();
+                  setOpen(false);
+                }}
+                className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-[var(--radius-control)] border border-line bg-surface px-2.5 py-1.5 text-[var(--text-micro)] font-medium text-ink-secondary transition-colors hover:border-line-strong hover:bg-surface-hover hover:text-ink-primary"
+              >
+                <Unlink className="h-3.5 w-3.5 shrink-0" />
+                <span className="truncate">{t.storage.unlinkFile}</span>
+              </button>
+            )}
+
             <button
               type="button"
               onClick={() => void handleCopyPath()}
               className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-[var(--radius-control)] border border-line bg-surface px-2.5 py-1.5 text-[var(--text-micro)] font-medium text-ink-primary transition-colors hover:border-line-strong hover:bg-surface-hover"
             >
               {copied ? (
-                <Check className="h-3.5 w-3.5 text-done-fg" />
+                <Check className="h-3.5 w-3.5 shrink-0 text-done-fg" />
               ) : (
-                <Copy className="h-3.5 w-3.5" />
+                <Copy className="h-3.5 w-3.5 shrink-0" />
               )}
-              <span>{copied ? t.storage.copied : t.storage.copyPath}</span>
+              <span className="truncate">{copied ? t.storage.copied : t.storage.copyPath}</span>
             </button>
+
             <button
               type="button"
               onClick={() => {
@@ -155,8 +322,8 @@ export function StorageStatusPopover({
               }}
               className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-[var(--radius-control)] border border-line bg-surface px-2.5 py-1.5 text-[var(--text-micro)] font-medium text-ink-primary transition-colors hover:border-line-strong hover:bg-surface-hover"
             >
-              <Download className="h-3.5 w-3.5" />
-              <span>{t.storage.exportBackup}</span>
+              <Download className="h-3.5 w-3.5 shrink-0" />
+              <span className="truncate">{t.storage.exportBackup}</span>
             </button>
           </div>
         </div>

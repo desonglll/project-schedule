@@ -170,7 +170,7 @@ function TaskRowBody({
     <li
       ref={drag?.setRef}
       style={drag?.style}
-      className={`group relative flex flex-col gap-2.5 px-3.5 py-3 sm:flex-row sm:items-center sm:justify-between ${
+      className={`group relative flex flex-col gap-2.5 px-3.5 py-3 md:flex-row md:items-center md:justify-between ${
         isDragging
           ? 'bg-surface-subtle/90 opacity-30'
           : queued && !completed
@@ -290,7 +290,7 @@ function TaskRowBody({
         </div>
       </div>
 
-      <div className="relative">
+      <div className="relative shrink-0">
         <TaskRowActions
           task={task}
           now={now}

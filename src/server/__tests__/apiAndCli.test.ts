@@ -78,6 +78,23 @@ describe('REST API, OpenAPI 3.1, and CLI integration', () => {
       const statsBody = (await statsRes.json()) as { stats: { total: number; inProgress: number } };
       expect(statsBody.stats.total).toBeGreaterThanOrEqual(5);
       expect(statsBody.stats.inProgress).toBeGreaterThanOrEqual(1);
+
+      // Switch storage location via PUT /api/v1/storage (migrates current tasks to new path)
+      const switchedFile = path.join(path.dirname(dataFile), 'custom-location', 'schedule.json');
+      const switchRes = await fetch(`${baseUrl}/api/v1/storage`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ dataFile: switchedFile, migrate: true }),
+      });
+      expect(switchRes.status).toBe(200);
+      const switchBody = (await switchRes.json()) as {
+        dataFile: string;
+        migrated: boolean;
+        tasks: Array<{ title: string }>;
+      };
+      expect(switchBody.dataFile).toBe(switchedFile);
+      expect(switchBody.migrated).toBe(true);
+      expect(switchBody.tasks.some((t) => t.title === 'AI 排期联调验证')).toBe(true);
     } finally {
       await new Promise<void>((resolve) => server.close(() => resolve()));
     }

@@ -437,21 +437,70 @@ export async function runCli(
       case 'path':
       case 'info':
       case 'where': {
-        if (runtime.apiUrl) {
-          const health = await callRemoteApi<{
-            dataFile?: string;
-            defaultDataFile?: string;
-            storageSource?: 'flag' | 'env' | 'default';
-          }>(runtime.apiUrl, '/health');
-          const listRes = await callRemoteApi<{ count: number }>(runtime.apiUrl, '/api/v1/tasks');
-          const info = {
-            dataFile: health.dataFile ?? '',
-            defaultDataFile: health.defaultDataFile ?? health.dataFile ?? '',
-            source: health.storageSource ?? 'default',
+        const sub = positionals[1];
+        if (sub === 'set' || sub === 'reset') {
+          const targetPath = sub === 'reset' ? null : requireArg(positionals[2], 'path');
+          const migrate = true;
+          if (runtime.apiUrl) {
+            const res = await callRemoteApi<{
+              dataFile: string;
+              defaultDataFile: string;
+              configFile: string;
+              source: string;
+              migrated: boolean;
+              count: number;
+            }>(runtime.apiUrl, '/api/v1/storage', {
+              method: 'PUT',
+              body: JSON.stringify({ dataFile: targetPath, migrate }),
+            });
+            emit(
+              res,
+              [
+                `Data file updated: ${res.dataFile}`,
+                `Source:            ${res.source}`,
+                `Migrated tasks:    ${res.migrated ? 'yes' : 'no'}`,
+              ].join('\n'),
+            );
+            return 0;
+          }
+
+          const store = new FileTaskStore(runtime.dataFile);
+          const switched = await store.switchStorageLocation(targetPath, {
+            migrate,
+            persistConfig: true,
+          });
+          const payload = {
+            dataFile: switched.dataFile,
+            defaultDataFile: switched.defaultDataFile,
+            configFile: switched.configFile,
+            source: switched.source,
+            migrated: switched.migrated,
             exists: true,
-            taskCount: listRes.count,
-            apiUrl: runtime.apiUrl,
+            taskCount: switched.tasks.length,
           };
+          emit(
+            payload,
+            [
+              `Data file updated: ${payload.dataFile}`,
+              `Config file:       ${payload.configFile}`,
+              `Source:            ${payload.source}`,
+              `Migrated tasks:    ${payload.migrated ? 'yes' : 'no'}`,
+              `Tasks:             ${payload.taskCount}`,
+            ].join('\n'),
+          );
+          return 0;
+        }
+
+        if (runtime.apiUrl) {
+          const storage = await callRemoteApi<{
+            dataFile: string;
+            defaultDataFile: string;
+            configFile: string;
+            source: string;
+            exists: boolean;
+            taskCount: number;
+          }>(runtime.apiUrl, '/api/v1/storage');
+          const info = { ...storage, apiUrl: runtime.apiUrl };
           emit(
             info,
             [
@@ -469,9 +518,10 @@ export async function runCli(
           [
             `Data file: ${info.dataFile}`,
             `Default:   ${info.defaultDataFile}`,
+            `Config:    ${info.configFile}`,
             `Source:    ${info.source}`,
             `Exists:    ${info.exists ? `yes (${info.taskCount} tasks)` : 'no (will initialize on first command)'}`,
-            'Override:  --data <path> or SCHEDULE_DATA_FILE',
+            'Set path:  sch path set <path>  |  sch path reset',
           ].join('\n'),
         );
         return 0;

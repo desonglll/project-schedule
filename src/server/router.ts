@@ -5,7 +5,7 @@ import path from 'node:path';
 import { z } from 'zod';
 import { isValidDeadline, normalizeDeadlineInput } from '../domain/deadline.ts';
 import { TASK_STATUSES, type TaskFilter, type TaskStatus } from '../domain/task.ts';
-import { FileTaskStore } from './fileStore.ts';
+import { FileTaskStore, inspectDataFileLocation } from './fileStore.ts';
 import { buildOpenApiSpec, renderApiDocsHtml } from './openapi.ts';
 import { ScheduleService, ServiceError } from './service.ts';
 
@@ -56,6 +56,11 @@ const syncTasksBodySchema = z.object({
       completedAt: z.string().nullable(),
     }),
   ),
+});
+
+const updateStorageBodySchema = z.object({
+  dataFile: z.string().nullable(),
+  migrate: z.boolean().optional(),
 });
 
 const MAX_BODY_BYTES = 1024 * 1024;
@@ -195,6 +200,32 @@ export function createScheduleServer(options: { dataFile?: string; webDir?: stri
         const stats = await service.getStats();
         sendJson(res, 200, { stats });
         return;
+      }
+
+      if (pathname === '/api/v1/storage') {
+        if (method === 'GET') {
+          const inspected = await inspectDataFileLocation(
+            store.source === 'flag' ? store.filePath : undefined,
+          );
+          sendJson(res, 200, {
+            ...inspected,
+            dataFile: store.filePath,
+            source: store.source,
+          });
+          return;
+        }
+        if (method === 'PUT') {
+          const body = parseOrThrow(updateStorageBodySchema, await readJsonBody(req));
+          const switched = await store.switchStorageLocation(body.dataFile, {
+            migrate: body.migrate ?? true,
+            persistConfig: !options.dataFile,
+          });
+          sendJson(res, 200, {
+            ...switched,
+            count: switched.tasks.length,
+          });
+          return;
+        }
       }
 
       if (pathname === '/api/v1/tasks') {

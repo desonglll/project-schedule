@@ -1,5 +1,10 @@
 import { create } from 'zustand';
-import { fetchRemoteSchedule, syncRemoteTasks } from '@/api/scheduleApi';
+import {
+  fetchRemoteSchedule,
+  fetchRemoteStorageInfo,
+  syncRemoteTasks,
+  updateRemoteStorageLocation,
+} from '@/api/scheduleApi';
 import {
   addTaskWithQueueHandling,
   jumpTaskInQueue,
@@ -22,6 +27,12 @@ import {
   type UpdateTaskPatch,
 } from '@/domain/task';
 import { getMessages } from '@/i18n';
+import {
+  type LocalFileHandle,
+  pickOpenScheduleFile,
+  pickSaveScheduleFile,
+  writeTasksToFileHandle,
+} from '@/storage/localFileHandle';
 import { reconcileScheduleSync } from '@/storage/syncReconcile';
 import { loadScheduleState, parseImportedTasks, saveScheduleState } from '@/storage/taskStorage';
 import { useLocaleStore } from '@/store/useLocaleStore';
@@ -29,6 +40,13 @@ import { useLocaleStore } from '@/store/useLocaleStore';
 function tToast() {
   return getMessages(useLocaleStore.getState().locale).toast;
 }
+
+function tStorage() {
+  return getMessages(useLocaleStore.getState().locale).storage;
+}
+
+export type StorageSyncMode = 'local' | 'file' | 'api';
+export type StorageSource = 'flag' | 'env' | 'config' | 'default';
 
 export interface ToastNotice {
   id: number;
@@ -42,14 +60,19 @@ interface TaskStoreState {
   filter: TaskFilter;
   searchQuery: string;
   lastSavedAt: string | null;
-  syncMode: 'local' | 'api';
+  syncMode: StorageSyncMode;
   storagePath: string | null;
+  storageSource: StorageSource | null;
   dirtySinceApiSync: boolean;
   highlightedTaskId: string | null;
   highlightSeq: number;
   toast: ToastNotice | null;
   undoSnapshot: ScheduleTask[] | null;
   hydrateFromApi: () => Promise<void>;
+  setApiStorageLocation: (nextPath: string | null, migrate?: boolean) => Promise<boolean>;
+  linkLocalSaveFile: () => Promise<boolean>;
+  linkLocalOpenFile: () => Promise<boolean>;
+  unlinkLocalFile: () => void;
   addTask: (input: CreateTaskInput) => void;
   updateTask: (taskId: string, patch: UpdateTaskPatch) => void;
   deleteTask: (taskId: string) => void;
@@ -72,6 +95,7 @@ interface TaskStoreState {
 const initialPersisted = loadScheduleState();
 let nextToastId = 1;
 let latestMutationSeq = 0;
+let activeFileHandle: LocalFileHandle | null = null;
 
 function persistAndStamp(
   tasks: ScheduleTask[],
@@ -81,6 +105,9 @@ function persistAndStamp(
   const dirty = syncTasksToApi ? true : useTaskStore.getState().dirtySinceApiSync;
   const saved = saveScheduleState({ tasks, filter, dirtySinceApiSync: dirty });
   if (syncTasksToApi && typeof window !== 'undefined') {
+    if (activeFileHandle) {
+      void writeTasksToFileHandle(activeFileHandle, tasks);
+    }
     const seq = ++latestMutationSeq;
     void syncRemoteTasks(tasks).then((ok) => {
       if (ok) {
@@ -123,6 +150,7 @@ export const useTaskStore = create<TaskStoreState>((set, get) => ({
   lastSavedAt: null,
   syncMode: 'local',
   storagePath: null,
+  storageSource: null,
   dirtySinceApiSync: initialPersisted.dirtySinceApiSync ?? false,
   highlightedTaskId: null,
   highlightSeq: 0,
@@ -130,7 +158,10 @@ export const useTaskStore = create<TaskStoreState>((set, get) => ({
   undoSnapshot: null,
 
   hydrateFromApi: async () => {
-    const snapshot = await fetchRemoteSchedule();
+    const [snapshot, storageInfo] = await Promise.all([
+      fetchRemoteSchedule(),
+      fetchRemoteStorageInfo(),
+    ]);
     if (!snapshot) {
       return;
     }
@@ -162,11 +193,106 @@ export const useTaskStore = create<TaskStoreState>((set, get) => ({
     set((state) => ({
       tasks: finalTasks,
       syncMode: 'api',
-      storagePath: snapshot.dataFile ?? state.storagePath,
+      storagePath: storageInfo?.dataFile ?? snapshot.dataFile ?? state.storagePath,
+      storageSource: storageInfo?.source ?? state.storageSource,
       dirtySinceApiSync: nextDirty,
       lastSavedAt: new Date().toISOString(),
       toast: notice ?? state.toast,
     }));
+  },
+
+  setApiStorageLocation: async (nextPath, migrate = true) => {
+    try {
+      const res = await updateRemoteStorageLocation(nextPath, migrate);
+      const filter = get().filter;
+      saveScheduleState({ tasks: res.tasks, filter, dirtySinceApiSync: false });
+      set({
+        tasks: res.tasks,
+        syncMode: 'api',
+        storagePath: res.dataFile,
+        storageSource: res.source,
+        dirtySinceApiSync: false,
+        lastSavedAt: new Date().toISOString(),
+        toast: makeToast(tStorage().pathUpdated(res.dataFile), { tone: 'success' }),
+      });
+      return true;
+    } catch (error) {
+      set({
+        toast: makeToast(error instanceof Error ? error.message : tStorage().updateFailed, {
+          tone: 'warning',
+        }),
+      });
+      return false;
+    }
+  },
+
+  linkLocalSaveFile: async () => {
+    try {
+      const picked = await pickSaveScheduleFile(get().tasks);
+      if (!picked) {
+        return false;
+      }
+      activeFileHandle = picked.handle;
+      set({
+        syncMode: 'file',
+        storagePath: picked.name,
+        storageSource: 'config',
+        lastSavedAt: new Date().toISOString(),
+        toast: makeToast(tStorage().fileLinked(picked.name), { tone: 'success' }),
+      });
+      return true;
+    } catch (error) {
+      if (error instanceof DOMException && error.name === 'AbortError') {
+        return false;
+      }
+      set({
+        toast: makeToast(error instanceof Error ? error.message : tStorage().updateFailed, {
+          tone: 'warning',
+        }),
+      });
+      return false;
+    }
+  },
+
+  linkLocalOpenFile: async () => {
+    try {
+      const picked = await pickOpenScheduleFile();
+      if (!picked) {
+        return false;
+      }
+      activeFileHandle = picked.handle;
+      const filter = get().filter;
+      saveScheduleState({ tasks: picked.tasks, filter, dirtySinceApiSync: true });
+      set({
+        tasks: picked.tasks,
+        syncMode: 'file',
+        storagePath: picked.name,
+        storageSource: 'config',
+        lastSavedAt: new Date().toISOString(),
+        toast: makeToast(tStorage().fileLinked(picked.name), { tone: 'success' }),
+      });
+      return true;
+    } catch (error) {
+      if (error instanceof DOMException && error.name === 'AbortError') {
+        return false;
+      }
+      set({
+        toast: makeToast(error instanceof Error ? error.message : tStorage().updateFailed, {
+          tone: 'warning',
+        }),
+      });
+      return false;
+    }
+  },
+
+  unlinkLocalFile: () => {
+    activeFileHandle = null;
+    set({
+      syncMode: 'local',
+      storagePath: null,
+      storageSource: null,
+      toast: makeToast(tStorage().fileUnlinked),
+    });
   },
 
   addTask: (input) => {

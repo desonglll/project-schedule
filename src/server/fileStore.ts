@@ -1,3 +1,4 @@
+import { existsSync, readFileSync } from 'node:fs';
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
@@ -5,14 +6,19 @@ import { z } from 'zod';
 import { isValidDeadline, normalizeDeadlineInput } from '../domain/deadline.ts';
 import { normalizeQueueOrders } from '../domain/scheduleSort.ts';
 import { createStarterTasks, type ScheduleTask, TASK_STATUSES } from '../domain/task.ts';
-import { STANDARD_DATA_DIR_NAME, STANDARD_DATA_FILE_NAME } from '../domain/version.ts';
+import {
+  STANDARD_CONFIG_FILE_NAME,
+  STANDARD_DATA_DIR_NAME,
+  STANDARD_DATA_FILE_NAME,
+} from '../domain/version.ts';
 
 export const DATA_FILE_VERSION = 1;
-export type DataFileSource = 'flag' | 'env' | 'default';
+export type DataFileSource = 'flag' | 'env' | 'config' | 'default';
 
 export interface DataFileResolution {
   dataFile: string;
   defaultDataFile: string;
+  configFile: string;
   source: DataFileSource;
 }
 
@@ -42,30 +48,116 @@ const dataFileSchema = z.object({
   tasks: z.array(scheduleTaskSchema),
 });
 
+const userConfigSchema = z.object({
+  dataFile: z.string().min(1).optional(),
+});
+
+export function expandUserPath(rawPath: string): string {
+  const trimmed = rawPath.trim();
+  if (trimmed === '~') {
+    return os.homedir();
+  }
+  if (trimmed.startsWith('~/') || trimmed.startsWith('~\\')) {
+    return path.resolve(os.homedir(), trimmed.slice(2));
+  }
+  return path.resolve(trimmed);
+}
+
+export function getDefaultDataDir(): string {
+  return path.join(os.homedir(), STANDARD_DATA_DIR_NAME);
+}
+
 export function getDefaultDataFilePath(): string {
-  return path.join(os.homedir(), STANDARD_DATA_DIR_NAME, STANDARD_DATA_FILE_NAME);
+  return path.join(getDefaultDataDir(), STANDARD_DATA_FILE_NAME);
+}
+
+export function getConfigFilePath(): string {
+  const fromEnv = process.env.SCHEDULE_CONFIG_FILE?.trim();
+  if (fromEnv) {
+    return expandUserPath(fromEnv);
+  }
+  return path.join(getDefaultDataDir(), STANDARD_CONFIG_FILE_NAME);
+}
+
+function readConfiguredDataFileSync(configFile: string): string | null {
+  try {
+    if (!existsSync(configFile)) {
+      return null;
+    }
+    const raw = readFileSync(configFile, 'utf8');
+    const parsed: unknown = JSON.parse(raw);
+    const result = userConfigSchema.safeParse(parsed);
+    if (result.success && result.data.dataFile?.trim()) {
+      return expandUserPath(result.data.dataFile);
+    }
+  } catch {
+    // Ignore malformed config and fall back to default path
+  }
+  return null;
+}
+
+export async function saveConfiguredDataFile(nextPath: string | null): Promise<{
+  configFile: string;
+  dataFile: string;
+  source: 'config' | 'default';
+}> {
+  const configFile = getConfigFilePath();
+  const defaultDataFile = getDefaultDataFilePath();
+  await mkdir(path.dirname(configFile), { recursive: true });
+
+  const trimmed = nextPath?.trim() ?? '';
+  const resolved = trimmed ? expandUserPath(trimmed) : defaultDataFile;
+  const isDefault = resolved === defaultDataFile;
+
+  const payload = isDefault
+    ? { updatedAt: new Date().toISOString() }
+    : { dataFile: resolved, updatedAt: new Date().toISOString() };
+
+  const tempPath = `${configFile}.${process.pid}.${Date.now()}.tmp`;
+  await writeFile(tempPath, `${JSON.stringify(payload, null, 2)}\n`, 'utf8');
+  await rename(tempPath, configFile);
+
+  return {
+    configFile,
+    dataFile: resolved,
+    source: isDefault ? 'default' : 'config',
+  };
 }
 
 export function resolveDataFileLocation(overridePath?: string): DataFileResolution {
   const defaultDataFile = getDefaultDataFilePath();
+  const configFile = getConfigFilePath();
+
   if (overridePath?.trim()) {
     return {
-      dataFile: path.resolve(overridePath.trim()),
+      dataFile: expandUserPath(overridePath),
       defaultDataFile,
+      configFile,
       source: 'flag',
     };
   }
   const fromEnv = process.env.SCHEDULE_DATA_FILE?.trim();
   if (fromEnv) {
     return {
-      dataFile: path.resolve(fromEnv),
+      dataFile: expandUserPath(fromEnv),
       defaultDataFile,
+      configFile,
       source: 'env',
+    };
+  }
+  const fromConfig = readConfiguredDataFileSync(configFile);
+  if (fromConfig) {
+    return {
+      dataFile: fromConfig,
+      defaultDataFile,
+      configFile,
+      source: fromConfig === defaultDataFile ? 'default' : 'config',
     };
   }
   return {
     dataFile: defaultDataFile,
     defaultDataFile,
+    configFile,
     source: 'default',
   };
 }
@@ -113,15 +205,62 @@ async function tryReadLegacyDataFile(targetPath: string): Promise<ScheduleTask[]
 }
 
 export class FileTaskStore {
-  readonly filePath: string;
-  readonly source: DataFileSource;
+  filePath: string;
+  source: DataFileSource;
   readonly defaultFilePath: string;
+  readonly configFilePath: string;
 
   constructor(overridePath?: string) {
     const resolved = resolveDataFileLocation(overridePath);
     this.filePath = resolved.dataFile;
     this.source = resolved.source;
     this.defaultFilePath = resolved.defaultDataFile;
+    this.configFilePath = resolved.configFile;
+  }
+
+  async switchStorageLocation(
+    nextPath: string | null,
+    options: { migrate?: boolean; persistConfig?: boolean } = {},
+  ): Promise<{
+    dataFile: string;
+    defaultDataFile: string;
+    configFile: string;
+    source: DataFileSource;
+    migrated: boolean;
+    tasks: ScheduleTask[];
+  }> {
+    const migrate = options.migrate ?? true;
+    const persistConfig = options.persistConfig ?? true;
+    const previousPath = this.filePath;
+    const targetPath = nextPath?.trim() ? expandUserPath(nextPath) : this.defaultFilePath;
+    const targetExists = existsSync(targetPath);
+
+    let migrated = false;
+    if (migrate && !targetExists && previousPath !== targetPath && existsSync(previousPath)) {
+      const existingTasks = await this.readTasks();
+      const targetStore = new FileTaskStore(targetPath);
+      await targetStore.writeTasks(existingTasks);
+      migrated = true;
+    }
+
+    let nextSource: DataFileSource = targetPath === this.defaultFilePath ? 'default' : 'config';
+    if (persistConfig) {
+      const saved = await saveConfiguredDataFile(nextPath);
+      nextSource = saved.source;
+    }
+
+    this.filePath = targetPath;
+    this.source = nextSource;
+    const tasks = await this.readTasks();
+
+    return {
+      dataFile: this.filePath,
+      defaultDataFile: this.defaultFilePath,
+      configFile: this.configFilePath,
+      source: this.source,
+      migrated,
+      tasks,
+    };
   }
 
   async readTasks(): Promise<ScheduleTask[]> {

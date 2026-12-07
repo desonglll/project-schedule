@@ -99,9 +99,87 @@ export function buildOpenApiSpec(serverUrl: string = 'http://127.0.0.1:3456') {
                       },
                       storageSource: {
                         type: 'string',
-                        enum: ['flag', 'env', 'default'],
+                        enum: ['flag', 'env', 'config', 'default'],
                         description: '数据路径解析来源',
                       },
+                    },
+                  },
+                },
+              },
+            },
+          },
+        },
+      },
+      '/api/v1/storage': {
+        get: {
+          operationId: 'getStorageInfo',
+          summary: '获取当前生效的数据文件存储位置与配置来源',
+          responses: {
+            '200': {
+              description: '当前存储配置',
+              content: {
+                'application/json': {
+                  schema: {
+                    type: 'object',
+                    properties: {
+                      dataFile: { type: 'string' },
+                      defaultDataFile: { type: 'string' },
+                      configFile: { type: 'string' },
+                      source: { type: 'string', enum: ['flag', 'env', 'config', 'default'] },
+                      exists: { type: 'boolean' },
+                      taskCount: { type: 'integer' },
+                    },
+                  },
+                },
+              },
+            },
+          },
+        },
+        put: {
+          operationId: 'updateStorageLocation',
+          summary:
+            '设置或重置数据存储文件路径（立即生效并持久化至 ~/.project-schedule/config.json）',
+          requestBody: {
+            required: true,
+            content: {
+              'application/json': {
+                schema: {
+                  type: 'object',
+                  required: ['dataFile'],
+                  properties: {
+                    dataFile: {
+                      type: ['string', 'null'],
+                      description: '自定义 JSON 文件路径（支持 ~/...）；传 null 重置为默认路径',
+                      example: '~/Documents/schedule.json',
+                    },
+                    migrate: {
+                      type: 'boolean',
+                      default: true,
+                      description: '目标文件尚不存在时，是否复制当前任务过去',
+                    },
+                  },
+                },
+              },
+            },
+          },
+          responses: {
+            '200': {
+              description: '已切换数据文件并返回新文件下的任务列表',
+              content: {
+                'application/json': {
+                  schema: {
+                    type: 'object',
+                    properties: {
+                      dataFile: { type: 'string' },
+                      defaultDataFile: { type: 'string' },
+                      configFile: { type: 'string' },
+                      source: { type: 'string', enum: ['flag', 'env', 'config', 'default'] },
+                      migrated: { type: 'boolean' },
+                      tasks: {
+                        type: 'array',
+                        items: { $ref: '#/components/schemas/ScheduleTask' },
+                      },
+                      count: { type: 'integer' },
                     },
                   },
                 },
