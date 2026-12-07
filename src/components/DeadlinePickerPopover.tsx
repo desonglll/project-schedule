@@ -13,6 +13,7 @@ import {
   buildMonthGrid,
   buildQuickDateTimePresets,
   CALENDAR_WEEKDAYS,
+  getDayPeriodLabel,
   parseIsoDateParts,
   QUICK_TIME_SLOTS,
   shiftCalendarMonth,
@@ -32,8 +33,8 @@ interface DeadlinePickerPopoverProps {
   onClose: () => void;
 }
 
-const POPOVER_WIDTH = 312;
-const POPOVER_ESTIMATED_HEIGHT = 486;
+const POPOVER_WIDTH = 324;
+const POPOVER_ESTIMATED_HEIGHT = 516;
 const VIEWPORT_MARGIN = 12;
 
 export function DeadlinePickerPopover({
@@ -59,7 +60,14 @@ export function DeadlinePickerPopover({
 
   const todayIso = useMemo(() => formatLocalIsoDate(now), [now]);
   const todayParts = useMemo(() => parseIsoDateParts(todayIso), [todayIso]);
+  const currentPeriod = useMemo(() => getDayPeriodLabel(now.getHours()), [now]);
+  const currentClockText = useMemo(
+    () => `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`,
+    [now],
+  );
+
   const presets = useMemo(() => buildQuickDateTimePresets(now), [now]);
+  const upcomingPresets = useMemo(() => presets.filter((p) => p.group === 'upcoming'), [presets]);
   const relativePresets = useMemo(() => presets.filter((p) => p.group === 'relative'), [presets]);
   const milestonePresets = useMemo(() => presets.filter((p) => p.group === 'milestone'), [presets]);
 
@@ -154,6 +162,7 @@ export function DeadlinePickerPopover({
   }
 
   const formattedDraftTime = `${String(draftHours).padStart(2, '0')}:${String(draftMinutes).padStart(2, '0')}`;
+  const nowMinutes = now.getHours() * 60 + now.getMinutes();
 
   return createPortal(
     <div
@@ -164,20 +173,23 @@ export function DeadlinePickerPopover({
       className="animate-popover-enter fixed z-50 max-h-[calc(100vh-24px)] overflow-y-auto rounded-[14px] border border-line bg-surface p-3 shadow-[var(--shadow-floating)]"
     >
       <div className="space-y-2 pb-2.5">
-        <div className="flex items-center gap-1 text-[var(--text-micro)] font-medium text-ink-muted">
-          <Zap className="h-3 w-3" />
-          <span>快捷截止</span>
+        <div className="flex items-center justify-between text-[var(--text-micro)] text-ink-muted">
+          <span className="inline-flex items-center gap-1 font-medium text-ink-secondary">
+            <Zap className="h-3 w-3" />
+            接下来（当前 {currentPeriod} {currentClockText}）
+          </span>
+          <span>一键生效</span>
         </div>
 
         <div className="grid grid-cols-2 gap-1.5">
-          {relativePresets.map((preset) => (
+          {upcomingPresets.map((preset) => (
             <button
               key={preset.id}
               type="button"
               onClick={() => onApply(preset.iso)}
-              className="flex items-center justify-between rounded-[8px] border border-line/80 bg-surface-subtle px-2.5 py-1.5 text-left transition-colors hover:border-line-strong hover:bg-surface-hover active:scale-[0.98]"
+              className="flex items-center justify-between rounded-[8px] border border-line bg-surface-subtle px-2.5 py-1.5 text-left transition-colors hover:border-ink-primary/40 hover:bg-surface-hover active:scale-[0.98]"
             >
-              <span className="text-[var(--text-caption)] font-medium text-ink-primary">
+              <span className="text-[var(--text-caption)] font-medium tabular-nums text-ink-primary">
                 {preset.label}
               </span>
               <span className="text-[var(--text-micro)] tabular-nums text-ink-muted">
@@ -187,20 +199,34 @@ export function DeadlinePickerPopover({
           ))}
         </div>
 
-        <div className="grid grid-cols-2 gap-1.5">
+        <div className="grid grid-cols-4 gap-1">
+          {relativePresets.map((preset) => (
+            <button
+              key={preset.id}
+              type="button"
+              onClick={() => onApply(preset.iso)}
+              className="flex flex-col items-center rounded-[7px] border border-line/75 bg-surface px-1 py-1 text-center transition-colors hover:border-line-strong hover:bg-surface-hover active:scale-[0.97]"
+            >
+              <span className="text-[var(--text-micro)] font-medium text-ink-primary">
+                {preset.label}
+              </span>
+              <span className="text-[10px] tabular-nums text-ink-muted">{preset.sublabel}</span>
+            </button>
+          ))}
+        </div>
+
+        <div className="grid grid-cols-4 gap-1">
           {milestonePresets.map((preset) => (
             <button
               key={preset.id}
               type="button"
               onClick={() => onApply(preset.iso)}
-              className="flex items-center justify-between rounded-[8px] border border-line/60 bg-surface px-2.5 py-1 text-left transition-colors hover:border-line-strong hover:bg-surface-hover active:scale-[0.98]"
+              className="flex flex-col items-center rounded-[7px] border border-line/60 bg-surface-subtle/70 px-1 py-1 text-center transition-colors hover:border-line-strong hover:bg-surface-hover active:scale-[0.97]"
             >
               <span className="text-[var(--text-micro)] font-medium text-ink-secondary">
                 {preset.label}
               </span>
-              <span className="text-[var(--text-micro)] tabular-nums text-ink-muted">
-                {preset.sublabel}
-              </span>
+              <span className="text-[10px] tabular-nums text-ink-muted">{preset.sublabel}</span>
             </button>
           ))}
         </div>
@@ -304,6 +330,8 @@ export function DeadlinePickerPopover({
         <div className="grid grid-cols-6 gap-1">
           {QUICK_TIME_SLOTS.map((slot) => {
             const active = draftHours === slot.hours && draftMinutes === slot.minutes;
+            const slotPastToday =
+              draftDate === todayIso && slot.hours * 60 + slot.minutes <= nowMinutes;
             return (
               <button
                 key={slot.label}
@@ -315,7 +343,9 @@ export function DeadlinePickerPopover({
                 className={`rounded-[6px] border py-1 text-[var(--text-micro)] tabular-nums transition-colors ${
                   active
                     ? 'border-accent bg-accent font-medium text-white'
-                    : 'border-line/80 bg-surface-subtle text-ink-secondary hover:border-line-strong hover:text-ink-primary'
+                    : slotPastToday
+                      ? 'border-line/50 bg-surface-subtle/50 text-ink-muted/60 hover:border-line-strong hover:text-ink-primary'
+                      : 'border-line/80 bg-surface-subtle text-ink-secondary hover:border-line-strong hover:text-ink-primary'
                 }`}
               >
                 {slot.label}

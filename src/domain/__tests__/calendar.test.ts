@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   buildMonthGrid,
   buildQuickDateTimePresets,
+  buildUpcomingClockPresets,
   getNextMondayIso,
   shiftCalendarMonth,
 } from '@/domain/calendar';
@@ -39,5 +40,43 @@ describe('calendar domain helpers', () => {
     expect(extractLocalDateTimeParts(in1h?.iso ?? '').timeLabel).toBe('14:20');
     expect(extractLocalDateTimeParts(in2h?.iso ?? '').timeLabel).toBe('15:20');
     expect(extractLocalDateTimeParts(tonight?.iso ?? '').timeLabel).toBe('18:00');
+  });
+
+  it('builds context-aware upcoming clock slots for afternoon, quarter-hour, and late night', () => {
+    // 13:26 -> 下午 13:45, 下午 14:00, 下午 14:30, 下午 15:00
+    const afternoon = buildUpcomingClockPresets(new Date(2026, 11, 7, 13, 26, 0));
+    expect(afternoon.map((p) => p.label)).toEqual([
+      '下午 13:45',
+      '下午 14:00',
+      '下午 14:30',
+      '下午 15:00',
+    ]);
+
+    // 13:00 -> 下午 13:15, 下午 13:30, 下午 14:00, 下午 15:00
+    const onTheHour = buildUpcomingClockPresets(new Date(2026, 11, 7, 13, 0, 0));
+    expect(onTheHour.map((p) => p.label)).toEqual([
+      '下午 13:15',
+      '下午 13:30',
+      '下午 14:00',
+      '下午 15:00',
+    ]);
+
+    // 23:30 -> 今晚 23:45, 今晚 23:59, 明早 09:30, 明早 10:00
+    const lateNight = buildUpcomingClockPresets(new Date(2026, 11, 7, 23, 30, 0));
+    expect(lateNight.map((p) => p.label)).toEqual([
+      '今晚 23:45',
+      '今晚 23:59',
+      '明早 09:30',
+      '明早 10:00',
+    ]);
+
+    // 23:40 -> 今晚 23:59 + 明早 slots
+    const nearMidnight = buildUpcomingClockPresets(new Date(2026, 11, 7, 23, 40, 0));
+    expect(nearMidnight.map((p) => p.label)).toEqual([
+      '今晚 23:59',
+      '明早 09:30',
+      '明早 10:00',
+      '明早 10:30',
+    ]);
   });
 });
