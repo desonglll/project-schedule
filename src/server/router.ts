@@ -1,4 +1,7 @@
+import { existsSync } from 'node:fs';
+import { readFile } from 'node:fs/promises';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
+import path from 'node:path';
 import { z } from 'zod';
 import { isValidDeadline, normalizeDeadlineInput } from '../domain/deadline.ts';
 import { TASK_STATUSES, type TaskFilter, type TaskStatus } from '../domain/task.ts';
@@ -57,6 +60,38 @@ const syncTasksBodySchema = z.object({
 
 const MAX_BODY_BYTES = 1024 * 1024;
 
+const STATIC_MIME_TYPES: Record<string, string> = {
+  '.html': 'text/html; charset=utf-8',
+  '.js': 'application/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.json': 'application/json; charset=utf-8',
+  '.svg': 'image/svg+xml',
+  '.png': 'image/png',
+  '.ico': 'image/x-icon',
+};
+
+async function tryServeWebAsset(
+  webDir: string | undefined,
+  pathname: string,
+  res: ServerResponse,
+): Promise<boolean> {
+  if (!webDir || !existsSync(path.join(webDir, 'index.html'))) {
+    return false;
+  }
+  const normalized = pathname === '/' ? '/index.html' : pathname;
+  const candidate = path.resolve(webDir, `.${normalized}`);
+  if (!candidate.startsWith(path.resolve(webDir))) {
+    return false;
+  }
+  const targetFile = existsSync(candidate) ? candidate : path.join(webDir, 'index.html');
+  const ext = path.extname(targetFile).toLowerCase();
+  const contentType = STATIC_MIME_TYPES[ext] ?? 'application/octet-stream';
+  const content = await readFile(targetFile);
+  res.writeHead(200, { 'Content-Type': contentType });
+  res.end(content);
+  return true;
+}
+
 function sendJson(res: ServerResponse, statusCode: number, data: unknown): void {
   const body = JSON.stringify(data);
   res.writeHead(statusCode, {
@@ -100,12 +135,13 @@ function parseOrThrow<T>(schema: z.ZodType<T>, input: unknown): T {
   return result.data;
 }
 
-export function createScheduleServer(options: { dataFile?: string } = {}): {
+export function createScheduleServer(options: { dataFile?: string; webDir?: string } = {}): {
   server: Server;
   service: ScheduleService;
 } {
   const store = new FileTaskStore(options.dataFile);
   const service = new ScheduleService(store);
+  const webDir = options.webDir ?? path.resolve(process.cwd(), 'dist');
 
   const server = createServer(async (req, res) => {
     try {
@@ -134,7 +170,16 @@ export function createScheduleServer(options: { dataFile?: string } = {}): {
         return;
       }
 
-      if (method === 'GET' && (pathname === '/docs' || pathname === '/')) {
+      if (method === 'GET' && pathname === '/docs') {
+        res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+        res.end(renderApiDocsHtml());
+        return;
+      }
+
+      if (method === 'GET' && pathname === '/') {
+        if (await tryServeWebAsset(webDir, pathname, res)) {
+          return;
+        }
         res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
         res.end(renderApiDocsHtml());
         return;
@@ -239,6 +284,12 @@ export function createScheduleServer(options: { dataFile?: string } = {}): {
           const body = parseOrThrow(moveBodySchema, await readJsonBody(req));
           const task = await service.moveTask(taskId, body.delta);
           sendJson(res, 200, { task });
+          return;
+        }
+      }
+
+      if (method === 'GET' && !pathname.startsWith('/api/')) {
+        if (await tryServeWebAsset(webDir, pathname, res)) {
           return;
         }
       }

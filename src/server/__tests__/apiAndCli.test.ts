@@ -1,9 +1,10 @@
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import type { AddressInfo } from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { runCli } from '../../cli/index.ts';
+import { APP_VERSION } from '../../domain/version.ts';
 import { createScheduleServer } from '../router.ts';
 
 describe('REST API, OpenAPI 3.1, and CLI integration', () => {
@@ -101,7 +102,17 @@ describe('REST API, OpenAPI 3.1, and CLI integration', () => {
 
     const openapiCode = await runCli(['openapi'], io);
     expect(openapiCode).toBe(0);
-    const spec = JSON.parse(out.pop() ?? '{}') as { openapi: string };
+    const spec = JSON.parse(out.pop() ?? '{}') as { openapi: string; info: { version: string } };
     expect(spec.openapi).toBe('3.1.0');
+    expect(spec.info.version).toBe(APP_VERSION);
+
+    const versionCode = await runCli(['--version', '--json'], io);
+    expect(versionCode).toBe(0);
+    const versionInfo = JSON.parse(out.pop() ?? '{}') as { name: string; version: string };
+    const pkg = JSON.parse(await readFile(path.resolve(process.cwd(), 'package.json'), 'utf8')) as {
+      name: string;
+      version: string;
+    };
+    expect(versionInfo).toEqual({ name: pkg.name, version: pkg.version });
   });
 });

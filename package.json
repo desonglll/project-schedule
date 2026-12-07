@@ -1,18 +1,51 @@
 {
   "name": "project-schedule",
-  "version": "0.1.0",
-  "private": true,
+  "version": "1.0.0",
+  "description": "A crisp, AI-ready project schedule & priority-queue To-Do app with Web UI, REST API, OpenAPI 3.1, and standalone CLI.",
+  "license": "MIT",
+  "author": "desonglll",
   "type": "module",
+  "homepage": "https://github.com/desonglll/project-schedule#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/desonglll/project-schedule.git"
+  },
+  "bugs": {
+    "url": "https://github.com/desonglll/project-schedule/issues"
+  },
+  "keywords": [
+    "todo",
+    "schedule",
+    "priority-queue",
+    "react",
+    "cli",
+    "openapi",
+    "ai-agent",
+    "typescript"
+  ],
+  "engines": {
+    "node": ">=22.0.0"
+  },
   "bin": {
     "project-schedule": "./bin/project-schedule.mjs"
   },
+  "files": [
+    "bin/project-schedule.mjs",
+    "dist-cli/project-schedule.mjs",
+    "dist",
+    "openapi.json",
+    "README.md",
+    "LICENSE"
+  ],
   "scripts": {
     "dev": "vite",
     "server": "node src/server/index.ts",
     "cli": "node src/cli/main.ts",
-    "build:cli": "bun build --compile --minify src/cli/main.ts --outfile dist-cli/project-schedule && bun build --target node --minify src/cli/main.ts --outfile dist-cli/project-schedule.mjs",
-    "openapi:export": "node src/cli/main.ts openapi --out openapi.json",
     "build": "tsc -b && vite build",
+    "build:cli": "bun build --compile --minify src/cli/main.ts --outfile dist-cli/project-schedule && bun build --target node --minify src/cli/main.ts --outfile dist-cli/project-schedule.mjs",
+    "build:cli:node": "bun build --target node --minify src/cli/main.ts --outfile dist-cli/project-schedule.mjs",
+    "openapi:export": "node src/cli/main.ts openapi --out openapi.json",
+    "prepublishOnly": "npm run verify && npm run build:cli:node",
     "preview": "vite preview",
     "typecheck": "tsc -b --noEmit",
     "lint": "biome check .",

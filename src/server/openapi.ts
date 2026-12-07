@@ -1,3 +1,5 @@
+import { APP_NAME, APP_VERSION } from '../domain/version.ts';
+
 export function buildOpenApiSpec(serverUrl: string = 'http://127.0.0.1:3456') {
   const taskSchema = {
     type: 'object',
@@ -70,7 +72,7 @@ export function buildOpenApiSpec(serverUrl: string = 'http://127.0.0.1:3456') {
     openapi: '3.1.0',
     info: {
       title: 'Project Schedule API',
-      version: '1.0.0',
+      version: APP_VERSION,
       description:
         '项目排期 To Do List REST API。支持精确到时间的截止日期排序、插队优先队列、任务状态流转与统计查询，适合 AI Agent 与自动化脚本调用。',
     },
@@ -433,8 +435,8 @@ export function renderApiDocsHtml(): string {
   </style>
 </head>
 <body>
-  <h1>Project Schedule API (v1)</h1>
-  <p>OpenAPI 3.1.0 JSON：<a href="/openapi.json"><code>/openapi.json</code></a> · 健康检查：<a href="/health"><code>/health</code></a></p>
+  <h1>Project Schedule API (v${APP_VERSION})</h1>
+  <p>CLI：<code>${APP_NAME}</code> · OpenAPI 3.1.0 JSON：<a href="/openapi.json"><code>/openapi.json</code></a> · 健康检查：<a href="/health"><code>/health</code></a></p>
   <div class="card">
     <div class="row"><span class="method">GET</span><code>/api/v1/tasks</code><span>列出排期任务（支持 filter / status / queued / q）</span></div>
     <div class="row"><span class="method">POST</span><code>/api/v1/tasks</code><span>新建任务（deadline 支持 ISO 时间或 +2h / +30m / +3d）</span></div>

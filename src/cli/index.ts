@@ -2,6 +2,7 @@ import { writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
 import type { ScheduleTask, TaskFilter, TaskStatus } from '../domain/task.ts';
+import { APP_NAME, APP_VERSION } from '../domain/version.ts';
 import { FileTaskStore } from '../server/fileStore.ts';
 import { startScheduleServer } from '../server/index.ts';
 import { buildOpenApiSpec } from '../server/openapi.ts';
@@ -58,6 +59,7 @@ export async function runCli(
       strict: false,
       options: {
         help: { type: 'boolean', short: 'h' },
+        version: { type: 'boolean', short: 'v' },
         json: { type: 'boolean' },
         data: { type: 'string' },
         api: { type: 'string' },
@@ -82,6 +84,15 @@ export async function runCli(
   const values = parsed.values;
   const positionals = parsed.positionals;
   const command = positionals[0];
+
+  if (values.version || command === 'version') {
+    stdout(
+      values.json
+        ? JSON.stringify({ name: APP_NAME, version: APP_VERSION })
+        : `${APP_NAME} v${APP_VERSION}`,
+    );
+    return 0;
+  }
 
   if (values.help || !command || command === 'help') {
     stdout(CLI_HELP_TEXT);
