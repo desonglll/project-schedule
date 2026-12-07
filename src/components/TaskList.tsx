@@ -2,6 +2,7 @@ import {
   closestCenter,
   DndContext,
   type DragEndEvent,
+  type DragOverEvent,
   DragOverlay,
   type DragStartEvent,
   KeyboardSensor,
@@ -29,7 +30,12 @@ import {
   type TaskStatus,
   type UpdateTaskPatch,
 } from '@/domain/task';
-import { DroppableSection, EmptyQueueDropHint, TaskDragPreview } from './TaskDragPrimitives';
+import {
+  computeDragIntent,
+  DroppableZone,
+  EmptyQueueDropRail,
+  TaskDragPreview,
+} from './TaskDragPrimitives';
 import { TaskRow } from './TaskRow';
 
 interface TaskListProps {
@@ -65,6 +71,7 @@ export function TaskList({
 }: TaskListProps) {
   const [completedExpanded, setCompletedExpanded] = useState(true);
   const [draggingId, setDraggingId] = useState<string | null>(null);
+  const [overId, setOverId] = useState<string | null>(null);
   const todayIso = useMemo(() => formatLocalIsoDate(), []);
 
   const sensors = useSensors(
@@ -109,14 +116,25 @@ export function TaskList({
     [tasks, draggingId],
   );
 
+  const dragIntent = useMemo(
+    () => computeDragIntent(draggingTask, overId, queued, scheduled),
+    [draggingTask, overId, queued, scheduled],
+  );
+
   const dragEnabled = !normalizedQuery && (filter === 'all' || filter === 'active');
 
   const handleDragStart = (event: DragStartEvent) => {
     setDraggingId(String(event.active.id));
+    setOverId(null);
+  };
+
+  const handleDragOver = (event: DragOverEvent) => {
+    setOverId(event.over ? String(event.over.id) : null);
   };
 
   const handleDragEnd = (event: DragEndEvent) => {
     setDraggingId(null);
+    setOverId(null);
     const { active, over } = event;
     if (!over || active.id === over.id) {
       return;
@@ -126,6 +144,7 @@ export function TaskList({
 
   const handleDragCancel = () => {
     setDraggingId(null);
+    setOverId(null);
   };
 
   if (visibleTasks.length === 0) {
@@ -144,7 +163,7 @@ export function TaskList({
     );
   }
 
-  const showEmptyQueueDropHint =
+  const showEmptyQueueRail =
     dragEnabled && draggingTask !== null && !isTaskQueued(draggingTask) && queued.length === 0;
 
   return (
@@ -154,27 +173,24 @@ export function TaskList({
           sensors={sensors}
           collisionDetection={closestCenter}
           onDragStart={handleDragStart}
+          onDragOver={handleDragOver}
           onDragEnd={handleDragEnd}
           onDragCancel={handleDragCancel}
         >
           <SortableContext items={activeSortableIds} strategy={verticalListSortingStrategy}>
-            <div className="space-y-4">
-              {showEmptyQueueDropHint && <EmptyQueueDropHint />}
+            <section className="overflow-hidden rounded-[var(--radius-card)] border border-line bg-surface shadow-[var(--shadow-card)]">
+              {showEmptyQueueRail && <EmptyQueueDropRail />}
 
               {queued.length > 0 && (
-                <DroppableSection
-                  id={QUEUE_DROP_ZONE_ID}
-                  activeTone="queue"
-                  className="rounded-[var(--radius-card)] border border-queue-line bg-surface shadow-[var(--shadow-card)] transition-colors"
-                >
-                  <div className="flex items-center justify-between rounded-t-[var(--radius-card)] border-b border-queue-line/70 bg-queue-bg/75 px-3.5 py-2">
+                <DroppableZone id={QUEUE_DROP_ZONE_ID} activeTone="queue">
+                  <div className="flex items-center justify-between border-b border-queue-line/70 bg-queue-bg/65 px-3.5 py-2">
                     <div className="flex items-center gap-1.5 text-[var(--text-caption)] font-medium text-queue-fg">
                       <ArrowUpToLine className="h-3.5 w-3.5" />
-                      <span>插队优先队列</span>
-                      <span className="tabular-nums opacity-75">({queued.length})</span>
+                      <span>插队优先</span>
+                      <span className="tabular-nums opacity-75">· {queued.length}</span>
                     </div>
                     <span className="text-[var(--text-micro)] text-queue-fg/80">
-                      {dragEnabled ? '拖拽可调序或拖出恢复排期' : '置顶于自动排期之前'}
+                      {dragEnabled ? '拖拽或点 #顺位 调整 · 点 × 恢复排期' : '置顶于自动排期之前'}
                     </span>
                   </div>
                   <ul className="divide-y divide-line">
@@ -198,26 +214,26 @@ export function TaskList({
                       />
                     ))}
                   </ul>
-                </DroppableSection>
+                </DroppableZone>
               )}
 
               {scheduled.length > 0 && (
-                <DroppableSection
+                <DroppableZone
                   id={SCHEDULE_DROP_ZONE_ID}
                   activeTone="schedule"
-                  className="rounded-[var(--radius-card)] border border-line bg-surface shadow-[var(--shadow-card)] transition-colors"
+                  className={queued.length > 0 ? 'border-t border-line' : ''}
                 >
-                  <div className="flex items-center justify-between rounded-t-[var(--radius-card)] border-b border-line bg-surface-subtle px-3.5 py-2">
+                  <div className="flex items-center justify-between border-b border-line bg-surface-subtle px-3.5 py-2">
                     <div className="flex items-center gap-1.5 text-[var(--text-caption)] font-medium text-ink-secondary">
                       <CalendarClock className="h-3.5 w-3.5" />
                       <span>按截止日期排期</span>
-                      <span className="tabular-nums text-ink-muted">({scheduled.length})</span>
+                      <span className="tabular-nums text-ink-muted">· {scheduled.length}</span>
                     </div>
                     <span className="text-[var(--text-micro)] text-ink-muted">
                       {draggingTask && isTaskQueued(draggingTask)
                         ? '松开即可移出插队，恢复按截止日期排序'
                         : dragEnabled
-                          ? '最早截止优先 · 向上拖拽或点「插队」可提前'
+                          ? '最早截止优先 · 拖拽或点「插队」可提前'
                           : '最早截止优先'}
                     </span>
                   </div>
@@ -240,13 +256,15 @@ export function TaskList({
                       />
                     ))}
                   </ul>
-                </DroppableSection>
+                </DroppableZone>
               )}
-            </div>
+            </section>
           </SortableContext>
 
           <DragOverlay dropAnimation={{ duration: 180, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' }}>
-            {draggingTask ? <TaskDragPreview task={draggingTask} todayIso={todayIso} /> : null}
+            {draggingTask ? (
+              <TaskDragPreview task={draggingTask} todayIso={todayIso} intent={dragIntent} />
+            ) : null}
           </DragOverlay>
         </DndContext>
       )}
@@ -267,7 +285,7 @@ export function TaskList({
               />
               <CheckCircle2 className="h-3.5 w-3.5 text-done-fg" />
               <span>已完成</span>
-              <span className="tabular-nums text-ink-muted">({completed.length})</span>
+              <span className="tabular-nums text-ink-muted">· {completed.length}</span>
             </div>
             <span className="text-[var(--text-micro)] text-ink-muted">
               {completedExpanded ? '点击收起' : '点击展开'}

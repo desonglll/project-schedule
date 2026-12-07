@@ -1,0 +1,176 @@
+import { ArrowDown, ArrowUp, ArrowUpToLine, ChevronDown, RotateCcw, X } from 'lucide-react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
+
+interface QueueRankBadgeProps {
+  rank: number;
+  totalQueued: number;
+  onJumpToFront: () => void;
+  onMoveUp: () => void;
+  onMoveDown: () => void;
+  onRelease: () => void;
+}
+
+const MENU_WIDTH = 176;
+const MENU_ESTIMATED_HEIGHT = 160;
+const VIEWPORT_MARGIN = 12;
+
+export function QueueRankBadge({
+  rank,
+  totalQueued,
+  onJumpToFront,
+  onMoveUp,
+  onMoveDown,
+  onRelease,
+}: QueueRankBadgeProps) {
+  const [open, setOpen] = useState(false);
+  const [coords, setCoords] = useState<{ top: number; left: number } | null>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
+
+  const isFirst = rank === 0;
+  const isLast = rank >= totalQueued - 1;
+
+  const updatePosition = useCallback(() => {
+    const trigger = triggerRef.current;
+    if (!trigger) {
+      return;
+    }
+    const rect = trigger.getBoundingClientRect();
+    const spaceBelow = window.innerHeight - rect.bottom - VIEWPORT_MARGIN;
+    const top =
+      spaceBelow >= MENU_ESTIMATED_HEIGHT
+        ? rect.bottom + 6
+        : Math.max(VIEWPORT_MARGIN, rect.top - MENU_ESTIMATED_HEIGHT - 6);
+    const left = Math.max(
+      VIEWPORT_MARGIN,
+      Math.min(rect.left, window.innerWidth - MENU_WIDTH - VIEWPORT_MARGIN),
+    );
+    setCoords({ top, left });
+  }, []);
+
+  useLayoutEffect(() => {
+    if (open) {
+      updatePosition();
+    }
+  }, [open, updatePosition]);
+
+  useEffect(() => {
+    if (!open) {
+      return;
+    }
+    const handlePointerDown = (event: MouseEvent) => {
+      const target = event.target as Node;
+      if (triggerRef.current?.contains(target) || menuRef.current?.contains(target)) {
+        return;
+      }
+      setOpen(false);
+    };
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setOpen(false);
+        triggerRef.current?.focus();
+      }
+    };
+    window.addEventListener('mousedown', handlePointerDown);
+    window.addEventListener('keydown', handleKeyDown);
+    window.addEventListener('resize', updatePosition);
+    window.addEventListener('scroll', updatePosition, true);
+    return () => {
+      window.removeEventListener('mousedown', handlePointerDown);
+      window.removeEventListener('keydown', handleKeyDown);
+      window.removeEventListener('resize', updatePosition);
+      window.removeEventListener('scroll', updatePosition, true);
+    };
+  }, [open, updatePosition]);
+
+  const runAction = (action: () => void) => {
+    setOpen(false);
+    action();
+  };
+
+  return (
+    <div className="inline-flex shrink-0 items-center overflow-hidden rounded-[var(--radius-pill)] border border-queue-line bg-queue-bg text-queue-fg">
+      <button
+        ref={triggerRef}
+        type="button"
+        onClick={() => setOpen((prev) => !prev)}
+        aria-haspopup="menu"
+        aria-expanded={open}
+        title="点击调整插队顺位或取消插队"
+        className="inline-flex h-5 items-center gap-0.5 pl-2 pr-1 text-[var(--text-micro)] font-semibold tabular-nums transition-colors hover:bg-queue-line/35"
+      >
+        <span>#{rank + 1}</span>
+        <ChevronDown className="h-2.5 w-2.5 opacity-70" />
+      </button>
+
+      <button
+        type="button"
+        onClick={onRelease}
+        aria-label="取消插队，恢复按截止日期排序"
+        title="取消插队，恢复排期"
+        className="inline-flex h-5 items-center justify-center border-l border-queue-line/80 px-1 text-queue-fg/75 transition-colors hover:bg-queue-line/45 hover:text-queue-fg"
+      >
+        <X className="h-2.5 w-2.5" />
+      </button>
+
+      {open &&
+        coords &&
+        createPortal(
+          <div
+            ref={menuRef}
+            role="menu"
+            style={{ top: coords.top, left: coords.left, width: MENU_WIDTH }}
+            className="animate-popover-enter fixed z-50 rounded-[12px] border border-line bg-surface p-1.5 shadow-[var(--shadow-floating)]"
+          >
+            {totalQueued > 1 && (
+              <>
+                <button
+                  type="button"
+                  role="menuitem"
+                  disabled={isFirst}
+                  onClick={() => runAction(onJumpToFront)}
+                  className="flex w-full items-center gap-2 rounded-[8px] px-2.5 py-1.5 text-left text-[var(--text-caption)] text-ink-primary transition-colors hover:bg-surface-hover disabled:opacity-35"
+                >
+                  <ArrowUpToLine className="h-3.5 w-3.5 text-queue-fg" />
+                  置顶至首位 (#1)
+                </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  disabled={isFirst}
+                  onClick={() => runAction(onMoveUp)}
+                  className="flex w-full items-center gap-2 rounded-[8px] px-2.5 py-1.5 text-left text-[var(--text-caption)] text-ink-primary transition-colors hover:bg-surface-hover disabled:opacity-35"
+                >
+                  <ArrowUp className="h-3.5 w-3.5 text-ink-secondary" />
+                  顺位上移一位
+                </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  disabled={isLast}
+                  onClick={() => runAction(onMoveDown)}
+                  className="flex w-full items-center gap-2 rounded-[8px] px-2.5 py-1.5 text-left text-[var(--text-caption)] text-ink-primary transition-colors hover:bg-surface-hover disabled:opacity-35"
+                >
+                  <ArrowDown className="h-3.5 w-3.5 text-ink-secondary" />
+                  顺位下移一位
+                </button>
+                <div className="my-1 border-t border-line" />
+              </>
+            )}
+
+            <button
+              type="button"
+              role="menuitem"
+              onClick={() => runAction(onRelease)}
+              className="flex w-full items-center gap-2 rounded-[8px] px-2.5 py-1.5 text-left text-[var(--text-caption)] text-queue-fg transition-colors hover:bg-queue-bg"
+            >
+              <RotateCcw className="h-3.5 w-3.5" />
+              取消插队，恢复排期
+            </button>
+          </div>,
+          document.body,
+        )}
+    </div>
+  );
+}

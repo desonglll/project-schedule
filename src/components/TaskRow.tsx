@@ -9,6 +9,7 @@ import {
   type TaskStatus,
   type UpdateTaskPatch,
 } from '@/domain/task';
+import { QueueRankBadge } from './QueueRankBadge';
 import { TaskRowActions } from './TaskRowActions';
 
 interface TaskRowProps {
@@ -92,12 +93,24 @@ export function TaskRow({
     }
   };
 
+  const accentBarClass = !completed
+    ? inProgress
+      ? 'bg-progress-fg/80'
+      : queued
+        ? 'bg-queue-fg/55'
+        : null
+    : null;
+
   return (
     <li
       ref={setNodeRef}
       style={sortableStyle}
       className={`animate-row-enter group relative flex flex-col gap-2.5 px-3.5 py-3 transition-colors sm:flex-row sm:items-center sm:justify-between ${
-        isDragging ? 'bg-surface-subtle/90 opacity-35' : 'hover:bg-surface-hover/70'
+        isDragging
+          ? 'bg-surface-subtle/90 opacity-30'
+          : queued && !completed
+            ? 'bg-queue-bg/20 hover:bg-queue-bg/40'
+            : 'hover:bg-surface-hover/70'
       }`}
     >
       {isHighlighted && (
@@ -108,10 +121,10 @@ export function TaskRow({
         />
       )}
 
-      {inProgress && !completed && (
+      {accentBarClass && (
         <span
           aria-hidden="true"
-          className="pointer-events-none absolute bottom-2 left-0 top-2 w-[3px] rounded-r-full bg-progress-fg/80"
+          className={`pointer-events-none absolute bottom-2 left-0 top-2 w-[3px] rounded-r-full ${accentBarClass}`}
         />
       )}
 
@@ -122,8 +135,8 @@ export function TaskRow({
             {...attributes}
             {...listeners}
             aria-label="拖拽调整任务顺位"
-            title="拖拽可调整插队顺位或跨区移动"
-            className="mt-0.5 cursor-grab touch-none rounded p-0.5 text-ink-muted opacity-45 transition-opacity hover:text-ink-primary group-hover:opacity-100 active:cursor-grabbing sm:mt-0"
+            title="拖拽可插队、调整顺位或恢复排期"
+            className="mt-0.5 cursor-grab touch-none rounded p-0.5 text-ink-muted opacity-40 transition-opacity hover:text-ink-primary group-hover:opacity-100 active:cursor-grabbing sm:mt-0"
           >
             <GripVertical className="h-4 w-4" />
           </button>
@@ -162,12 +175,14 @@ export function TaskRow({
         </label>
 
         {queued && (
-          <span
-            title="当前处于插队优先顺位"
-            className="inline-flex shrink-0 items-center rounded-[var(--radius-pill)] border border-queue-line bg-queue-bg px-1.5 py-0.5 text-[var(--text-micro)] font-semibold tabular-nums text-queue-fg"
-          >
-            #{queuedIndex + 1}
-          </span>
+          <QueueRankBadge
+            rank={queuedIndex}
+            totalQueued={queuedCount}
+            onJumpToFront={() => onJumpToFront(task.id)}
+            onMoveUp={() => onMoveInQueue(task.id, -1)}
+            onMoveDown={() => onMoveInQueue(task.id, 1)}
+            onRelease={() => onReleaseFromQueue(task.id)}
+          />
         )}
 
         <div className="min-w-0 flex-1">
@@ -214,14 +229,10 @@ export function TaskRow({
         <TaskRowActions
           task={task}
           todayIso={todayIso}
-          queuedIndex={queuedIndex}
-          queuedCount={queuedCount}
           onSetStatus={onSetStatus}
           onUpdateTask={onUpdateTask}
           onDeleteTask={onDeleteTask}
           onJumpToFront={onJumpToFront}
-          onReleaseFromQueue={onReleaseFromQueue}
-          onMoveInQueue={onMoveInQueue}
         />
       </div>
     </li>
