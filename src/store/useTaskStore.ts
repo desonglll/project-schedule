@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import { fetchRemoteTasks, syncRemoteTasks } from '@/api/scheduleApi';
 import {
   addTaskWithQueueHandling,
   jumpTaskInQueue,
@@ -34,10 +35,12 @@ interface TaskStoreState {
   filter: TaskFilter;
   searchQuery: string;
   lastSavedAt: string | null;
+  syncMode: 'local' | 'api';
   highlightedTaskId: string | null;
   highlightSeq: number;
   toast: ToastNotice | null;
   undoSnapshot: ScheduleTask[] | null;
+  hydrateFromApi: () => Promise<void>;
   addTask: (input: CreateTaskInput) => void;
   updateTask: (taskId: string, patch: UpdateTaskPatch) => void;
   deleteTask: (taskId: string) => void;
@@ -60,8 +63,19 @@ interface TaskStoreState {
 const initialPersisted = loadScheduleState();
 let nextToastId = 1;
 
-function persistAndStamp(tasks: ScheduleTask[], filter: TaskFilter): string | null {
+function persistAndStamp(
+  tasks: ScheduleTask[],
+  filter: TaskFilter,
+  syncTasksToApi: boolean = true,
+): string | null {
   const saved = saveScheduleState({ tasks, filter });
+  if (syncTasksToApi && typeof window !== 'undefined') {
+    void syncRemoteTasks(tasks).then((ok) => {
+      if (ok && useTaskStore.getState().syncMode !== 'api') {
+        useTaskStore.setState({ syncMode: 'api' });
+      }
+    });
+  }
   return saved ? new Date().toISOString() : null;
 }
 
@@ -82,10 +96,25 @@ export const useTaskStore = create<TaskStoreState>((set, get) => ({
   filter: initialPersisted.filter,
   searchQuery: '',
   lastSavedAt: null,
+  syncMode: 'local',
   highlightedTaskId: null,
   highlightSeq: 0,
   toast: null,
   undoSnapshot: null,
+
+  hydrateFromApi: async () => {
+    const remoteTasks = await fetchRemoteTasks();
+    if (!remoteTasks) {
+      return;
+    }
+    const filter = get().filter;
+    saveScheduleState({ tasks: remoteTasks, filter });
+    set({
+      tasks: remoteTasks,
+      syncMode: 'api',
+      lastSavedAt: new Date().toISOString(),
+    });
+  },
 
   addTask: (input) => {
     const newTask = createScheduleTask(input);
@@ -244,7 +273,7 @@ export const useTaskStore = create<TaskStoreState>((set, get) => ({
   },
 
   setFilter: (filter) => {
-    const lastSavedAt = persistAndStamp(get().tasks, filter);
+    const lastSavedAt = persistAndStamp(get().tasks, filter, false);
     set({ filter, lastSavedAt });
   },
 

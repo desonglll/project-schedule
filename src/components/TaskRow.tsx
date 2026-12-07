@@ -24,7 +24,7 @@ import { TaskRowActions } from './TaskRowActions';
 
 export interface TaskRowProps {
   task: ScheduleTask;
-  todayIso: string;
+  now: Date;
   queuedIndex?: number;
   queuedCount?: number;
   dragMode?: 'none' | 'sortable' | 'draggable';
@@ -103,7 +103,7 @@ function DraggableTaskRow(props: TaskRowProps) {
 
 function TaskRowBody({
   task,
-  todayIso,
+  now,
   queuedIndex = -1,
   queuedCount = 0,
   isHighlighted = false,
@@ -291,7 +291,7 @@ function TaskRowBody({
       <div className="relative">
         <TaskRowActions
           task={task}
-          todayIso={todayIso}
+          now={now}
           onSetStatus={onSetStatus}
           onUpdateTask={onUpdateTask}
           onDeleteTask={onDeleteTask}

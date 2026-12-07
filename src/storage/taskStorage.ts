@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { isValidIsoDate } from '@/domain/deadline';
+import { isValidDeadline, normalizeDeadlineInput } from '@/domain/deadline';
 import { normalizeQueueOrders } from '@/domain/scheduleSort';
 import {
   createStarterTasks,
@@ -16,7 +16,10 @@ const TASK_FILTERS = ['all', 'active', 'in_progress', 'todo', 'done'] as const;
 const scheduleTaskSchema = z.object({
   id: z.string().min(1),
   title: z.string().min(1),
-  deadline: z.string().refine(isValidIsoDate, 'Invalid YYYY-MM-DD date'),
+  deadline: z
+    .string()
+    .refine(isValidDeadline, 'Invalid deadline datetime')
+    .transform((value) => normalizeDeadlineInput(value)),
   status: z.enum(TASK_STATUSES),
   previousActiveStatus: z.enum(['todo', 'in_progress']),
   queueOrder: z.number().int().nonnegative().nullable(),

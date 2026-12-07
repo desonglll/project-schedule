@@ -11,7 +11,7 @@ import { DeadlinePicker } from './DeadlinePicker';
 
 interface TaskRowActionsProps {
   task: ScheduleTask;
-  todayIso: string;
+  now: Date;
   onSetStatus: (taskId: string, status: TaskStatus) => void;
   onUpdateTask: (taskId: string, patch: UpdateTaskPatch) => void;
   onDeleteTask: (taskId: string) => void;
@@ -20,7 +20,7 @@ interface TaskRowActionsProps {
 
 export function TaskRowActions({
   task,
-  todayIso,
+  now,
   onSetStatus,
   onUpdateTask,
   onDeleteTask,
@@ -58,7 +58,7 @@ export function TaskRowActions({
 
       <DeadlinePicker
         value={task.deadline}
-        todayIso={todayIso}
+        now={now}
         completed={completed}
         variant="badge"
         align="right"

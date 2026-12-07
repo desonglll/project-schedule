@@ -1,0 +1,107 @@
+import { mkdtemp, rm } from 'node:fs/promises';
+import type { AddressInfo } from 'node:net';
+import os from 'node:os';
+import path from 'node:path';
+import { afterEach, describe, expect, it } from 'vitest';
+import { runCli } from '../../cli/index.ts';
+import { createScheduleServer } from '../router.ts';
+
+describe('REST API, OpenAPI 3.1, and CLI integration', () => {
+  const tempDirs: string[] = [];
+
+  afterEach(async () => {
+    await Promise.all(tempDirs.splice(0).map((dir) => rm(dir, { recursive: true, force: true })));
+  });
+
+  async function createTempDataFile(): Promise<string> {
+    const dir = await mkdtemp(path.join(os.tmpdir(), 'project-schedule-test-'));
+    tempDirs.push(dir);
+    return path.join(dir, 'schedule.json');
+  }
+
+  it('exposes OpenAPI 3.1 spec and full task CRUD + queue jumping over HTTP', async () => {
+    const dataFile = await createTempDataFile();
+    const { server } = createScheduleServer({ dataFile });
+
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+    const port = (server.address() as AddressInfo).port;
+    const baseUrl = `http://127.0.0.1:${port}`;
+
+    try {
+      const openapiRes = await fetch(`${baseUrl}/openapi.json`);
+      expect(openapiRes.status).toBe(200);
+      const spec = (await openapiRes.json()) as { openapi: string; paths: Record<string, unknown> };
+      expect(spec.openapi).toBe('3.1.0');
+      expect(spec.paths['/api/v1/tasks']).toBeDefined();
+      expect(spec.paths['/api/v1/tasks/{id}/jump']).toBeDefined();
+
+      const createRes = await fetch(`${baseUrl}/api/v1/tasks`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          title: 'AI 排期联调验证',
+          deadline: '+2h',
+          status: 'in_progress',
+          jumpToFront: true,
+        }),
+      });
+      expect(createRes.status).toBe(201);
+      const created = (await createRes.json()) as {
+        task: { id: string; title: string; status: string; queueOrder: number | null };
+      };
+      expect(created.task.title).toBe('AI 排期联调验证');
+      expect(created.task.status).toBe('in_progress');
+      expect(created.task.queueOrder).toBe(0);
+
+      const releaseRes = await fetch(`${baseUrl}/api/v1/tasks/${created.task.id}/release`, {
+        method: 'POST',
+      });
+      expect(releaseRes.status).toBe(200);
+      const released = (await releaseRes.json()) as { task: { queueOrder: number | null } };
+      expect(released.task.queueOrder).toBeNull();
+
+      const statsRes = await fetch(`${baseUrl}/api/v1/stats`);
+      expect(statsRes.status).toBe(200);
+      const statsBody = (await statsRes.json()) as { stats: { total: number; inProgress: number } };
+      expect(statsBody.stats.total).toBeGreaterThanOrEqual(5);
+      expect(statsBody.stats.inProgress).toBeGreaterThanOrEqual(1);
+    } finally {
+      await new Promise<void>((resolve) => server.close(() => resolve()));
+    }
+  });
+
+  it('executes CLI commands with --json output and relative deadlines', async () => {
+    const dataFile = await createTempDataFile();
+    const out: string[] = [];
+    const err: string[] = [];
+    const io = {
+      stdout: (text: string) => out.push(text),
+      stderr: (text: string) => err.push(text),
+    };
+
+    const addCode = await runCli(
+      ['add', 'CLI 创建的任务', '--deadline', '+3h', '--jump', '--data', dataFile, '--json'],
+      io,
+    );
+    expect(addCode).toBe(0);
+    expect(err).toHaveLength(0);
+    const added = JSON.parse(out.pop() ?? '{}') as {
+      task: { id: string; title: string; queueOrder: number | null };
+    };
+    expect(added.task.title).toBe('CLI 创建的任务');
+    expect(added.task.queueOrder).toBe(0);
+
+    const statusCode = await runCli(
+      ['status', added.task.id.slice(0, 8), 'in_progress', '--data', dataFile, '--json'],
+      io,
+    );
+    expect(statusCode).toBe(0);
+    const updated = JSON.parse(out.pop() ?? '{}') as { task: { status: string } };
+    expect(updated.task.status).toBe('in_progress');
+
+    const openapiCode = await runCli(['openapi'], io);
+    expect(openapiCode).toBe(0);
+    const spec = JSON.parse(out.pop() ?? '{}') as { openapi: string };
+    expect(spec.openapi).toBe('3.1.0');
+  });
+});

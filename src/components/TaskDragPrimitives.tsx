@@ -138,14 +138,14 @@ export function ScheduleHeaderDropBar({
 
 export const TaskDragPreview = memo(function TaskDragPreview({
   task,
-  todayIso,
+  now,
   intent,
 }: {
   task: ScheduleTask;
-  todayIso: string;
+  now: Date;
   intent: DragIntent | null;
 }) {
-  const meta = describeDeadline(task.deadline, todayIso);
+  const meta = describeDeadline(task.deadline, now);
   return (
     <div className="flex items-center justify-between gap-3 rounded-[var(--radius-card)] border border-line-strong bg-surface px-3.5 py-3 shadow-[var(--shadow-drag)] will-change-transform">
       <div className="flex min-w-0 items-center gap-2.5">
@@ -174,7 +174,7 @@ export const TaskDragPreview = memo(function TaskDragPreview({
         )}
         <span className="inline-flex items-center gap-1 rounded-[var(--radius-pill)] border border-line bg-surface-subtle px-2.5 py-0.5 text-[var(--text-micro)] tabular-nums text-ink-secondary">
           <Calendar className="h-3 w-3" />
-          {meta.shortDateLabel}
+          {meta.compactLabel}
         </span>
       </div>
     </div>

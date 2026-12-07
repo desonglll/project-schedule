@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { FilterBar, type FilterCounts } from '@/components/FilterBar';
 import { ScheduleHeader } from '@/components/ScheduleHeader';
 import { TaskComposer } from '@/components/TaskComposer';
@@ -25,10 +25,12 @@ export function App() {
   const filter = useTaskStore((state) => state.filter);
   const searchQuery = useTaskStore((state) => state.searchQuery);
   const lastSavedAt = useTaskStore((state) => state.lastSavedAt);
+  const syncMode = useTaskStore((state) => state.syncMode);
   const highlightedTaskId = useTaskStore((state) => state.highlightedTaskId);
   const highlightSeq = useTaskStore((state) => state.highlightSeq);
   const toast = useTaskStore((state) => state.toast);
   const undoSnapshot = useTaskStore((state) => state.undoSnapshot);
+  const hydrateFromApi = useTaskStore((state) => state.hydrateFromApi);
 
   const addTask = useTaskStore((state) => state.addTask);
   const updateTask = useTaskStore((state) => state.updateTask);
@@ -50,6 +52,21 @@ export function App() {
 
   const composerInputRef = useRef<HTMLInputElement>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
+  const [now, setNow] = useState(() => new Date());
+
+  useEffect(() => {
+    void hydrateFromApi();
+    const handleFocus = () => {
+      setNow(new Date());
+      void hydrateFromApi();
+    };
+    const timer = window.setInterval(() => setNow(new Date()), 30_000);
+    window.addEventListener('focus', handleFocus);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener('focus', handleFocus);
+    };
+  }, [hydrateFromApi]);
 
   const filterCounts = useMemo<FilterCounts>(() => {
     let done = 0;
@@ -105,14 +122,16 @@ export function App() {
       <main className="mx-auto flex w-full max-w-[880px] flex-col gap-5 px-4 pb-20 pt-8 sm:px-6 sm:pt-10">
         <ScheduleHeader
           tasks={tasks}
+          now={now}
           lastSavedAt={lastSavedAt}
+          syncMode={syncMode}
           onImportJson={importTasksJson}
           onResetStarter={resetToStarterTasks}
           onSelectFilter={setFilter}
           onNotify={showNotice}
         />
 
-        <TaskComposer inputRef={composerInputRef} onAddTask={addTask} />
+        <TaskComposer now={now} inputRef={composerInputRef} onAddTask={addTask} />
 
         <FilterBar
           filter={filter}
@@ -126,6 +145,7 @@ export function App() {
 
         <TaskList
           tasks={tasks}
+          now={now}
           filter={filter}
           searchQuery={searchQuery}
           highlightedTaskId={highlightedTaskId}

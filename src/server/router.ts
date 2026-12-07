@@ -1,0 +1,266 @@
+import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
+import { z } from 'zod';
+import { isValidDeadline, normalizeDeadlineInput } from '../domain/deadline.ts';
+import { TASK_STATUSES, type TaskFilter, type TaskStatus } from '../domain/task.ts';
+import { FileTaskStore } from './fileStore.ts';
+import { buildOpenApiSpec, renderApiDocsHtml } from './openapi.ts';
+import { ScheduleService, ServiceError } from './service.ts';
+
+const createTaskBodySchema = z.object({
+  title: z.string().min(1, '标题不能为空'),
+  deadline: z.string().min(1, '截止时间不能为空'),
+  status: z.enum(['todo', 'in_progress']).optional(),
+  jumpToFront: z.boolean().optional(),
+});
+
+const updateTaskBodySchema = z
+  .object({
+    title: z.string().min(1).optional(),
+    deadline: z.string().min(1).optional(),
+    status: z.enum(TASK_STATUSES).optional(),
+  })
+  .refine(
+    (data) => data.title !== undefined || data.deadline !== undefined || data.status !== undefined,
+    '至少需要提供一个要更新的字段（title / deadline / status）',
+  );
+
+const setStatusBodySchema = z.object({
+  status: z.enum(TASK_STATUSES),
+});
+
+const jumpBodySchema = z.object({
+  position: z.number().int().nonnegative().optional(),
+});
+
+const moveBodySchema = z.object({
+  delta: z.union([z.literal(-1), z.literal(1)]),
+});
+
+const syncTasksBodySchema = z.object({
+  tasks: z.array(
+    z.object({
+      id: z.string().min(1),
+      title: z.string().min(1),
+      deadline: z
+        .string()
+        .refine(isValidDeadline, 'Invalid deadline')
+        .transform((value) => normalizeDeadlineInput(value)),
+      status: z.enum(TASK_STATUSES),
+      previousActiveStatus: z.enum(['todo', 'in_progress']),
+      queueOrder: z.number().int().nonnegative().nullable(),
+      createdAt: z.string().min(1),
+      updatedAt: z.string().min(1),
+      completedAt: z.string().nullable(),
+    }),
+  ),
+});
+
+const MAX_BODY_BYTES = 1024 * 1024;
+
+function sendJson(res: ServerResponse, statusCode: number, data: unknown): void {
+  const body = JSON.stringify(data);
+  res.writeHead(statusCode, {
+    'Content-Type': 'application/json; charset=utf-8',
+    'Access-Control-Allow-Origin': '*',
+    'Access-Control-Allow-Methods': 'GET,POST,PATCH,PUT,DELETE,OPTIONS',
+    'Access-Control-Allow-Headers': 'Content-Type,Authorization',
+  });
+  res.end(body);
+}
+
+async function readJsonBody(req: IncomingMessage): Promise<unknown> {
+  const chunks: Buffer[] = [];
+  let totalBytes = 0;
+
+  for await (const chunk of req) {
+    const buffer = typeof chunk === 'string' ? Buffer.from(chunk) : chunk;
+    totalBytes += buffer.length;
+    if (totalBytes > MAX_BODY_BYTES) {
+      throw new ServiceError('PAYLOAD_TOO_LARGE', '请求体超过 1MB 限制', 413);
+    }
+    chunks.push(buffer);
+  }
+
+  const raw = Buffer.concat(chunks).toString('utf8').trim();
+  if (!raw) {
+    return {};
+  }
+  try {
+    return JSON.parse(raw);
+  } catch {
+    throw new ServiceError('INVALID_JSON', '请求体不是合法的 JSON', 400);
+  }
+}
+
+function parseOrThrow<T>(schema: z.ZodType<T>, input: unknown): T {
+  const result = schema.safeParse(input);
+  if (!result.success) {
+    throw new ServiceError('VALIDATION_ERROR', '请求参数校验失败', 400, result.error.flatten());
+  }
+  return result.data;
+}
+
+export function createScheduleServer(options: { dataFile?: string } = {}): {
+  server: Server;
+  service: ScheduleService;
+} {
+  const store = new FileTaskStore(options.dataFile);
+  const service = new ScheduleService(store);
+
+  const server = createServer(async (req, res) => {
+    try {
+      const method = req.method ?? 'GET';
+      if (method === 'OPTIONS') {
+        res.writeHead(204, {
+          'Access-Control-Allow-Origin': '*',
+          'Access-Control-Allow-Methods': 'GET,POST,PATCH,PUT,DELETE,OPTIONS',
+          'Access-Control-Allow-Headers': 'Content-Type,Authorization',
+        });
+        res.end();
+        return;
+      }
+
+      const host = req.headers.host ?? '127.0.0.1:3456';
+      const url = new URL(req.url ?? '/', `http://${host}`);
+      const pathname = url.pathname.replace(/\/+$/, '') || '/';
+
+      if (method === 'GET' && pathname === '/health') {
+        sendJson(res, 200, { ok: true, timestamp: new Date().toISOString() });
+        return;
+      }
+
+      if (method === 'GET' && pathname === '/openapi.json') {
+        sendJson(res, 200, buildOpenApiSpec(`http://${host}`));
+        return;
+      }
+
+      if (method === 'GET' && (pathname === '/docs' || pathname === '/')) {
+        res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+        res.end(renderApiDocsHtml());
+        return;
+      }
+
+      if (method === 'GET' && pathname === '/api/v1/stats') {
+        const stats = await service.getStats();
+        sendJson(res, 200, { stats });
+        return;
+      }
+
+      if (pathname === '/api/v1/tasks') {
+        if (method === 'GET') {
+          const filter = url.searchParams.get('filter') as TaskFilter | null;
+          const status = url.searchParams.get('status') as TaskStatus | null;
+          const queuedParam = url.searchParams.get('queued');
+          const queued =
+            queuedParam === 'true' ? true : queuedParam === 'false' ? false : undefined;
+          const q = url.searchParams.get('q') ?? undefined;
+          const tasks = await service.listTasks({
+            filter: filter ?? undefined,
+            status: status ?? undefined,
+            queued,
+            q,
+          });
+          sendJson(res, 200, { tasks, count: tasks.length });
+          return;
+        }
+
+        if (method === 'POST') {
+          const body = parseOrThrow(createTaskBodySchema, await readJsonBody(req));
+          const task = await service.createTask(body);
+          sendJson(res, 201, { task });
+          return;
+        }
+      }
+
+      if (method === 'POST' && pathname === '/api/v1/tasks/clear-completed') {
+        const result = await service.clearCompleted();
+        sendJson(res, 200, result);
+        return;
+      }
+
+      if (method === 'PUT' && pathname === '/api/v1/tasks/sync') {
+        const body = parseOrThrow(syncTasksBodySchema, await readJsonBody(req));
+        const tasks = await service.replaceAllTasks(body.tasks);
+        sendJson(res, 200, { tasks, count: tasks.length });
+        return;
+      }
+
+      const taskActionMatch = /^\/api\/v1\/tasks\/([^/]+)(?:\/([^/]+))?$/.exec(pathname);
+      if (taskActionMatch) {
+        const taskId = decodeURIComponent(taskActionMatch[1] ?? '');
+        const action = taskActionMatch[2];
+
+        if (!action) {
+          if (method === 'GET') {
+            const task = await service.getTask(taskId);
+            sendJson(res, 200, { task });
+            return;
+          }
+          if (method === 'PATCH') {
+            const body = parseOrThrow(updateTaskBodySchema, await readJsonBody(req));
+            const task = await service.updateTask(taskId, body);
+            sendJson(res, 200, { task });
+            return;
+          }
+          if (method === 'DELETE') {
+            const deleted = await service.deleteTask(taskId);
+            sendJson(res, 200, { deleted });
+            return;
+          }
+        }
+
+        if (method === 'POST' && action === 'status') {
+          const body = parseOrThrow(setStatusBodySchema, await readJsonBody(req));
+          const task = await service.setTaskStatus(taskId, body.status);
+          sendJson(res, 200, { task });
+          return;
+        }
+
+        if (method === 'POST' && action === 'toggle') {
+          const task = await service.toggleTask(taskId);
+          sendJson(res, 200, { task });
+          return;
+        }
+
+        if (method === 'POST' && action === 'jump') {
+          const body = parseOrThrow(jumpBodySchema, await readJsonBody(req));
+          const task = await service.jumpTask(taskId, body.position ?? 0);
+          sendJson(res, 200, { task });
+          return;
+        }
+
+        if (method === 'POST' && action === 'release') {
+          const task = await service.releaseTask(taskId);
+          sendJson(res, 200, { task });
+          return;
+        }
+
+        if (method === 'POST' && action === 'move') {
+          const body = parseOrThrow(moveBodySchema, await readJsonBody(req));
+          const task = await service.moveTask(taskId, body.delta);
+          sendJson(res, 200, { task });
+          return;
+        }
+      }
+
+      sendJson(res, 404, {
+        error: { code: 'NOT_FOUND', message: `未找到路由：${method} ${pathname}` },
+      });
+    } catch (error) {
+      if (error instanceof ServiceError) {
+        sendJson(res, error.statusCode, {
+          error: { code: error.code, message: error.message, details: error.details },
+        });
+        return;
+      }
+      sendJson(res, 500, {
+        error: {
+          code: 'INTERNAL_ERROR',
+          message: error instanceof Error ? error.message : '服务器内部错误',
+        },
+      });
+    }
+  });
+
+  return { server, service };
+}

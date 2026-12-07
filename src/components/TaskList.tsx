@@ -18,7 +18,6 @@ import {
 } from '@dnd-kit/sortable';
 import { ArrowUpToLine, CheckCircle2, ChevronRight, Inbox } from 'lucide-react';
 import { useCallback, useMemo, useState } from 'react';
-import { formatLocalIsoDate } from '@/domain/deadline';
 import {
   partitionScheduleTasks,
   QUEUE_DROP_ZONE_ID,
@@ -42,6 +41,7 @@ import { TaskRow } from './TaskRow';
 
 interface TaskListProps {
   tasks: ScheduleTask[];
+  now: Date;
   filter: TaskFilter;
   searchQuery: string;
   highlightedTaskId: string | null;
@@ -69,6 +69,7 @@ const DROP_ANIMATION = {
 
 export function TaskList({
   tasks,
+  now,
   filter,
   searchQuery,
   highlightedTaskId,
@@ -85,7 +86,6 @@ export function TaskList({
   const [completedExpanded, setCompletedExpanded] = useState(true);
   const [draggingId, setDraggingId] = useState<string | null>(null);
   const [dragIntent, setDragIntent] = useState<DragIntent | null>(null);
-  const todayIso = useMemo(() => formatLocalIsoDate(), []);
 
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 2 } }),
@@ -215,7 +215,7 @@ export function TaskList({
                       <TaskRow
                         key={task.id}
                         task={task}
-                        todayIso={todayIso}
+                        now={now}
                         queuedIndex={index}
                         queuedCount={queued.length}
                         dragMode={dragEnabled ? 'sortable' : 'none'}
@@ -253,7 +253,7 @@ export function TaskList({
                     <TaskRow
                       key={task.id}
                       task={task}
-                      todayIso={todayIso}
+                      now={now}
                       dragMode={dragEnabled ? 'draggable' : 'none'}
                       isHighlighted={highlightedTaskId === task.id}
                       highlightSeq={highlightSeq}
@@ -273,7 +273,7 @@ export function TaskList({
 
           <DragOverlay dropAnimation={DROP_ANIMATION}>
             {draggingTask ? (
-              <TaskDragPreview task={draggingTask} todayIso={todayIso} intent={dragIntent} />
+              <TaskDragPreview task={draggingTask} now={now} intent={dragIntent} />
             ) : null}
           </DragOverlay>
         </DndContext>
@@ -313,7 +313,7 @@ export function TaskList({
                   <TaskRow
                     key={task.id}
                     task={task}
-                    todayIso={todayIso}
+                    now={now}
                     dragMode="none"
                     isHighlighted={highlightedTaskId === task.id}
                     highlightSeq={highlightSeq}

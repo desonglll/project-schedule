@@ -6,7 +6,9 @@ import { serializeTasksForExport } from '@/storage/taskStorage';
 
 interface ScheduleHeaderProps {
   tasks: ScheduleTask[];
+  now: Date;
   lastSavedAt: string | null;
+  syncMode: 'local' | 'api';
   onImportJson: (rawJson: string) => number;
   onResetStarter: () => void;
   onSelectFilter: (filter: TaskFilter) => void;
@@ -15,7 +17,9 @@ interface ScheduleHeaderProps {
 
 export function ScheduleHeader({
   tasks,
+  now,
   lastSavedAt,
+  syncMode,
   onImportJson,
   onResetStarter,
   onSelectFilter,
@@ -25,12 +29,12 @@ export function ScheduleHeader({
   const menuRef = useRef<HTMLDivElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
-  const todayIso = formatLocalIsoDate();
+  const todayIso = formatLocalIsoDate(now);
   const todayFormatted = new Intl.DateTimeFormat('zh-CN', {
     month: 'long',
     day: 'numeric',
     weekday: 'short',
-  }).format(new Date());
+  }).format(now);
 
   const totalCount = tasks.length;
   const activeTasks = tasks.filter((t) => !isTaskCompleted(t));
@@ -38,7 +42,7 @@ export function ScheduleHeader({
   const completionPct = totalCount === 0 ? 0 : Math.round((doneCount / totalCount) * 100);
   const queuedCount = activeTasks.filter(isTaskQueued).length;
   const dueOrOverdueCount = activeTasks.filter((t) => {
-    const urgency = describeDeadline(t.deadline, todayIso).urgency;
+    const urgency = describeDeadline(t.deadline, now).urgency;
     return urgency === 'today' || urgency === 'overdue';
   }).length;
 
@@ -107,7 +111,11 @@ export function ScheduleHeader({
             </h1>
             <span className="inline-flex items-center gap-1 rounded-[var(--radius-pill)] border border-line bg-surface px-2 py-0.5 text-[var(--text-micro)] text-ink-muted">
               <HardDrive className="h-3 w-3" />
-              {lastSavedAt ? '已自动记忆' : '本地记忆已开启'}
+              {syncMode === 'api'
+                ? 'API / CLI 实时同步'
+                : lastSavedAt
+                  ? '本地已自动记忆'
+                  : '本地记忆已开启'}
             </span>
           </div>
           <p className="text-[var(--text-caption)] text-ink-secondary">

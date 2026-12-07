@@ -2,22 +2,40 @@ export type DeadlineUrgency = 'overdue' | 'today' | 'soon' | 'upcoming';
 
 export interface DeadlineMeta {
   urgency: DeadlineUrgency;
+  diffMs: number;
   daysDiff: number;
   relativeLabel: string;
   shortDateLabel: string;
+  timeLabel: string;
+  compactLabel: string;
 }
 
-const ISO_DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
-const MS_PER_DAY = 24 * 60 * 60 * 1000;
+export interface LocalDateTimeParts {
+  dateIso: string;
+  hours: number;
+  minutes: number;
+  timeLabel: string;
+}
+
+const ISO_DATE_PATTERN = /^(\d{4})-(\d{2})-(\d{2})$/;
+const LOCAL_DATETIME_PATTERN = /^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2})(?::(\d{2}))?$/;
+const RELATIVE_DURATION_PATTERN = /^\+?(\d+(?:\.\d+)?)\s*(m|min|mins|h|hr|hrs|d|day|days|w)$/i;
+const MS_PER_MINUTE = 60 * 1000;
+const MS_PER_HOUR = 60 * MS_PER_MINUTE;
+const MS_PER_DAY = 24 * MS_PER_HOUR;
+
+function pad2(value: number): string {
+  return String(value).padStart(2, '0');
+}
 
 export function isValidIsoDate(value: string): boolean {
-  if (!ISO_DATE_PATTERN.test(value)) {
+  const match = ISO_DATE_PATTERN.exec(value);
+  if (!match) {
     return false;
   }
-  const [year, month, day] = value.split('-').map(Number);
-  if (!year || !month || !day) {
-    return false;
-  }
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
   const date = new Date(Date.UTC(year, month - 1, day));
   return (
     date.getUTCFullYear() === year && date.getUTCMonth() === month - 1 && date.getUTCDate() === day
@@ -25,73 +43,289 @@ export function isValidIsoDate(value: string): boolean {
 }
 
 export function formatLocalIsoDate(date: Date = new Date()): string {
-  const year = date.getFullYear();
-  const month = String(date.getMonth() + 1).padStart(2, '0');
-  const day = String(date.getDate()).padStart(2, '0');
-  return `${year}-${month}-${day}`;
+  return `${date.getFullYear()}-${pad2(date.getMonth() + 1)}-${pad2(date.getDate())}`;
+}
+
+export function formatLocalIsoDateTime(date: Date = new Date()): string {
+  const datePart = formatLocalIsoDate(date);
+  const timePart = `${pad2(date.getHours())}:${pad2(date.getMinutes())}:${pad2(date.getSeconds())}`;
+  const offsetMinutes = -date.getTimezoneOffset();
+  const sign = offsetMinutes >= 0 ? '+' : '-';
+  const absOffset = Math.abs(offsetMinutes);
+  const offsetHours = pad2(Math.floor(absOffset / 60));
+  const offsetMins = pad2(absOffset % 60);
+  return `${datePart}T${timePart}${sign}${offsetHours}:${offsetMins}`;
 }
 
 export function addDaysToIsoDate(isoDate: string, days: number): string {
-  const [year, month, day] = isoDate.split('-').map(Number);
-  const utc = Date.UTC(year ?? 2026, (month ?? 1) - 1, (day ?? 1) + days);
-  const next = new Date(utc);
-  const nextYear = next.getUTCFullYear();
-  const nextMonth = String(next.getUTCMonth() + 1).padStart(2, '0');
-  const nextDay = String(next.getUTCDate()).padStart(2, '0');
-  return `${nextYear}-${nextMonth}-${nextDay}`;
+  const [year = 2026, month = 1, day = 1] = isoDate.split('-').map(Number);
+  const next = new Date(Date.UTC(year, month - 1, day + days));
+  return `${next.getUTCFullYear()}-${pad2(next.getUTCMonth() + 1)}-${pad2(next.getUTCDate())}`;
 }
 
-function toUtcDayEpoch(isoDate: string): number {
-  const [year, month, day] = isoDate.split('-').map(Number);
-  return Date.UTC(year ?? 2026, (month ?? 1) - 1, day ?? 1);
+export function combineLocalDateAndTime(dateIso: string, hours: number, minutes: number): string {
+  if (!isValidIsoDate(dateIso)) {
+    throw new Error('日期格式无效，应为 YYYY-MM-DD');
+  }
+  if (!Number.isInteger(hours) || hours < 0 || hours > 23) {
+    throw new Error('小时必须在 0 到 23 之间');
+  }
+  if (!Number.isInteger(minutes) || minutes < 0 || minutes > 59) {
+    throw new Error('分钟必须在 0 到 59 之间');
+  }
+  const [year = 2026, month = 1, day = 1] = dateIso.split('-').map(Number);
+  const date = new Date(year, month - 1, day, hours, minutes, 0, 0);
+  return formatLocalIsoDateTime(date);
 }
 
-export function describeDeadline(
-  deadline: string,
-  todayIso: string = formatLocalIsoDate(),
-): DeadlineMeta {
-  const daysDiff = Math.round((toUtcDayEpoch(deadline) - toUtcDayEpoch(todayIso)) / MS_PER_DAY);
-  const [year, month, day] = deadline.split('-').map(Number);
-  const [todayYear] = todayIso.split('-').map(Number);
+export function addMinutesFromNow(minutes: number, now: Date = new Date()): string {
+  const target = new Date(now.getTime() + minutes * MS_PER_MINUTE);
+  target.setSeconds(0, 0);
+  return formatLocalIsoDateTime(target);
+}
 
-  const shortDateLabel = year === todayYear ? `${month}月${day}日` : `${year}年${month}月${day}日`;
+/**
+ * Parses and normalizes flexible deadline strings into canonical RFC 3339 local ISO datetime:
+ * - Relative shorthand: "+30m", "+2h", "+1.5h", "+3d", "+1w"
+ * - Date-only (legacy): "2026-12-07" -> local 23:59:00
+ * - Local datetime: "2026-12-07T18:00" or "2026-12-07 18:00"
+ * - Full ISO 8601 with timezone: "2026-12-07T18:00:00+08:00" or "2026-12-07T10:00:00Z"
+ */
+export function normalizeDeadlineInput(input: string, now: Date = new Date()): string {
+  const trimmed = input.trim();
+  if (!trimmed) {
+    throw new Error('截止时间不能为空');
+  }
 
-  if (daysDiff < 0) {
+  const relativeMatch = RELATIVE_DURATION_PATTERN.exec(trimmed);
+  if (relativeMatch) {
+    const amount = Number(relativeMatch[1]);
+    const unit = (relativeMatch[2] ?? '').toLowerCase();
+    let minutes = 0;
+    if (unit.startsWith('m')) {
+      minutes = Math.round(amount);
+    } else if (unit.startsWith('h')) {
+      minutes = Math.round(amount * 60);
+    } else if (unit.startsWith('d')) {
+      minutes = Math.round(amount * 24 * 60);
+    } else if (unit === 'w') {
+      minutes = Math.round(amount * 7 * 24 * 60);
+    }
+    if (minutes <= 0) {
+      throw new Error('相对截止时间必须大于 0');
+    }
+    return addMinutesFromNow(minutes, now);
+  }
+
+  if (ISO_DATE_PATTERN.test(trimmed)) {
+    if (!isValidIsoDate(trimmed)) {
+      throw new Error('截止日期无效');
+    }
+    return combineLocalDateAndTime(trimmed, 23, 59);
+  }
+
+  const localMatch = LOCAL_DATETIME_PATTERN.exec(trimmed);
+  if (localMatch) {
+    const dateIso = `${localMatch[1]}-${localMatch[2]}-${localMatch[3]}`;
+    const hours = Number(localMatch[4]);
+    const minutes = Number(localMatch[5]);
+    const seconds = Number(localMatch[6] ?? '0');
+    if (!isValidIsoDate(dateIso) || hours > 23 || minutes > 59 || seconds > 59) {
+      throw new Error('截止日期时间无效');
+    }
+    const [year = 2026, month = 1, day = 1] = dateIso.split('-').map(Number);
+    return formatLocalIsoDateTime(new Date(year, month - 1, day, hours, minutes, seconds, 0));
+  }
+
+  const parsedMs = Date.parse(trimmed);
+  if (!Number.isNaN(parsedMs)) {
+    return formatLocalIsoDateTime(new Date(parsedMs));
+  }
+
+  throw new Error(
+    '截止时间格式无效，支持 ISO 时间（如 2026-12-08T18:00）、日期（YYYY-MM-DD）或相对时间（如 +2h、+30m、+3d）',
+  );
+}
+
+export function isValidDeadline(value: string): boolean {
+  if (ISO_DATE_PATTERN.test(value)) {
+    return isValidIsoDate(value);
+  }
+  const localMatch = LOCAL_DATETIME_PATTERN.exec(value);
+  if (localMatch) {
+    const dateIso = `${localMatch[1]}-${localMatch[2]}-${localMatch[3]}`;
+    const hours = Number(localMatch[4]);
+    const minutes = Number(localMatch[5]);
+    const seconds = Number(localMatch[6] ?? '0');
+    return isValidIsoDate(dateIso) && hours <= 23 && minutes <= 59 && seconds <= 59;
+  }
+  return !Number.isNaN(Date.parse(value));
+}
+
+export function parseDeadlineMs(deadline: string): number {
+  if (ISO_DATE_PATTERN.test(deadline)) {
+    const [year = 2026, month = 1, day = 1] = deadline.split('-').map(Number);
+    return new Date(year, month - 1, day, 23, 59, 0, 0).getTime();
+  }
+  const localMatch = LOCAL_DATETIME_PATTERN.exec(deadline);
+  if (localMatch) {
+    const year = Number(localMatch[1]);
+    const month = Number(localMatch[2]);
+    const day = Number(localMatch[3]);
+    const hours = Number(localMatch[4]);
+    const minutes = Number(localMatch[5]);
+    const seconds = Number(localMatch[6] ?? '0');
+    return new Date(year, month - 1, day, hours, minutes, seconds, 0).getTime();
+  }
+  return Date.parse(deadline);
+}
+
+export function compareDeadlines(a: string, b: string): number {
+  return parseDeadlineMs(a) - parseDeadlineMs(b);
+}
+
+export function extractLocalDateTimeParts(deadline: string): LocalDateTimeParts {
+  const date = new Date(parseDeadlineMs(deadline));
+  const hours = date.getHours();
+  const minutes = date.getMinutes();
+  return {
+    dateIso: formatLocalIsoDate(date),
+    hours,
+    minutes,
+    timeLabel: `${pad2(hours)}:${pad2(minutes)}`,
+  };
+}
+
+function toCalendarDayEpoch(isoDate: string): number {
+  const [year = 2026, month = 1, day = 1] = isoDate.split('-').map(Number);
+  return Date.UTC(year, month - 1, day);
+}
+
+export function describeDeadline(deadline: string, now: Date = new Date()): DeadlineMeta {
+  const targetMs = parseDeadlineMs(deadline);
+  const nowMs = now.getTime();
+  const diffMs = targetMs - nowMs;
+
+  const targetDate = new Date(targetMs);
+  const targetIsoDate = formatLocalIsoDate(targetDate);
+  const todayIsoDate = formatLocalIsoDate(now);
+  const daysDiff = Math.round(
+    (toCalendarDayEpoch(targetIsoDate) - toCalendarDayEpoch(todayIsoDate)) / MS_PER_DAY,
+  );
+
+  const timeLabel = `${pad2(targetDate.getHours())}:${pad2(targetDate.getMinutes())}`;
+  const year = targetDate.getFullYear();
+  const month = targetDate.getMonth() + 1;
+  const day = targetDate.getDate();
+
+  let shortDateLabel: string;
+  if (daysDiff === 0) {
+    shortDateLabel = '今天';
+  } else if (daysDiff === 1) {
+    shortDateLabel = '明天';
+  } else if (daysDiff === -1) {
+    shortDateLabel = '昨天';
+  } else if (year === now.getFullYear()) {
+    shortDateLabel = `${month}月${day}日`;
+  } else {
+    shortDateLabel = `${year}年${month}月${day}日`;
+  }
+
+  const compactLabel = `${shortDateLabel} ${timeLabel}`;
+
+  if (diffMs < 0) {
+    const overdueMs = Math.abs(diffMs);
+    let relativeLabel: string;
+    if (overdueMs < MS_PER_HOUR) {
+      const mins = Math.max(1, Math.floor(overdueMs / MS_PER_MINUTE));
+      relativeLabel = `已逾期 ${mins} 分钟`;
+    } else if (overdueMs < MS_PER_DAY) {
+      const hours = Math.floor(overdueMs / MS_PER_HOUR);
+      relativeLabel = `已逾期 ${hours} 小时`;
+    } else {
+      const days = Math.max(1, Math.floor(overdueMs / MS_PER_DAY));
+      relativeLabel = `已逾期 ${days} 天`;
+    }
     return {
       urgency: 'overdue',
+      diffMs,
       daysDiff,
-      relativeLabel: `已逾期 ${Math.abs(daysDiff)} 天`,
+      relativeLabel,
       shortDateLabel,
+      timeLabel,
+      compactLabel,
     };
   }
+
+  if (diffMs < MS_PER_HOUR) {
+    const mins = Math.max(1, Math.ceil(diffMs / MS_PER_MINUTE));
+    return {
+      urgency: 'today',
+      diffMs,
+      daysDiff,
+      relativeLabel: `${mins} 分钟后`,
+      shortDateLabel,
+      timeLabel,
+      compactLabel,
+    };
+  }
+
+  if (diffMs < 12 * MS_PER_HOUR && daysDiff === 0) {
+    const hours = Math.round(diffMs / MS_PER_HOUR);
+    return {
+      urgency: 'today',
+      diffMs,
+      daysDiff,
+      relativeLabel: `${hours} 小时后`,
+      shortDateLabel,
+      timeLabel,
+      compactLabel,
+    };
+  }
+
   if (daysDiff === 0) {
     return {
       urgency: 'today',
+      diffMs,
       daysDiff,
       relativeLabel: '今天截止',
       shortDateLabel,
+      timeLabel,
+      compactLabel,
     };
   }
+
   if (daysDiff === 1) {
     return {
       urgency: 'soon',
+      diffMs,
       daysDiff,
       relativeLabel: '明天截止',
       shortDateLabel,
+      timeLabel,
+      compactLabel,
     };
   }
+
   if (daysDiff <= 3) {
     return {
       urgency: 'soon',
+      diffMs,
       daysDiff,
-      relativeLabel: `${daysDiff} 天后截止`,
+      relativeLabel: `${daysDiff} 天后`,
       shortDateLabel,
+      timeLabel,
+      compactLabel,
     };
   }
+
   return {
     urgency: 'upcoming',
+    diffMs,
     daysDiff,
     relativeLabel: `${daysDiff} 天后`,
     shortDateLabel,
+    timeLabel,
+    compactLabel,
   };
 }

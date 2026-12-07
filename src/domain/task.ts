@@ -1,4 +1,10 @@
-import { addDaysToIsoDate, formatLocalIsoDate, isValidIsoDate } from './deadline';
+import {
+  addDaysToIsoDate,
+  addMinutesFromNow,
+  combineLocalDateAndTime,
+  formatLocalIsoDate,
+  normalizeDeadlineInput,
+} from './deadline.ts';
 
 export const TASK_STATUSES = ['todo', 'in_progress', 'done'] as const;
 export type TaskStatus = (typeof TASK_STATUSES)[number];
@@ -9,7 +15,7 @@ export type TaskFilter = 'all' | 'active' | 'in_progress' | 'todo' | 'done';
 export interface ScheduleTask {
   id: string;
   title: string;
-  /** ISO calendar date: YYYY-MM-DD */
+  /** Canonical RFC 3339 / ISO 8601 datetime with timezone offset, e.g. 2026-12-08T18:00:00+08:00 */
   deadline: string;
   status: TaskStatus;
   previousActiveStatus: ActiveTaskStatus;
@@ -58,22 +64,23 @@ export function createTaskId(): string {
 
 export function createScheduleTask(
   input: CreateTaskInput,
-  nowIso: string = new Date().toISOString(),
+  now: Date | string = new Date(),
   id: string = createTaskId(),
 ): ScheduleTask {
+  const nowDate = typeof now === 'string' ? new Date(now) : now;
+  const nowIso = typeof now === 'string' ? now : nowDate.toISOString();
+
   const title = input.title.trim();
   if (!title) {
     throw new Error('任务标题不能为空');
   }
-  if (!isValidIsoDate(input.deadline)) {
-    throw new Error('截止日期格式无效，应为 YYYY-MM-DD');
-  }
-
+  const normalizedDeadline = normalizeDeadlineInput(input.deadline, nowDate);
   const activeStatus: ActiveTaskStatus = input.status ?? 'todo';
+
   return {
     id,
     title,
-    deadline: input.deadline,
+    deadline: normalizedDeadline,
     status: activeStatus,
     previousActiveStatus: activeStatus,
     queueOrder: input.jumpToFront ? 0 : null,
@@ -86,16 +93,17 @@ export function createScheduleTask(
 export function applyTaskPatch(
   task: ScheduleTask,
   patch: UpdateTaskPatch,
-  nowIso: string = new Date().toISOString(),
+  now: Date | string = new Date(),
 ): ScheduleTask {
+  const nowDate = typeof now === 'string' ? new Date(now) : now;
+  const nowIso = typeof now === 'string' ? now : nowDate.toISOString();
+
   const nextTitle = patch.title !== undefined ? patch.title.trim() : task.title;
   if (!nextTitle) {
     throw new Error('任务标题不能为空');
   }
-  const nextDeadline = patch.deadline ?? task.deadline;
-  if (!isValidIsoDate(nextDeadline)) {
-    throw new Error('截止日期格式无效，应为 YYYY-MM-DD');
-  }
+  const nextDeadline =
+    patch.deadline !== undefined ? normalizeDeadlineInput(patch.deadline, nowDate) : task.deadline;
 
   if (nextTitle === task.title && nextDeadline === task.deadline) {
     return task;
@@ -148,13 +156,14 @@ export function toggleTaskCompletion(
   return transitionTaskStatus(task, 'done', nowIso);
 }
 
-export function createStarterTasks(todayIso: string = formatLocalIsoDate()): ScheduleTask[] {
-  const baseTime = new Date().toISOString();
+export function createStarterTasks(now: Date = new Date()): ScheduleTask[] {
+  const todayIso = formatLocalIsoDate(now);
+  const baseTime = now.toISOString();
   return [
     {
       id: 'starter-1',
       title: '完成核心接口联调与异常兜底检查',
-      deadline: addDaysToIsoDate(todayIso, 1),
+      deadline: addMinutesFromNow(180, now),
       status: 'in_progress',
       previousActiveStatus: 'in_progress',
       queueOrder: 0,
@@ -165,7 +174,7 @@ export function createStarterTasks(todayIso: string = formatLocalIsoDate()): Sch
     {
       id: 'starter-2',
       title: '整理本周版本发布清单与回滚预案',
-      deadline: todayIso,
+      deadline: combineLocalDateAndTime(todayIso, 18, 0),
       status: 'todo',
       previousActiveStatus: 'todo',
       queueOrder: null,
@@ -176,7 +185,7 @@ export function createStarterTasks(todayIso: string = formatLocalIsoDate()): Sch
     {
       id: 'starter-3',
       title: '评审二期排期与人力依赖风险',
-      deadline: addDaysToIsoDate(todayIso, 3),
+      deadline: combineLocalDateAndTime(addDaysToIsoDate(todayIso, 2), 15, 0),
       status: 'todo',
       previousActiveStatus: 'todo',
       queueOrder: null,
@@ -187,7 +196,7 @@ export function createStarterTasks(todayIso: string = formatLocalIsoDate()): Sch
     {
       id: 'starter-4',
       title: '初始化项目工程规范与 CI 检查项',
-      deadline: addDaysToIsoDate(todayIso, -1),
+      deadline: combineLocalDateAndTime(addDaysToIsoDate(todayIso, -1), 18, 0),
       status: 'done',
       previousActiveStatus: 'in_progress',
       queueOrder: null,

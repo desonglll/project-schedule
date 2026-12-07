@@ -1,0 +1,454 @@
+export function buildOpenApiSpec(serverUrl: string = 'http://127.0.0.1:3456') {
+  const taskSchema = {
+    type: 'object',
+    required: [
+      'id',
+      'title',
+      'deadline',
+      'status',
+      'previousActiveStatus',
+      'queueOrder',
+      'createdAt',
+      'updatedAt',
+      'completedAt',
+    ],
+    properties: {
+      id: { type: 'string', description: '任务唯一 ID（也支持唯一前缀查询）' },
+      title: { type: 'string', description: '任务标题' },
+      deadline: {
+        type: 'string',
+        format: 'date-time',
+        description: 'RFC 3339 截止日期时间（精确到分钟/秒，含时区偏移）',
+        example: '2026-12-07T18:00:00+08:00',
+      },
+      status: {
+        type: 'string',
+        enum: ['todo', 'in_progress', 'done'],
+        description: '任务状态：待开始 / 进行中 / 已完成',
+      },
+      previousActiveStatus: {
+        type: 'string',
+        enum: ['todo', 'in_progress'],
+        description: '完成前的活跃状态，取消完成时自动恢复',
+      },
+      queueOrder: {
+        type: ['integer', 'null'],
+        minimum: 0,
+        description: '插队优先顺位（0 为首位）；null 表示按截止时间自动排序',
+      },
+      createdAt: { type: 'string', format: 'date-time' },
+      updatedAt: { type: 'string', format: 'date-time' },
+      completedAt: { type: ['string', 'null'], format: 'date-time' },
+    },
+  };
+
+  const errorSchema = {
+    type: 'object',
+    required: ['error'],
+    properties: {
+      error: {
+        type: 'object',
+        required: ['code', 'message'],
+        properties: {
+          code: { type: 'string' },
+          message: { type: 'string' },
+          details: {},
+        },
+      },
+    },
+  };
+
+  const idParam = {
+    name: 'id',
+    in: 'path',
+    required: true,
+    description: '任务 ID 或唯一前缀',
+    schema: { type: 'string' },
+  };
+
+  return {
+    openapi: '3.1.0',
+    info: {
+      title: 'Project Schedule API',
+      version: '1.0.0',
+      description:
+        '项目排期 To Do List REST API。支持精确到时间的截止日期排序、插队优先队列、任务状态流转与统计查询，适合 AI Agent 与自动化脚本调用。',
+    },
+    servers: [{ url: serverUrl, description: 'Local Schedule API Server' }],
+    paths: {
+      '/health': {
+        get: {
+          operationId: 'healthCheck',
+          summary: '服务健康检查',
+          responses: {
+            '200': {
+              description: '服务正常',
+              content: {
+                'application/json': {
+                  schema: {
+                    type: 'object',
+                    properties: {
+                      ok: { type: 'boolean' },
+                      timestamp: { type: 'string', format: 'date-time' },
+                    },
+                  },
+                },
+              },
+            },
+          },
+        },
+      },
+      '/api/v1/stats': {
+        get: {
+          operationId: 'getScheduleStats',
+          summary: '获取排期统计摘要',
+          responses: {
+            '200': {
+              description: '统计摘要',
+              content: {
+                'application/json': {
+                  schema: {
+                    type: 'object',
+                    properties: {
+                      stats: {
+                        type: 'object',
+                        properties: {
+                          total: { type: 'integer' },
+                          active: { type: 'integer' },
+                          inProgress: { type: 'integer' },
+                          todo: { type: 'integer' },
+                          done: { type: 'integer' },
+                          queued: { type: 'integer' },
+                          overdue: { type: 'integer' },
+                          dueToday: { type: 'integer' },
+                        },
+                      },
+                    },
+                  },
+                },
+              },
+            },
+          },
+        },
+      },
+      '/api/v1/tasks': {
+        get: {
+          operationId: 'listTasks',
+          summary: '查询排期任务列表（已按插队优先 + 截止时间升序排好）',
+          parameters: [
+            {
+              name: 'filter',
+              in: 'query',
+              schema: { type: 'string', enum: ['all', 'active', 'in_progress', 'todo', 'done'] },
+            },
+            {
+              name: 'status',
+              in: 'query',
+              schema: { type: 'string', enum: ['todo', 'in_progress', 'done'] },
+            },
+            {
+              name: 'queued',
+              in: 'query',
+              schema: { type: 'boolean' },
+              description: 'true 仅返回插队任务，false 仅返回非插队任务',
+            },
+            {
+              name: 'q',
+              in: 'query',
+              schema: { type: 'string' },
+              description: '按标题关键词模糊筛选',
+            },
+          ],
+          responses: {
+            '200': {
+              description: '排序后的任务列表',
+              content: {
+                'application/json': {
+                  schema: {
+                    type: 'object',
+                    properties: {
+                      tasks: {
+                        type: 'array',
+                        items: { $ref: '#/components/schemas/ScheduleTask' },
+                      },
+                      count: { type: 'integer' },
+                    },
+                  },
+                },
+              },
+            },
+          },
+        },
+        post: {
+          operationId: 'createTask',
+          summary: '新建排期任务',
+          requestBody: {
+            required: true,
+            content: {
+              'application/json': {
+                schema: {
+                  type: 'object',
+                  required: ['title', 'deadline'],
+                  properties: {
+                    title: { type: 'string', minLength: 1 },
+                    deadline: {
+                      type: 'string',
+                      description:
+                        '支持 ISO 8601 时间（2026-12-08T18:00+08:00 / 2026-12-08T18:00）、日期（2026-12-08）或相对时间（+30m / +2h / +3d）',
+                      example: '+2h',
+                    },
+                    status: { type: 'string', enum: ['todo', 'in_progress'], default: 'todo' },
+                    jumpToFront: {
+                      type: 'boolean',
+                      default: false,
+                      description: '为 true 时创建后直接置顶插队到首位',
+                    },
+                  },
+                },
+              },
+            },
+          },
+          responses: {
+            '201': {
+              description: '创建成功',
+              content: {
+                'application/json': {
+                  schema: {
+                    type: 'object',
+                    properties: { task: { $ref: '#/components/schemas/ScheduleTask' } },
+                  },
+                },
+              },
+            },
+            '400': {
+              description: '参数校验失败',
+              content: {
+                'application/json': { schema: { $ref: '#/components/schemas/ErrorResponse' } },
+              },
+            },
+          },
+        },
+      },
+      '/api/v1/tasks/clear-completed': {
+        post: {
+          operationId: 'clearCompletedTasks',
+          summary: '清空所有已完成任务',
+          responses: {
+            '200': {
+              description: '清理结果',
+              content: {
+                'application/json': {
+                  schema: {
+                    type: 'object',
+                    properties: {
+                      removedCount: { type: 'integer' },
+                      tasks: {
+                        type: 'array',
+                        items: { $ref: '#/components/schemas/ScheduleTask' },
+                      },
+                    },
+                  },
+                },
+              },
+            },
+          },
+        },
+      },
+      '/api/v1/tasks/{id}': {
+        get: {
+          operationId: 'getTask',
+          summary: '获取单条任务详情',
+          parameters: [idParam],
+          responses: {
+            '200': {
+              description: '任务详情',
+              content: {
+                'application/json': {
+                  schema: {
+                    type: 'object',
+                    properties: { task: { $ref: '#/components/schemas/ScheduleTask' } },
+                  },
+                },
+              },
+            },
+            '404': {
+              description: '任务不存在',
+              content: {
+                'application/json': { schema: { $ref: '#/components/schemas/ErrorResponse' } },
+              },
+            },
+          },
+        },
+        patch: {
+          operationId: 'updateTask',
+          summary: '局部更新任务标题、截止时间或状态',
+          parameters: [idParam],
+          requestBody: {
+            required: true,
+            content: {
+              'application/json': {
+                schema: {
+                  type: 'object',
+                  properties: {
+                    title: { type: 'string', minLength: 1 },
+                    deadline: { type: 'string', example: '+4h' },
+                    status: { type: 'string', enum: ['todo', 'in_progress', 'done'] },
+                  },
+                },
+              },
+            },
+          },
+          responses: {
+            '200': {
+              description: '更新成功',
+              content: {
+                'application/json': {
+                  schema: {
+                    type: 'object',
+                    properties: { task: { $ref: '#/components/schemas/ScheduleTask' } },
+                  },
+                },
+              },
+            },
+          },
+        },
+        delete: {
+          operationId: 'deleteTask',
+          summary: '删除任务',
+          parameters: [idParam],
+          responses: {
+            '200': {
+              description: '已删除任务',
+              content: {
+                'application/json': {
+                  schema: {
+                    type: 'object',
+                    properties: { deleted: { $ref: '#/components/schemas/ScheduleTask' } },
+                  },
+                },
+              },
+            },
+          },
+        },
+      },
+      '/api/v1/tasks/{id}/status': {
+        post: {
+          operationId: 'setTaskStatus',
+          summary: '变更任务状态（todo / in_progress / done）',
+          parameters: [idParam],
+          requestBody: {
+            required: true,
+            content: {
+              'application/json': {
+                schema: {
+                  type: 'object',
+                  required: ['status'],
+                  properties: { status: { type: 'string', enum: ['todo', 'in_progress', 'done'] } },
+                },
+              },
+            },
+          },
+          responses: { '200': { description: '状态已更新' } },
+        },
+      },
+      '/api/v1/tasks/{id}/toggle': {
+        post: {
+          operationId: 'toggleTaskCompletion',
+          summary: '切换任务完成状态（对应 Checkbox）',
+          parameters: [idParam],
+          responses: { '200': { description: '切换成功' } },
+        },
+      },
+      '/api/v1/tasks/{id}/jump': {
+        post: {
+          operationId: 'jumpTaskInQueue',
+          summary: '将任务插队到优先队列（默认首位 0）',
+          parameters: [idParam],
+          requestBody: {
+            content: {
+              'application/json': {
+                schema: {
+                  type: 'object',
+                  properties: { position: { type: 'integer', minimum: 0, default: 0 } },
+                },
+              },
+            },
+          },
+          responses: { '200': { description: '插队成功' } },
+        },
+      },
+      '/api/v1/tasks/{id}/release': {
+        post: {
+          operationId: 'releaseTaskFromQueue',
+          summary: '取消插队，恢复按截止时间自动排期',
+          parameters: [idParam],
+          responses: { '200': { description: '已恢复自动排期' } },
+        },
+      },
+      '/api/v1/tasks/{id}/move': {
+        post: {
+          operationId: 'moveQueuedTask',
+          summary: '在插队优先队列内上移（-1）或下移（1）一位',
+          parameters: [idParam],
+          requestBody: {
+            required: true,
+            content: {
+              'application/json': {
+                schema: {
+                  type: 'object',
+                  required: ['delta'],
+                  properties: { delta: { type: 'integer', enum: [-1, 1] } },
+                },
+              },
+            },
+          },
+          responses: { '200': { description: '顺位已更新' } },
+        },
+      },
+    },
+    components: {
+      schemas: {
+        ScheduleTask: taskSchema,
+        ErrorResponse: errorSchema,
+      },
+    },
+  };
+}
+
+export function renderApiDocsHtml(): string {
+  return `<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Project Schedule API Reference</title>
+  <style>
+    body { font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", sans-serif; background: #f5f5f2; color: #18181b; max-width: 820px; margin: 40px auto; padding: 0 20px; line-height: 1.6; }
+    .card { background: #fff; border: 1px solid #e6e5df; border-radius: 12px; padding: 20px; margin-top: 16px; }
+    code { background: #f3f3ef; padding: 2px 6px; border-radius: 5px; font-size: 13px; }
+    .row { display: flex; gap: 10px; padding: 8px 0; border-bottom: 1px solid #f0efe9; align-items: baseline; }
+    .row:last-child { border-bottom: 0; }
+    .method { font-weight: 600; font-size: 12px; width: 64px; color: #1d4ed8; }
+    a { color: #1d4ed8; text-decoration: none; }
+  </style>
+</head>
+<body>
+  <h1>Project Schedule API (v1)</h1>
+  <p>OpenAPI 3.1.0 JSON：<a href="/openapi.json"><code>/openapi.json</code></a> · 健康检查：<a href="/health"><code>/health</code></a></p>
+  <div class="card">
+    <div class="row"><span class="method">GET</span><code>/api/v1/tasks</code><span>列出排期任务（支持 filter / status / queued / q）</span></div>
+    <div class="row"><span class="method">POST</span><code>/api/v1/tasks</code><span>新建任务（deadline 支持 ISO 时间或 +2h / +30m / +3d）</span></div>
+    <div class="row"><span class="method">GET</span><code>/api/v1/tasks/:id</code><span>查看任务详情（支持 ID 前缀）</span></div>
+    <div class="row"><span class="method">PATCH</span><code>/api/v1/tasks/:id</code><span>更新标题、截止时间或状态</span></div>
+    <div class="row"><span class="method">DELETE</span><code>/api/v1/tasks/:id</code><span>删除任务</span></div>
+    <div class="row"><span class="method">POST</span><code>/api/v1/tasks/:id/status</code><span>变更状态（todo / in_progress / done）</span></div>
+    <div class="row"><span class="method">POST</span><code>/api/v1/tasks/:id/toggle</code><span>切换完成 Checkbox</span></div>
+    <div class="row"><span class="method">POST</span><code>/api/v1/tasks/:id/jump</code><span>任务插队（默认首位 0）</span></div>
+    <div class="row"><span class="method">POST</span><code>/api/v1/tasks/:id/release</code><span>取消插队，恢复按截止时间排序</span></div>
+    <div class="row"><span class="method">POST</span><code>/api/v1/tasks/:id/move</code><span>插队队列内上移 (-1) / 下移 (1)</span></div>
+    <div class="row"><span class="method">POST</span><code>/api/v1/tasks/clear-completed</code><span>清理已完成任务</span></div>
+    <div class="row"><span class="method">GET</span><code>/api/v1/stats</code><span>获取排期统计摘要</span></div>
+  </div>
+</body>
+</html>`;
+}

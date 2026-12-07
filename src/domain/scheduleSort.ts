@@ -1,4 +1,5 @@
-import { isTaskCompleted, isTaskQueued, type ScheduleTask, transitionTaskStatus } from './task';
+import { compareDeadlines } from './deadline.ts';
+import { isTaskCompleted, isTaskQueued, type ScheduleTask, transitionTaskStatus } from './task.ts';
 
 export const QUEUE_DROP_ZONE_ID = 'drop-zone:queued';
 export const SCHEDULE_DROP_ZONE_ID = 'drop-zone:scheduled';
@@ -13,8 +14,9 @@ export interface ScheduleBuckets {
 }
 
 function compareByDeadline(a: ScheduleTask, b: ScheduleTask): number {
-  if (a.deadline !== b.deadline) {
-    return a.deadline.localeCompare(b.deadline);
+  const diff = compareDeadlines(a.deadline, b.deadline);
+  if (diff !== 0) {
+    return diff;
   }
   if (a.createdAt !== b.createdAt) {
     return a.createdAt.localeCompare(b.createdAt);

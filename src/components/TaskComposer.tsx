@@ -1,18 +1,18 @@
 import { ArrowUpToLine, Plus } from 'lucide-react';
-import { type FormEvent, type KeyboardEvent, type RefObject, useMemo, useState } from 'react';
-import { addDaysToIsoDate, formatLocalIsoDate } from '@/domain/deadline';
+import { type FormEvent, type KeyboardEvent, type RefObject, useState } from 'react';
+import { addMinutesFromNow } from '@/domain/deadline';
 import type { CreateTaskInput } from '@/domain/task';
 import { DeadlinePicker } from './DeadlinePicker';
 
 interface TaskComposerProps {
+  now: Date;
   inputRef?: RefObject<HTMLInputElement | null>;
   onAddTask: (input: CreateTaskInput) => void;
 }
 
-export function TaskComposer({ inputRef, onAddTask }: TaskComposerProps) {
-  const todayIso = useMemo(() => formatLocalIsoDate(), []);
+export function TaskComposer({ now, inputRef, onAddTask }: TaskComposerProps) {
   const [title, setTitle] = useState('');
-  const [deadline, setDeadline] = useState(() => addDaysToIsoDate(todayIso, 1));
+  const [deadline, setDeadline] = useState(() => addMinutesFromNow(120, now));
   const [jumpToFront, setJumpToFront] = useState(false);
   const [focused, setFocused] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -83,7 +83,7 @@ export function TaskComposer({ inputRef, onAddTask }: TaskComposerProps) {
         <div className="flex flex-wrap items-center justify-end gap-1.5">
           <DeadlinePicker
             value={deadline}
-            todayIso={todayIso}
+            now={now}
             onChange={setDeadline}
             variant="composer"
             align="right"
