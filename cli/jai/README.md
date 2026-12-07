@@ -15,7 +15,7 @@ jai-macos build.jai
 如需构建 Debug 版：
 
 ```bash
-jai-macos build.jai -- -debug
+jai-macos build.jai - debug
 ```
 
 ## 一致性验收测试

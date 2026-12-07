@@ -25,10 +25,13 @@
 
 ### 方式一：一键脚本安装 CLI（macOS / Linux，推荐）
 
-直接从 GitHub Releases 下载对应平台的原生单文件二进制并校验 SHA256，无需安装 Node.js 或 Bun：
+直接从 GitHub Releases 下载对应平台的原生单文件二进制并校验 SHA256，无需安装 Node.js 或 Bun（若当前平台已发布 ~480 KB 的原生 Jai 产物会自动优先下载，否则回退至全功能 Bun 版）：
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/desonglll/project-schedule/main/scripts/install.sh | bash
+# 如需显式指定版本风味：
+# 仅下载 Jai 极简原生版：... | bash -s -- --jai
+# 下载含 serve/openapi 的 Bun 全功能版：... | bash -s -- --bun
 ```
 
 自定义安装目录或版本：
@@ -215,6 +218,9 @@ bun run build:cli
 ```bash
 git tag v1.0.0
 git push origin main --tags
+
+# 可选：在本机编译 ~480 KB Jai 原生二进制、跑完一致性测试并追加上传到该 Release
+bun run release:jai -- v1.0.0
 ```
 
 ---

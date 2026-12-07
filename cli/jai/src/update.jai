@@ -21,17 +21,17 @@ compare_semver :: (a_in: string, b_in: string) -> s64 {
     return 0;
 }
 
-current_release_asset_name :: () -> string {
+current_release_asset_name :: () -> (primary: string, fallback: string) {
     #if OS == .MACOS {
-        #if CPU == .ARM64 { return "sch-darwin-arm64"; }
-        else { return "sch-darwin-x64"; }
+        #if CPU == .ARM64 { return "sch-jai-darwin-arm64", "sch-darwin-arm64"; }
+        else { return "sch-jai-darwin-x64", "sch-darwin-x64"; }
     } else #if OS == .LINUX {
-        #if CPU == .ARM64 { return "sch-linux-arm64"; }
-        else { return "sch-linux-x64"; }
+        #if CPU == .ARM64 { return "sch-jai-linux-arm64", "sch-linux-arm64"; }
+        else { return "sch-jai-linux-x64", "sch-linux-x64"; }
     } else #if OS == .WINDOWS {
-        return "sch-windows-x64.exe";
+        return "sch-jai-windows-x64.exe", "sch-windows-x64.exe";
     } else {
-        return "";
+        return "", "";
     }
 }
 
@@ -43,8 +43,8 @@ run_self_update :: (
     out_path_override: string,
     json_mode: bool,
 ) {
-    asset_name := current_release_asset_name();
-    if asset_name.count == 0 {
+    primary_asset, fallback_asset := current_release_asset_name();
+    if primary_asset.count == 0 {
         emit_error_and_exit("UNSUPPORTED_PLATFORM", "暂不支持当前平台自动更新", json_mode);
     }
 
@@ -89,6 +89,28 @@ run_self_update :: (
 
     binary_path := ifx trim(out_path_override).count > 0 then trim(out_path_override) else System.get_path_of_running_executable();
 
+    // Resolve which asset exists in this release (prefer lightweight Jai binary, fallback to Bun binary)
+    assets_val := json_get(root, "assets");
+    asset_name := primary_asset;
+    download_url := "";
+    fallback_url := "";
+    checksums_url := "";
+    if assets_val && assets_val.kind == .ARRAY {
+        for assets_val.array_values {
+            name, n_ok := json_get_string(it, "name");
+            dl, d_ok := json_get_string(it, "browser_download_url");
+            if n_ok && d_ok {
+                if name == primary_asset download_url = dl;
+                else if name == fallback_asset fallback_url = dl;
+                else if name == "checksums.txt" checksums_url = dl;
+            }
+        }
+    }
+    if download_url.count == 0 && fallback_url.count > 0 {
+        asset_name = fallback_asset;
+        download_url = fallback_url;
+    }
+
     if check_only || (up_to_date && !force) {
         if json_mode {
             sb: String_Builder;
@@ -114,20 +136,6 @@ run_self_update :: (
         return;
     }
 
-    // Locate download URL for asset and optional checksums.txt
-    assets_val := json_get(root, "assets");
-    download_url := "";
-    checksums_url := "";
-    if assets_val && assets_val.kind == .ARRAY {
-        for assets_val.array_values {
-            name, n_ok := json_get_string(it, "name");
-            dl, d_ok := json_get_string(it, "browser_download_url");
-            if n_ok && d_ok {
-                if name == asset_name download_url = dl;
-                else if name == "checksums.txt" checksums_url = dl;
-            }
-        }
-    }
     if download_url.count == 0 {
         emit_error_and_exit("ASSET_NOT_FOUND", sprint("Release % 中未找到产物 %", tag_name, asset_name), json_mode);
     }

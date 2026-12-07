@@ -4,7 +4,16 @@ set -euo pipefail
 REPO="${PROJECT_SCHEDULE_REPO:-desonglll/project-schedule}"
 VERSION="${PROJECT_SCHEDULE_VERSION:-latest}"
 INSTALL_DIR="${PROJECT_SCHEDULE_INSTALL_DIR:-$HOME/.local/bin}"
+FLAVOR="${PROJECT_SCHEDULE_FLAVOR:-auto}" # auto | jai | bun
 BIN_NAME="sch"
+
+for arg in "$@"; do
+  case "$arg" in
+    --jai) FLAVOR="jai" ;;
+    --bun | --full) FLAVOR="bun" ;;
+    --auto) FLAVOR="auto" ;;
+  esac
+done
 
 detect_os() {
   case "$(uname -s)" in
@@ -59,10 +68,11 @@ verify_checksum() {
 }
 
 main() {
-  local os arch asset base_url tmp_dir
+  local os arch base_url tmp_dir asset jai_asset bun_asset
   os="$(detect_os)"
   arch="$(detect_arch)"
-  asset="${BIN_NAME}-${os}-${arch}"
+  jai_asset="${BIN_NAME}-jai-${os}-${arch}"
+  bun_asset="${BIN_NAME}-${os}-${arch}"
 
   if [[ "$VERSION" == "latest" ]]; then
     base_url="https://github.com/${REPO}/releases/latest/download"
@@ -73,8 +83,25 @@ main() {
   tmp_dir="$(mktemp -d)"
   trap 'rm -rf "$tmp_dir"' EXIT
 
-  echo "Downloading ${asset} from ${base_url}..."
-  curl -fsSL "${base_url}/${asset}" -o "${tmp_dir}/${asset}"
+  if [[ "$FLAVOR" == "jai" ]]; then
+    asset="$jai_asset"
+    echo "Downloading ${asset} (native Jai build) from ${base_url}..."
+    curl -fsSL "${base_url}/${asset}" -o "${tmp_dir}/${asset}"
+  elif [[ "$FLAVOR" == "bun" ]]; then
+    asset="$bun_asset"
+    echo "Downloading ${asset} from ${base_url}..."
+    curl -fsSL "${base_url}/${asset}" -o "${tmp_dir}/${asset}"
+  else
+    # auto: prefer ultra-lightweight native Jai binary if published for this platform, else fallback to Bun binary
+    if curl -fsSL "${base_url}/${jai_asset}" -o "${tmp_dir}/${jai_asset}" 2>/dev/null; then
+      asset="$jai_asset"
+      echo "Downloaded ${asset} (native lightweight build)."
+    else
+      asset="$bun_asset"
+      echo "Downloading ${asset} from ${base_url}..."
+      curl -fsSL "${base_url}/${asset}" -o "${tmp_dir}/${asset}"
+    fi
+  fi
 
   if curl -fsSL "${base_url}/checksums.txt" -o "${tmp_dir}/checksums.txt" 2>/dev/null; then
     verify_checksum "${tmp_dir}/${asset}" "${tmp_dir}/checksums.txt" "$asset"
@@ -85,7 +112,7 @@ main() {
   chmod +x "${tmp_dir}/${asset}"
   mv "${tmp_dir}/${asset}" "${INSTALL_DIR}/${BIN_NAME}"
 
-  echo "Installed ${BIN_NAME} to ${INSTALL_DIR}/${BIN_NAME}"
+  echo "Installed ${BIN_NAME} (${asset}) to ${INSTALL_DIR}/${BIN_NAME}"
   "${INSTALL_DIR}/${BIN_NAME}" --version || true
 
   case ":${PATH}:" in

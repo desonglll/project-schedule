@@ -19,10 +19,10 @@ build :: () {
             is_release = false;
         } else if it == "-release" || it == "release" {
             is_release = true;
-        } else if begins_with(it, "-out=") {
-            output_name = slice(it, 5, it.count - 5);
-        } else if begins_with(it, "-dir=") {
-            output_dir = slice(it, 5, it.count - 5);
+        } else if begins_with(it, "out=") {
+            output_name = slice(it, 4, it.count - 4);
+        } else if begins_with(it, "dir=") {
+            output_dir = slice(it, 4, it.count - 4);
         }
     }
 

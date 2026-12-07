@@ -50,8 +50,28 @@ jobs:
       - name: Build CLI Binaries
         run: bun run build:cli
 
+      - name: Validate shell scripts
+        run: |
+          bash -n scripts/install.sh
+          bash -n scripts/release-jai.sh
+
       - name: Smoke-test Packaged CLI
         run: |
           ./dist-cli/sch --version --json
           node spec/conformance.mjs ./dist-cli/sch
           node ./dist-cli/sch.mjs stats --data /tmp/ci-schedule.json --json
+
+      - name: Optional Jai CLI Build & Conformance (when Jai compiler is installed)
+        run: |
+          JAI_BIN=""
+          if command -v jai-linux >/dev/null 2>&1; then
+            JAI_BIN="jai-linux"
+          elif command -v jai-macos >/dev/null 2>&1; then
+            JAI_BIN="jai-macos"
+          fi
+          if [ -n "$JAI_BIN" ]; then
+            (cd cli/jai && "$JAI_BIN" build.jai)
+            node spec/conformance.mjs ./dist-cli/sch-jai
+          else
+            echo "Jai closed-beta compiler not available on hosted runner; skipping native Jai build."
+          fi
