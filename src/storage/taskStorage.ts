@@ -1,53 +1,10 @@
-import { z } from 'zod';
-import { isValidDeadline, normalizeDeadlineInput } from '@/domain/deadline';
 import { normalizeQueueOrders } from '@/domain/scheduleSort';
-import {
-  createStarterTasks,
-  type ScheduleTask,
-  TASK_STATUSES,
-  type TaskFilter,
-} from '@/domain/task';
+import { createStarterTasks, type ScheduleTask, type TaskFilter } from '@/domain/task';
+import { isTaskFilter, parseScheduleTask, parseScheduleTaskArray } from '@/domain/validators';
 
 export const STORAGE_KEY = 'project-schedule:state:v1';
 export const STORAGE_BACKUP_KEY = 'project-schedule:state:v1:backup';
 export const STORAGE_SCHEMA_VERSION = 1;
-
-const TASK_FILTERS = ['all', 'active', 'in_progress', 'todo', 'done'] as const;
-
-const taskAttachmentSchema = z.object({
-  id: z.string().min(1),
-  name: z.string().min(1),
-  mimeType: z.string().min(1),
-  size: z.number().int().nonnegative(),
-  url: z.string().min(1),
-  storageFileName: z.string().min(1).optional(),
-  dataUrl: z.string().optional(),
-  createdAt: z.string().min(1),
-});
-
-const scheduleTaskSchema = z.object({
-  id: z.string().min(1),
-  title: z.string().min(1),
-  deadline: z
-    .string()
-    .refine(isValidDeadline, 'Invalid deadline datetime')
-    .transform((value) => normalizeDeadlineInput(value)),
-  status: z.enum(TASK_STATUSES),
-  previousActiveStatus: z.enum(['todo', 'in_progress']),
-  queueOrder: z.number().int().nonnegative().nullable(),
-  details: z.string().optional(),
-  attachments: z.array(taskAttachmentSchema).optional(),
-  createdAt: z.string().min(1),
-  updatedAt: z.string().min(1),
-  completedAt: z.string().nullable(),
-});
-
-const persistedStateSchema = z.object({
-  version: z.literal(STORAGE_SCHEMA_VERSION),
-  tasks: z.array(scheduleTaskSchema),
-  filter: z.enum(TASK_FILTERS).default('all'),
-  dirtySinceApiSync: z.boolean().optional(),
-});
 
 export interface PersistedScheduleState {
   version: typeof STORAGE_SCHEMA_VERSION;
@@ -91,8 +48,8 @@ function tryRecoverTasksFromParsed(parsed: unknown): ScheduleTask[] | null {
   }
   const recovered: ScheduleTask[] = [];
   for (const item of maybeTasks) {
-    const res = scheduleTaskSchema.safeParse(item);
-    if (res.success) {
+    const res = parseScheduleTask(item);
+    if (res.ok) {
       recovered.push(res.data);
     }
   }
@@ -120,14 +77,27 @@ export function loadScheduleState(
       return fallback;
     }
     const parsedJson: unknown = JSON.parse(raw);
-    const result = persistedStateSchema.safeParse(parsedJson);
-    if (result.success) {
-      return {
-        version: STORAGE_SCHEMA_VERSION,
-        tasks: normalizeQueueOrders(result.data.tasks),
-        filter: result.data.filter,
-        dirtySinceApiSync: result.data.dirtySinceApiSync ?? false,
+    if (
+      parsedJson &&
+      typeof parsedJson === 'object' &&
+      !Array.isArray(parsedJson) &&
+      (parsedJson as { version?: unknown }).version === STORAGE_SCHEMA_VERSION
+    ) {
+      const obj = parsedJson as {
+        tasks?: unknown;
+        filter?: unknown;
+        dirtySinceApiSync?: unknown;
       };
+      const tasksRes = parseScheduleTaskArray(obj.tasks);
+      if (tasksRes.ok) {
+        return {
+          version: STORAGE_SCHEMA_VERSION,
+          tasks: normalizeQueueOrders(tasksRes.data),
+          filter: isTaskFilter(obj.filter) ? obj.filter : 'all',
+          dirtySinceApiSync:
+            typeof obj.dirtySinceApiSync === 'boolean' ? obj.dirtySinceApiSync : false,
+        };
+      }
     }
 
     backupRawStorage(storage, raw);
@@ -195,17 +165,18 @@ export function serializeTasksForExport(tasks: readonly ScheduleTask[]): string 
 
 export function parseImportedTasks(rawJson: string): ScheduleTask[] {
   const parsed: unknown = JSON.parse(rawJson);
-  const containerSchema = z.object({
-    version: z.literal(STORAGE_SCHEMA_VERSION).optional(),
-    tasks: z.array(scheduleTaskSchema),
-  });
-  const directArrayResult = z.array(scheduleTaskSchema).safeParse(parsed);
-  if (directArrayResult.success) {
+  const directArrayResult = parseScheduleTaskArray(parsed);
+  if (directArrayResult.ok) {
     return normalizeQueueOrders(directArrayResult.data);
   }
-  const containerResult = containerSchema.safeParse(parsed);
-  if (containerResult.success) {
-    return normalizeQueueOrders(containerResult.data.tasks);
+  if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+    const obj = parsed as { version?: unknown; tasks?: unknown };
+    if (obj.version === undefined || obj.version === STORAGE_SCHEMA_VERSION) {
+      const containerTasks = parseScheduleTaskArray(obj.tasks);
+      if (containerTasks.ok) {
+        return normalizeQueueOrders(containerTasks.data);
+      }
+    }
   }
   throw new Error('导入文件格式不符合排期任务数据结构');
 }

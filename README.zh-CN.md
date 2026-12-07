@@ -60,8 +60,15 @@ bun run build:cli:jai   # 编译 ~480 KB Jai 原生版（dist-cli/sch-jai）
 bun run server   # http://127.0.0.1:3456
 bun run dev      # http://localhost:5173
 
-# 生产单服务一体化
-bun run build && sch serve --port 3456
+# 生产单服务一体化（支持 --daemon 后台常驻，打开浏览器即可访问）
+bun run build
+sch serve --daemon --open   # 启动后台常驻服务并打开 http://127.0.0.1:3456/
+sch serve status            # 查看运行状态、PID 与日志路径
+sch serve stop              # 停止后台服务
+
+# 导出 Markdown（自动复制附件到 attachments/）与导入 Markdown
+sch export md --out ./export-dir
+sch import md ./notes.md
 
 # CLI 常用命令
 sch --version

@@ -59,7 +59,8 @@ export const CLI_HELP_TEXT = `sch — Project Schedule CLI (项目排期命令�
   export md [--out <p>]  导出 Markdown（指定 --out 时同步复制全部附件到 attachments/）
   import md <file>       从 Markdown 文件导入任务（默认追加，--replace 覆盖）
   openapi                导出 OpenAPI 3.1.0 JSON（可选 --out <path>）
-  serve                  启动本地 HTTP API 与 OpenAPI 服务（--port 3456 --host 127.0.0.1）
+  serve                  启动本地 Web UI 与 REST API 服务（--port 3456 --host 127.0.0.1）
+                         后台常驻: sch serve --daemon [--open] | sch serve status | sch serve stop | sch serve restart | sch serve logs
   update [vX.Y.Z]        检查并升级 sch 到最新版本（支持 --check / --force / --out <路径>）
 
 示例:

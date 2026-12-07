@@ -12,6 +12,14 @@ import { FileTaskStore, inspectDataFileLocation } from '../server/fileStore.ts';
 import { startScheduleServer } from '../server/index.ts';
 import { buildOpenApiSpec } from '../server/openapi.ts';
 import { ScheduleService, type ScheduleStats, ServiceError } from '../server/service.ts';
+import {
+  getDaemonLogFilePath,
+  getServerDaemonStatus,
+  openUrlInBrowser,
+  readDaemonLogTail,
+  startServerDaemon,
+  stopServerDaemon,
+} from './daemon.ts';
 import { CLI_HELP_TEXT, formatStatsText, formatTaskLine, formatTaskList } from './formatters.ts';
 import { performSelfUpdate } from './selfUpdate.ts';
 
@@ -83,6 +91,10 @@ export async function runCli(
         position: { type: 'string', short: 'p' },
         out: { type: 'string', short: 'o' },
         replace: { type: 'boolean' },
+        daemon: { type: 'boolean', short: 'D' },
+        open: { type: 'boolean' },
+        stop: { type: 'boolean' },
+        web: { type: 'string' },
         port: { type: 'string' },
         host: { type: 'string' },
       },
@@ -122,11 +134,108 @@ export async function runCli(
   };
 
   if (command === 'serve') {
+    const sub = positionals[1]?.toLowerCase();
+    const port = typeof values.port === 'string' ? Number(values.port) : undefined;
+    const host = typeof values.host === 'string' ? values.host : undefined;
+    const webDir = typeof values.web === 'string' ? values.web : undefined;
+    const shouldOpen = Boolean(values.open);
+
+    if (sub === 'status') {
+      const status = await getServerDaemonStatus();
+      stdout(
+        runtime.json
+          ? JSON.stringify(status, null, 2)
+          : status.running
+            ? [
+                `Status:    running (PID ${status.pid})`,
+                `Web UI:    ${status.url}/`,
+                `Data file: ${status.dataFile ?? ''}`,
+                `Log file:  ${status.logFile}`,
+              ].join('\n')
+            : `Status:    stopped\nLog file:  ${status.logFile}`,
+      );
+      return 0;
+    }
+
+    if (sub === 'stop' || values.stop) {
+      const res = await stopServerDaemon();
+      stdout(
+        runtime.json
+          ? JSON.stringify(res, null, 2)
+          : res.stopped
+            ? `已停止后台服务（PID ${res.pid}）`
+            : '当前没有运行中的后台服务',
+      );
+      return 0;
+    }
+
+    if (sub === 'logs') {
+      const tail = await readDaemonLogTail(40);
+      stdout(
+        runtime.json
+          ? JSON.stringify({ logFile: getDaemonLogFilePath(), tail }, null, 2)
+          : tail || `暂无日志（${getDaemonLogFilePath()}）`,
+      );
+      return 0;
+    }
+
+    if (sub === 'restart') {
+      await stopServerDaemon();
+      const started = await startServerDaemon({
+        port,
+        host,
+        dataFile: runtime.dataFile,
+        webDir,
+        open: shouldOpen,
+      });
+      stdout(
+        runtime.json
+          ? JSON.stringify(started, null, 2)
+          : [
+              `Project Schedule daemon restarted (PID ${started.pid})`,
+              `Web UI:    ${started.url}/`,
+              `Data file: ${started.dataFile}`,
+              `Log file:  ${started.logFile}`,
+            ].join('\n'),
+      );
+      return 0;
+    }
+
+    if ((values.daemon || sub === 'start') && process.env.SCHEDULE_DAEMON_CHILD !== '1') {
+      const res = await startServerDaemon({
+        port,
+        host,
+        dataFile: runtime.dataFile,
+        webDir,
+        open: shouldOpen,
+      });
+      stdout(
+        runtime.json
+          ? JSON.stringify(res, null, 2)
+          : [
+              res.alreadyRunning
+                ? `Project Schedule already running${res.pid ? ` (PID ${res.pid})` : ''}`
+                : `Project Schedule daemon started (PID ${res.pid})`,
+              `Web UI:    ${res.url}/`,
+              `Data file: ${res.dataFile}`,
+              `Log file:  ${res.logFile}`,
+              'Stop:      sch serve stop',
+            ].join('\n'),
+      );
+      return 0;
+    }
+
     startScheduleServer({
-      port: typeof values.port === 'string' ? Number(values.port) : undefined,
-      host: typeof values.host === 'string' ? values.host : undefined,
+      port,
+      host,
       dataFile: runtime.dataFile,
+      webDir,
     });
+    if (shouldOpen) {
+      openUrlInBrowser(
+        `http://${host ?? process.env.HOST ?? '127.0.0.1'}:${port ?? Number(process.env.PORT ?? 3456)}`,
+      );
+    }
     return 0;
   }
 

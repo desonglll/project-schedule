@@ -2,94 +2,215 @@ import { existsSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import path from 'node:path';
-import { z } from 'zod';
-import { isValidDeadline, normalizeDeadlineInput } from '../domain/deadline.ts';
-import { TASK_STATUSES, type TaskFilter, type TaskStatus } from '../domain/task.ts';
-import { FileTaskStore, inspectDataFileLocation } from './fileStore.ts';
+import type {
+  ActiveTaskStatus,
+  ScheduleTask,
+  TaskAttachment,
+  TaskFilter,
+  TaskStatus,
+} from '../domain/task.ts';
+import {
+  isActiveTaskStatus,
+  isTaskStatus,
+  parseScheduleTaskArray,
+  parseTaskAttachments,
+} from '../domain/validators.ts';
+import { FileTaskStore, getDefaultDataDir, inspectDataFileLocation } from './fileStore.ts';
 import { buildOpenApiSpec, renderApiDocsHtml } from './openapi.ts';
 import { ScheduleService, ServiceError } from './service.ts';
 
-const taskAttachmentBodySchema = z.object({
-  id: z.string().min(1),
-  name: z.string().min(1),
-  mimeType: z.string().min(1),
-  size: z.number().int().nonnegative(),
-  url: z.string().min(1),
-  storageFileName: z.string().min(1).optional(),
-  dataUrl: z.string().optional(),
-  createdAt: z.string().min(1),
-});
+function expectRecord(input: unknown): Record<string, unknown> {
+  if (!input || typeof input !== 'object' || Array.isArray(input)) {
+    throw new ServiceError('VALIDATION_ERROR', '请求体必须是 JSON 对象', 400);
+  }
+  return input as Record<string, unknown>;
+}
 
-const createTaskBodySchema = z.object({
-  title: z.string().min(1, '标题不能为空'),
-  deadline: z.string().min(1, '截止时间不能为空'),
-  status: z.enum(['todo', 'in_progress']).optional(),
-  jumpToFront: z.boolean().optional(),
-  details: z.string().optional(),
-  attachments: z.array(taskAttachmentBodySchema).optional(),
-});
+function parseCreateTaskBody(input: unknown): {
+  title: string;
+  deadline: string;
+  status?: ActiveTaskStatus;
+  jumpToFront?: boolean;
+  details?: string;
+  attachments?: TaskAttachment[];
+} {
+  const obj = expectRecord(input);
+  if (typeof obj.title !== 'string' || !obj.title.trim()) {
+    throw new ServiceError('VALIDATION_ERROR', '标题不能为空', 400);
+  }
+  if (typeof obj.deadline !== 'string' || !obj.deadline.trim()) {
+    throw new ServiceError('VALIDATION_ERROR', '截止时间不能为空', 400);
+  }
+  if (obj.status !== undefined && !isActiveTaskStatus(obj.status)) {
+    throw new ServiceError('VALIDATION_ERROR', '状态必须是 todo 或 in_progress', 400);
+  }
+  if (obj.jumpToFront !== undefined && typeof obj.jumpToFront !== 'boolean') {
+    throw new ServiceError('VALIDATION_ERROR', 'jumpToFront 必须是布尔值', 400);
+  }
+  if (obj.details !== undefined && typeof obj.details !== 'string') {
+    throw new ServiceError('VALIDATION_ERROR', 'details 必须是字符串', 400);
+  }
+  let attachments: TaskAttachment[] | undefined;
+  if (obj.attachments !== undefined) {
+    const res = parseTaskAttachments(obj.attachments);
+    if (!res.ok) {
+      throw new ServiceError('VALIDATION_ERROR', res.error, 400);
+    }
+    attachments = res.data;
+  }
+  return {
+    title: obj.title,
+    deadline: obj.deadline,
+    status: obj.status,
+    jumpToFront: obj.jumpToFront,
+    details: obj.details,
+    attachments,
+  };
+}
 
-const updateTaskBodySchema = z
-  .object({
-    title: z.string().min(1).optional(),
-    deadline: z.string().min(1).optional(),
-    status: z.enum(TASK_STATUSES).optional(),
-    details: z.string().optional(),
-    attachments: z.array(taskAttachmentBodySchema).optional(),
-  })
-  .refine(
-    (data) =>
-      data.title !== undefined ||
-      data.deadline !== undefined ||
-      data.status !== undefined ||
-      data.details !== undefined ||
-      data.attachments !== undefined,
-    '至少需要提供一个要更新的字段（title / deadline / status / details / attachments）',
-  );
+function parseUpdateTaskBody(input: unknown): {
+  title?: string;
+  deadline?: string;
+  status?: TaskStatus;
+  details?: string;
+  attachments?: TaskAttachment[];
+} {
+  const obj = expectRecord(input);
+  if (obj.title !== undefined && (typeof obj.title !== 'string' || !obj.title.trim())) {
+    throw new ServiceError('VALIDATION_ERROR', '标题不能为空', 400);
+  }
+  if (obj.deadline !== undefined && (typeof obj.deadline !== 'string' || !obj.deadline.trim())) {
+    throw new ServiceError('VALIDATION_ERROR', '截止时间不能为空', 400);
+  }
+  if (obj.status !== undefined && !isTaskStatus(obj.status)) {
+    throw new ServiceError('VALIDATION_ERROR', '状态必须是 todo / in_progress / done', 400);
+  }
+  if (obj.details !== undefined && typeof obj.details !== 'string') {
+    throw new ServiceError('VALIDATION_ERROR', 'details 必须是字符串', 400);
+  }
+  let attachments: TaskAttachment[] | undefined;
+  if (obj.attachments !== undefined) {
+    const res = parseTaskAttachments(obj.attachments);
+    if (!res.ok) {
+      throw new ServiceError('VALIDATION_ERROR', res.error, 400);
+    }
+    attachments = res.data;
+  }
+  if (
+    obj.title === undefined &&
+    obj.deadline === undefined &&
+    obj.status === undefined &&
+    obj.details === undefined &&
+    attachments === undefined
+  ) {
+    throw new ServiceError(
+      'VALIDATION_ERROR',
+      '至少需要提供一个要更新的字段（title / deadline / status / details / attachments）',
+      400,
+    );
+  }
+  return {
+    title: obj.title as string | undefined,
+    deadline: obj.deadline as string | undefined,
+    status: obj.status as TaskStatus | undefined,
+    details: obj.details as string | undefined,
+    attachments,
+  };
+}
 
-const uploadAttachmentBodySchema = z.object({
-  name: z.string().min(1),
-  mimeType: z.string().min(1).optional(),
-  dataBase64: z.string().min(1),
-});
+function parseUploadAttachmentBody(input: unknown): {
+  name: string;
+  mimeType?: string;
+  dataBase64: string;
+} {
+  const obj = expectRecord(input);
+  if (typeof obj.name !== 'string' || !obj.name.trim()) {
+    throw new ServiceError('VALIDATION_ERROR', '附件文件名不能为空', 400);
+  }
+  if (typeof obj.dataBase64 !== 'string' || !obj.dataBase64.trim()) {
+    throw new ServiceError('VALIDATION_ERROR', '附件内容不能为空', 400);
+  }
+  return {
+    name: obj.name,
+    mimeType: typeof obj.mimeType === 'string' && obj.mimeType.trim() ? obj.mimeType : undefined,
+    dataBase64: obj.dataBase64,
+  };
+}
 
-const setStatusBodySchema = z.object({
-  status: z.enum(TASK_STATUSES),
-});
+function parseSetStatusBody(input: unknown): { status: TaskStatus } {
+  const obj = expectRecord(input);
+  if (!isTaskStatus(obj.status)) {
+    throw new ServiceError('VALIDATION_ERROR', '状态必须是 todo / in_progress / done', 400);
+  }
+  return { status: obj.status };
+}
 
-const jumpBodySchema = z.object({
-  position: z.number().int().nonnegative().optional(),
-});
+function parseJumpBody(input: unknown): { position?: number } {
+  const obj = expectRecord(input);
+  if (
+    obj.position !== undefined &&
+    (typeof obj.position !== 'number' || !Number.isInteger(obj.position) || obj.position < 0)
+  ) {
+    throw new ServiceError('VALIDATION_ERROR', 'position 必须是非负整数', 400);
+  }
+  return { position: obj.position };
+}
 
-const moveBodySchema = z.object({
-  delta: z.union([z.literal(-1), z.literal(1)]),
-});
+function parseMoveBody(input: unknown): { delta: -1 | 1 } {
+  const obj = expectRecord(input);
+  if (obj.delta !== -1 && obj.delta !== 1) {
+    throw new ServiceError('VALIDATION_ERROR', 'delta 必须是 -1 或 1', 400);
+  }
+  return { delta: obj.delta };
+}
 
-const syncTasksBodySchema = z.object({
-  tasks: z.array(
-    z.object({
-      id: z.string().min(1),
-      title: z.string().min(1),
-      deadline: z
-        .string()
-        .refine(isValidDeadline, 'Invalid deadline')
-        .transform((value) => normalizeDeadlineInput(value)),
-      status: z.enum(TASK_STATUSES),
-      previousActiveStatus: z.enum(['todo', 'in_progress']),
-      queueOrder: z.number().int().nonnegative().nullable(),
-      details: z.string().optional(),
-      attachments: z.array(taskAttachmentBodySchema).optional(),
-      createdAt: z.string().min(1),
-      updatedAt: z.string().min(1),
-      completedAt: z.string().nullable(),
-    }),
-  ),
-});
+function parseSyncTasksBody(input: unknown): { tasks: ScheduleTask[] } {
+  const obj = expectRecord(input);
+  const res = parseScheduleTaskArray(obj.tasks);
+  if (!res.ok) {
+    throw new ServiceError('VALIDATION_ERROR', res.error, 400);
+  }
+  return { tasks: res.data };
+}
 
-const updateStorageBodySchema = z.object({
-  dataFile: z.string().nullable(),
-  migrate: z.boolean().optional(),
-});
+function parseUpdateStorageBody(input: unknown): { dataFile: string | null; migrate?: boolean } {
+  const obj = expectRecord(input);
+  if (obj.dataFile !== null && typeof obj.dataFile !== 'string') {
+    throw new ServiceError('VALIDATION_ERROR', 'dataFile 必须是路径字符串或 null', 400);
+  }
+  if (obj.migrate !== undefined && typeof obj.migrate !== 'boolean') {
+    throw new ServiceError('VALIDATION_ERROR', 'migrate 必须是布尔值', 400);
+  }
+  return { dataFile: obj.dataFile, migrate: obj.migrate };
+}
+
+export function resolveWebDistDir(explicitWebDir?: string): string | undefined {
+  const candidates: string[] = [];
+  if (explicitWebDir?.trim()) {
+    candidates.push(path.resolve(explicitWebDir.trim()));
+  }
+  const fromEnv = process.env.SCHEDULE_WEB_DIR?.trim();
+  if (fromEnv) {
+    candidates.push(path.resolve(fromEnv));
+  }
+  const scriptDir = process.argv[1] ? path.dirname(path.resolve(process.argv[1])) : null;
+  if (scriptDir) {
+    candidates.push(path.resolve(scriptDir, '..', 'dist'));
+    candidates.push(path.resolve(scriptDir, '..', '..', 'dist'));
+  }
+  const execDir = path.dirname(process.execPath);
+  candidates.push(path.resolve(execDir, '..', 'dist'));
+  candidates.push(path.resolve(execDir, 'web'));
+  candidates.push(path.resolve(process.cwd(), 'dist'));
+  candidates.push(path.join(getDefaultDataDir(), 'web'));
+
+  for (const dir of candidates) {
+    if (existsSync(path.join(dir, 'index.html'))) {
+      return dir;
+    }
+  }
+  return explicitWebDir ? path.resolve(explicitWebDir) : path.resolve(process.cwd(), 'dist');
+}
 
 const MAX_BODY_BYTES = 16 * 1024 * 1024;
 
@@ -167,21 +288,14 @@ async function readJsonBody(req: IncomingMessage): Promise<unknown> {
   }
 }
 
-function parseOrThrow<T>(schema: z.ZodType<T>, input: unknown): T {
-  const result = schema.safeParse(input);
-  if (!result.success) {
-    throw new ServiceError('VALIDATION_ERROR', '请求参数校验失败', 400, result.error.flatten());
-  }
-  return result.data;
-}
-
 export function createScheduleServer(options: { dataFile?: string; webDir?: string } = {}): {
   server: Server;
   service: ScheduleService;
+  webDir: string | undefined;
 } {
   const store = new FileTaskStore(options.dataFile);
   const service = new ScheduleService(store);
-  const webDir = options.webDir ?? path.resolve(process.cwd(), 'dist');
+  const webDir = resolveWebDistDir(options.webDir);
 
   const server = createServer(async (req, res) => {
     try {
@@ -250,7 +364,7 @@ export function createScheduleServer(options: { dataFile?: string; webDir?: stri
           return;
         }
         if (method === 'PUT') {
-          const body = parseOrThrow(updateStorageBodySchema, await readJsonBody(req));
+          const body = parseUpdateStorageBody(await readJsonBody(req));
           const switched = await store.switchStorageLocation(body.dataFile, {
             migrate: body.migrate ?? true,
             persistConfig: !options.dataFile,
@@ -264,7 +378,7 @@ export function createScheduleServer(options: { dataFile?: string; webDir?: stri
       }
 
       if (method === 'POST' && pathname === '/api/v1/attachments') {
-        const body = parseOrThrow(uploadAttachmentBodySchema, await readJsonBody(req));
+        const body = parseUploadAttachmentBody(await readJsonBody(req));
         const base64Clean = body.dataBase64.replace(/^data:[^;]+;base64,/, '');
         const bytes = Buffer.from(base64Clean, 'base64');
         const attachment = await store.saveAttachment({
@@ -316,7 +430,7 @@ export function createScheduleServer(options: { dataFile?: string; webDir?: stri
         }
 
         if (method === 'POST') {
-          const body = parseOrThrow(createTaskBodySchema, await readJsonBody(req));
+          const body = parseCreateTaskBody(await readJsonBody(req));
           const task = await service.createTask(body);
           sendJson(res, 201, { task });
           return;
@@ -330,7 +444,7 @@ export function createScheduleServer(options: { dataFile?: string; webDir?: stri
       }
 
       if (method === 'PUT' && pathname === '/api/v1/tasks/sync') {
-        const body = parseOrThrow(syncTasksBodySchema, await readJsonBody(req));
+        const body = parseSyncTasksBody(await readJsonBody(req));
         const tasks = await service.replaceAllTasks(body.tasks);
         sendJson(res, 200, { tasks, count: tasks.length, dataFile: store.filePath });
         return;
@@ -348,7 +462,7 @@ export function createScheduleServer(options: { dataFile?: string; webDir?: stri
             return;
           }
           if (method === 'PATCH') {
-            const body = parseOrThrow(updateTaskBodySchema, await readJsonBody(req));
+            const body = parseUpdateTaskBody(await readJsonBody(req));
             const task = await service.updateTask(taskId, body);
             sendJson(res, 200, { task });
             return;
@@ -361,7 +475,7 @@ export function createScheduleServer(options: { dataFile?: string; webDir?: stri
         }
 
         if (method === 'POST' && action === 'status') {
-          const body = parseOrThrow(setStatusBodySchema, await readJsonBody(req));
+          const body = parseSetStatusBody(await readJsonBody(req));
           const task = await service.setTaskStatus(taskId, body.status);
           sendJson(res, 200, { task });
           return;
@@ -374,7 +488,7 @@ export function createScheduleServer(options: { dataFile?: string; webDir?: stri
         }
 
         if (method === 'POST' && action === 'jump') {
-          const body = parseOrThrow(jumpBodySchema, await readJsonBody(req));
+          const body = parseJumpBody(await readJsonBody(req));
           const task = await service.jumpTask(taskId, body.position ?? 0);
           sendJson(res, 200, { task });
           return;
@@ -387,7 +501,7 @@ export function createScheduleServer(options: { dataFile?: string; webDir?: stri
         }
 
         if (method === 'POST' && action === 'move') {
-          const body = parseOrThrow(moveBodySchema, await readJsonBody(req));
+          const body = parseMoveBody(await readJsonBody(req));
           const task = await service.moveTask(taskId, body.delta);
           sendJson(res, 200, { task });
           return;
@@ -419,5 +533,5 @@ export function createScheduleServer(options: { dataFile?: string; webDir?: stri
     }
   });
 
-  return { server, service };
+  return { server, service, webDir };
 }

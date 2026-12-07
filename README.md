@@ -91,11 +91,20 @@ bun run dev
 
 > Running `bun run dev` alone also works cleanly with `localStorage` persistence.
 
-### 2. Single-Port Production Server
+### 2. Single-Port Production Server & Background Daemon
 
 ```bash
 bun run build
+# Run in foreground:
 sch serve --port 3456
+
+# Or run as a background daemon & open Web UI immediately:
+sch serve --daemon --open
+sch serve status
+sch serve logs
+sch serve restart
+sch serve stop
+
 # Web UI:      http://127.0.0.1:3456/
 # API Docs:    http://127.0.0.1:3456/docs
 # OpenAPI 3.1: http://127.0.0.1:3456/openapi.json

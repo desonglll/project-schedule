@@ -2,17 +2,15 @@ import { existsSync, readFileSync } from 'node:fs';
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { z } from 'zod';
-import { isValidDeadline, normalizeDeadlineInput } from '../domain/deadline.ts';
 import { normalizeQueueOrders } from '../domain/scheduleSort.ts';
 import {
   createStarterTasks,
   createTaskId,
   type ScheduleTask,
   sanitizeAttachmentFileName,
-  TASK_STATUSES,
   type TaskAttachment,
 } from '../domain/task.ts';
+import { parseScheduleDataFile } from '../domain/validators.ts';
 import {
   STANDARD_CONFIG_FILE_NAME,
   STANDARD_DATA_DIR_NAME,
@@ -33,44 +31,6 @@ export interface DataFileInfo extends DataFileResolution {
   exists: boolean;
   taskCount: number;
 }
-
-const taskAttachmentSchema = z.object({
-  id: z.string().min(1),
-  name: z.string().min(1),
-  mimeType: z.string().min(1),
-  size: z.number().int().nonnegative(),
-  url: z.string().min(1),
-  storageFileName: z.string().min(1).optional(),
-  dataUrl: z.string().optional(),
-  createdAt: z.string().min(1),
-});
-
-const scheduleTaskSchema = z.object({
-  id: z.string().min(1),
-  title: z.string().min(1),
-  deadline: z
-    .string()
-    .refine(isValidDeadline, 'Invalid deadline datetime')
-    .transform((value) => normalizeDeadlineInput(value)),
-  status: z.enum(TASK_STATUSES),
-  previousActiveStatus: z.enum(['todo', 'in_progress']),
-  queueOrder: z.number().int().nonnegative().nullable(),
-  details: z.string().optional(),
-  attachments: z.array(taskAttachmentSchema).optional(),
-  createdAt: z.string().min(1),
-  updatedAt: z.string().min(1),
-  completedAt: z.string().nullable(),
-});
-
-const dataFileSchema = z.object({
-  version: z.literal(DATA_FILE_VERSION),
-  updatedAt: z.string().optional(),
-  tasks: z.array(scheduleTaskSchema),
-});
-
-const userConfigSchema = z.object({
-  dataFile: z.string().min(1).optional(),
-});
 
 export function expandUserPath(rawPath: string): string {
   const trimmed = rawPath.trim();
@@ -106,9 +66,15 @@ function readConfiguredDataFileSync(configFile: string): string | null {
     }
     const raw = readFileSync(configFile, 'utf8');
     const parsed: unknown = JSON.parse(raw);
-    const result = userConfigSchema.safeParse(parsed);
-    if (result.success && result.data.dataFile?.trim()) {
-      return expandUserPath(result.data.dataFile);
+    if (
+      parsed &&
+      typeof parsed === 'object' &&
+      typeof (parsed as { dataFile?: unknown }).dataFile === 'string'
+    ) {
+      const candidate = (parsed as { dataFile: string }).dataFile.trim();
+      if (candidate) {
+        return expandUserPath(candidate);
+      }
     }
   } catch {
     // Ignore malformed config and fall back to default path
@@ -191,11 +157,11 @@ export async function inspectDataFileLocation(overridePath?: string): Promise<Da
   try {
     const raw = await readFile(resolution.dataFile, 'utf8');
     const parsed: unknown = JSON.parse(raw);
-    const result = dataFileSchema.safeParse(parsed);
+    const result = parseScheduleDataFile(parsed, DATA_FILE_VERSION);
     return {
       ...resolution,
       exists: true,
-      taskCount: result.success ? result.data.tasks.length : 0,
+      taskCount: result.ok ? result.data.tasks.length : 0,
     };
   } catch (error) {
     const code = (error as NodeJS.ErrnoException).code;
@@ -214,8 +180,8 @@ async function tryReadLegacyDataFile(targetPath: string): Promise<ScheduleTask[]
   try {
     const raw = await readFile(legacyPath, 'utf8');
     const parsed: unknown = JSON.parse(raw);
-    const result = dataFileSchema.safeParse(parsed);
-    if (result.success) {
+    const result = parseScheduleDataFile(parsed, DATA_FILE_VERSION);
+    if (result.ok) {
       return normalizeQueueOrders(result.data.tasks);
     }
   } catch {
@@ -292,8 +258,8 @@ export class FileTaskStore {
       } catch {
         throw new Error(`Data file is not valid JSON (refusing to overwrite): ${this.filePath}`);
       }
-      const result = dataFileSchema.safeParse(parsed);
-      if (result.success) {
+      const result = parseScheduleDataFile(parsed, DATA_FILE_VERSION);
+      if (result.ok) {
         return normalizeQueueOrders(result.data.tasks);
       }
       throw new Error(

@@ -227,4 +227,57 @@ describe('REST API, OpenAPI 3.1, and CLI integration', () => {
     await expect(store.readTasks()).rejects.toThrow(/refusing to overwrite/i);
     expect(await readFile(dataFile, 'utf8')).toBe('{corrupted-json');
   });
+
+  it('starts, inspects, and stops background daemon via sch serve --daemon', async () => {
+    const dataFile = await createTempDataFile();
+    const dir = path.dirname(dataFile);
+    const prevPid = process.env.SCHEDULE_PID_FILE;
+    const prevLog = process.env.SCHEDULE_LOG_FILE;
+    process.env.SCHEDULE_PID_FILE = path.join(dir, 'server.pid');
+    process.env.SCHEDULE_LOG_FILE = path.join(dir, 'server.log');
+
+    const port = 14500 + Math.floor(Math.random() * 1000);
+    const out: string[] = [];
+    const io = { stdout: (text: string) => out.push(text), stderr: () => {} };
+
+    try {
+      const startCode = await runCli(
+        ['serve', '--daemon', '--port', String(port), '--data', dataFile, '--json'],
+        io,
+      );
+      expect(startCode).toBe(0);
+      const started = JSON.parse(out.pop() ?? '{}') as {
+        started: boolean;
+        pid: number;
+        url: string;
+        dataFile: string;
+      };
+      expect(started.started).toBe(true);
+      expect(started.pid).toBeGreaterThan(0);
+      expect(started.url).toBe(`http://127.0.0.1:${port}`);
+      expect(started.dataFile).toBe(dataFile);
+
+      const statusCode = await runCli(['serve', 'status', '--json'], io);
+      expect(statusCode).toBe(0);
+      const status = JSON.parse(out.pop() ?? '{}') as { running: boolean; pid: number };
+      expect(status.running).toBe(true);
+      expect(status.pid).toBe(started.pid);
+
+      const healthRes = await fetch(`${started.url}/health`);
+      expect(healthRes.status).toBe(200);
+    } finally {
+      const stopCode = await runCli(['serve', 'stop', '--json'], io);
+      expect(stopCode).toBe(0);
+      if (prevPid === undefined) {
+        delete process.env.SCHEDULE_PID_FILE;
+      } else {
+        process.env.SCHEDULE_PID_FILE = prevPid;
+      }
+      if (prevLog === undefined) {
+        delete process.env.SCHEDULE_LOG_FILE;
+      } else {
+        process.env.SCHEDULE_LOG_FILE = prevLog;
+      }
+    }
+  });
 });

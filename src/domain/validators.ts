@@ -1,0 +1,221 @@
+/**
+ * Zero-dependency runtime validators shared across FileTaskStore, REST API router,
+ * and browser localStorage. Replaces heavy schema library overhead in CLI & Web bundles.
+ */
+
+import { isValidDeadline, normalizeDeadlineInput } from './deadline.ts';
+import type {
+  ActiveTaskStatus,
+  ScheduleTask,
+  TaskAttachment,
+  TaskFilter,
+  TaskStatus,
+} from './task.ts';
+
+export interface ParseSuccess<T> {
+  ok: true;
+  data: T;
+}
+
+export interface ParseFailure {
+  ok: false;
+  error: string;
+}
+
+export type ParseResult<T> = ParseSuccess<T> | ParseFailure;
+
+const VALID_STATUSES = new Set<string>(['todo', 'in_progress', 'done']);
+const VALID_ACTIVE_STATUSES = new Set<string>(['todo', 'in_progress']);
+const VALID_FILTERS = new Set<string>(['all', 'active', 'in_progress', 'todo', 'done']);
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function isNonEmptyString(value: unknown): value is string {
+  return typeof value === 'string' && value.length > 0;
+}
+
+export function isTaskStatus(value: unknown): value is TaskStatus {
+  return typeof value === 'string' && VALID_STATUSES.has(value);
+}
+
+export function isActiveTaskStatus(value: unknown): value is ActiveTaskStatus {
+  return typeof value === 'string' && VALID_ACTIVE_STATUSES.has(value);
+}
+
+export function isTaskFilter(value: unknown): value is TaskFilter {
+  return typeof value === 'string' && VALID_FILTERS.has(value);
+}
+
+export function parseTaskAttachment(input: unknown): ParseResult<TaskAttachment> {
+  if (!isRecord(input)) {
+    return { ok: false, error: 'Attachment must be an object' };
+  }
+  const { id, name, mimeType, size, url, storageFileName, dataUrl, createdAt } = input;
+  if (
+    !isNonEmptyString(id) ||
+    !isNonEmptyString(name) ||
+    !isNonEmptyString(mimeType) ||
+    typeof size !== 'number' ||
+    !Number.isInteger(size) ||
+    size < 0 ||
+    !isNonEmptyString(url) ||
+    !isNonEmptyString(createdAt)
+  ) {
+    return { ok: false, error: 'Attachment is missing required fields' };
+  }
+  if (storageFileName !== undefined && !isNonEmptyString(storageFileName)) {
+    return { ok: false, error: 'Invalid attachment storageFileName' };
+  }
+  if (dataUrl !== undefined && typeof dataUrl !== 'string') {
+    return { ok: false, error: 'Invalid attachment dataUrl' };
+  }
+  const att: TaskAttachment = {
+    id,
+    name,
+    mimeType,
+    size,
+    url,
+    createdAt,
+  };
+  if (storageFileName !== undefined) {
+    att.storageFileName = storageFileName;
+  }
+  if (dataUrl !== undefined) {
+    att.dataUrl = dataUrl;
+  }
+  return { ok: true, data: att };
+}
+
+export function parseTaskAttachments(input: unknown): ParseResult<TaskAttachment[]> {
+  if (!Array.isArray(input)) {
+    return { ok: false, error: 'attachments must be an array' };
+  }
+  const list: TaskAttachment[] = [];
+  for (const item of input) {
+    const parsed = parseTaskAttachment(item);
+    if (!parsed.ok) {
+      return parsed;
+    }
+    list.push(parsed.data);
+  }
+  return { ok: true, data: list };
+}
+
+export function parseScheduleTask(input: unknown): ParseResult<ScheduleTask> {
+  if (!isRecord(input)) {
+    return { ok: false, error: 'Task must be an object' };
+  }
+  const {
+    id,
+    title,
+    deadline,
+    status,
+    previousActiveStatus,
+    queueOrder,
+    details,
+    attachments,
+    createdAt,
+    updatedAt,
+    completedAt,
+  } = input;
+
+  if (!isNonEmptyString(id) || !isNonEmptyString(title)) {
+    return { ok: false, error: 'Task requires non-empty id and title' };
+  }
+  if (typeof deadline !== 'string' || !isValidDeadline(deadline)) {
+    return { ok: false, error: 'Invalid deadline datetime' };
+  }
+  if (!isTaskStatus(status)) {
+    return { ok: false, error: 'Invalid task status' };
+  }
+  if (!isActiveTaskStatus(previousActiveStatus)) {
+    return { ok: false, error: 'Invalid previousActiveStatus' };
+  }
+  if (
+    queueOrder !== null &&
+    (typeof queueOrder !== 'number' || !Number.isInteger(queueOrder) || queueOrder < 0)
+  ) {
+    return { ok: false, error: 'Invalid queueOrder' };
+  }
+  if (!isNonEmptyString(createdAt) || !isNonEmptyString(updatedAt)) {
+    return { ok: false, error: 'Task requires createdAt and updatedAt' };
+  }
+  if (completedAt !== null && typeof completedAt !== 'string') {
+    return { ok: false, error: 'Invalid completedAt' };
+  }
+  if (details !== undefined && typeof details !== 'string') {
+    return { ok: false, error: 'Invalid details' };
+  }
+
+  let parsedAttachments: TaskAttachment[] | undefined;
+  if (attachments !== undefined) {
+    const attRes = parseTaskAttachments(attachments);
+    if (!attRes.ok) {
+      return attRes;
+    }
+    parsedAttachments = attRes.data;
+  }
+
+  const task: ScheduleTask = {
+    id,
+    title,
+    deadline: normalizeDeadlineInput(deadline),
+    status,
+    previousActiveStatus,
+    queueOrder,
+    createdAt,
+    updatedAt,
+    completedAt,
+  };
+  if (details !== undefined) {
+    task.details = details;
+  }
+  if (parsedAttachments !== undefined) {
+    task.attachments = parsedAttachments;
+  }
+  return { ok: true, data: task };
+}
+
+export function parseScheduleTaskArray(input: unknown): ParseResult<ScheduleTask[]> {
+  if (!Array.isArray(input)) {
+    return { ok: false, error: 'tasks must be an array' };
+  }
+  const tasks: ScheduleTask[] = [];
+  for (const item of input) {
+    const parsed = parseScheduleTask(item);
+    if (!parsed.ok) {
+      return parsed;
+    }
+    tasks.push(parsed.data);
+  }
+  return { ok: true, data: tasks };
+}
+
+export function parseScheduleDataFile(
+  input: unknown,
+  expectedVersion: number,
+): ParseResult<{ version: number; updatedAt?: string; tasks: ScheduleTask[] }> {
+  if (!isRecord(input)) {
+    return { ok: false, error: 'Data file root must be an object' };
+  }
+  if (input.version !== expectedVersion) {
+    return { ok: false, error: `Expected version ${expectedVersion}` };
+  }
+  if (input.updatedAt !== undefined && typeof input.updatedAt !== 'string') {
+    return { ok: false, error: 'Invalid updatedAt' };
+  }
+  const tasksRes = parseScheduleTaskArray(input.tasks);
+  if (!tasksRes.ok) {
+    return tasksRes;
+  }
+  return {
+    ok: true,
+    data: {
+      version: expectedVersion,
+      updatedAt: input.updatedAt,
+      tasks: tasksRes.data,
+    },
+  };
+}
