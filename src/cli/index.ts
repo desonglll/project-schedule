@@ -8,6 +8,7 @@ import { startScheduleServer } from '../server/index.ts';
 import { buildOpenApiSpec } from '../server/openapi.ts';
 import { ScheduleService, type ScheduleStats, ServiceError } from '../server/service.ts';
 import { CLI_HELP_TEXT, formatStatsText, formatTaskLine, formatTaskList } from './formatters.ts';
+import { performSelfUpdate } from './selfUpdate.ts';
 
 interface CliRuntime {
   json: boolean;
@@ -60,6 +61,10 @@ export async function runCli(
       options: {
         help: { type: 'boolean', short: 'h' },
         version: { type: 'boolean', short: 'v' },
+        check: { type: 'boolean' },
+        force: { type: 'boolean', short: 'f' },
+        target: { type: 'string' },
+        repo: { type: 'string' },
         json: { type: 'boolean' },
         data: { type: 'string' },
         api: { type: 'string' },
@@ -211,7 +216,68 @@ export async function runCli(
         return 0;
       }
 
+      case 'self-update':
+      case 'upgrade':
       case 'update': {
+        const hasTaskPatchFlags =
+          typeof values.title === 'string' ||
+          typeof values.deadline === 'string' ||
+          typeof values.status === 'string';
+        const firstArg = positionals[1];
+        const looksLikeVersionTag =
+          typeof firstArg === 'string' && /^v?\d+\.\d+\.\d+/.test(firstArg);
+
+        // Backward compatibility: `sch update <taskId> --title/--deadline/--status` edits a task
+        if (command === 'update' && firstArg && !looksLikeVersionTag && hasTaskPatchFlags) {
+          const id = requireArg(firstArg, 'id');
+          const patch = {
+            title: typeof values.title === 'string' ? values.title : undefined,
+            deadline: typeof values.deadline === 'string' ? values.deadline : undefined,
+            status: typeof values.status === 'string' ? (values.status as TaskStatus) : undefined,
+          };
+          const task = runtime.apiUrl
+            ? (
+                await callRemoteApi<{ task: ScheduleTask }>(
+                  runtime.apiUrl,
+                  `/api/v1/tasks/${encodeURIComponent(id)}`,
+                  { method: 'PATCH', body: JSON.stringify(patch) },
+                )
+              ).task
+            : await service.updateTask(id, patch);
+          emit({ task }, `已更新：${formatTaskLine(task)}`);
+          return 0;
+        }
+
+        const targetVersion =
+          typeof values.target === 'string'
+            ? values.target
+            : looksLikeVersionTag
+              ? firstArg
+              : undefined;
+        const result = await performSelfUpdate({
+          checkOnly: Boolean(values.check),
+          force: Boolean(values.force),
+          targetVersion,
+          repo: typeof values.repo === 'string' ? values.repo : undefined,
+          installPath: typeof values.out === 'string' ? values.out : undefined,
+        });
+
+        let summary: string;
+        if (result.checkedOnly) {
+          summary = result.upToDate
+            ? `当前已是最新版本 v${result.currentVersion}`
+            : `发现新版本：v${result.currentVersion} -> v${result.latestVersion}\n运行 \`${CLI_NAME} update\` 即可升级（${result.releaseUrl}）`;
+        } else if (result.updated) {
+          summary = `已更新 ${CLI_NAME}：v${result.currentVersion} -> v${result.latestVersion}\n安装路径：${result.binaryPath}`;
+        } else {
+          summary = `当前已是最新版本 v${result.currentVersion}（如需强制重装可加 --force）`;
+        }
+
+        emit(result, summary);
+        return 0;
+      }
+
+      case 'edit': {
         const id = requireArg(positionals[1], 'id');
         const patch = {
           title: typeof values.title === 'string' ? values.title : undefined,

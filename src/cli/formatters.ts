@@ -44,7 +44,7 @@ export const CLI_HELP_TEXT = `sch — Project Schedule CLI (项目排期命令�
   add <title>            新建任务
                          选项: --deadline <iso|+2h|+30m|+3d> (必填)  --status todo|in_progress  --jump
   get <id>               查看单条任务详情（支持唯一 ID 前缀）
-  update <id>            更新任务（--title <标题>  --deadline <时间>  --status <状态>）
+  edit <id>              编辑任务（--title <标题>  --deadline <时间>  --status <状态>）
   status <id> <status>   变更状态（todo | in_progress | done）
   done <id>              标记为已完成
   reopen <id>            重新打开任务（恢复为完成前的状态）
@@ -57,6 +57,7 @@ export const CLI_HELP_TEXT = `sch — Project Schedule CLI (项目排期命令�
   stats                  查看排期统计摘要
   openapi                导出 OpenAPI 3.1.0 JSON（可选 --out <path>）
   serve                  启动本地 HTTP API 与 OpenAPI 服务（--port 3456 --host 127.0.0.1）
+  update [vX.Y.Z]        检查并升级 sch 到最新版本（支持 --check / --force / --out <路径>）
 
 示例:
   sch add "联调支付回调" --deadline +2h --jump --json

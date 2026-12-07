@@ -98,8 +98,12 @@ sch serve --port 3456
 所有命令均支持 `--json` 输出结构化结果、唯一 ID 短前缀匹配，以及相对时间简写（`+30m`、`+2h`、`+3d`、`+1w`）：
 
 ```bash
-# 查看版本与帮助
+# 查看版本、检查更新与自动升级
 sch --version
+sch update --check
+sch update
+
+# 查看帮助
 sch --help
 
 # 查看当前未完成排期（AI 推荐加 --json）
