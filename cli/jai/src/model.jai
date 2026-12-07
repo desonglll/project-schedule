@@ -10,6 +10,13 @@ Task_Status :: enum u8 {
     DONE;
 }
 
+Task_Subtask :: struct {
+    id:         string;
+    title:      string;
+    completed:  bool;
+    created_at: string;
+}
+
 Task_Attachment :: struct {
     id:                string;
     name:              string;
@@ -33,6 +40,7 @@ Schedule_Task :: struct {
     queue_order:            s64;
     has_details:            bool;
     details:                string;
+    subtasks:               [..] Task_Subtask;
     attachments:            [..] Task_Attachment;
     created_at:             string;
     updated_at:             string;

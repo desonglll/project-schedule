@@ -141,6 +141,7 @@ export class ScheduleService {
       deadline?: string;
       status?: TaskStatus;
       details?: string;
+      subtasks?: ScheduleTask['subtasks'];
       attachments?: ScheduleTask['attachments'];
     },
   ): Promise<ScheduleTask> {
@@ -157,6 +158,7 @@ export class ScheduleService {
           title: patch.title,
           deadline: patch.deadline,
           details: patch.details,
+          subtasks: patch.subtasks,
           attachments: patch.attachments,
         },
         now,

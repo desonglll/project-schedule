@@ -10,6 +10,7 @@ import type {
   TaskAttachment,
   TaskFilter,
   TaskStatus,
+  TaskSubtask,
 } from './task.ts';
 
 export interface ParseSuccess<T> {
@@ -46,6 +47,37 @@ export function isActiveTaskStatus(value: unknown): value is ActiveTaskStatus {
 
 export function isTaskFilter(value: unknown): value is TaskFilter {
   return typeof value === 'string' && VALID_FILTERS.has(value);
+}
+
+export function parseTaskSubtask(input: unknown): ParseResult<TaskSubtask> {
+  if (!isRecord(input)) {
+    return { ok: false, error: 'Subtask must be an object' };
+  }
+  const { id, title, completed, createdAt } = input;
+  if (
+    !isNonEmptyString(id) ||
+    !isNonEmptyString(title) ||
+    typeof completed !== 'boolean' ||
+    !isNonEmptyString(createdAt)
+  ) {
+    return { ok: false, error: 'Subtask is missing required fields' };
+  }
+  return { ok: true, data: { id, title, completed, createdAt } };
+}
+
+export function parseTaskSubtasks(input: unknown): ParseResult<TaskSubtask[]> {
+  if (!Array.isArray(input)) {
+    return { ok: false, error: 'subtasks must be an array' };
+  }
+  const list: TaskSubtask[] = [];
+  for (const item of input) {
+    const parsed = parseTaskSubtask(item);
+    if (!parsed.ok) {
+      return parsed;
+    }
+    list.push(parsed.data);
+  }
+  return { ok: true, data: list };
 }
 
 export function parseTaskAttachment(input: unknown): ParseResult<TaskAttachment> {
@@ -115,6 +147,7 @@ export function parseScheduleTask(input: unknown): ParseResult<ScheduleTask> {
     previousActiveStatus,
     queueOrder,
     details,
+    subtasks,
     attachments,
     createdAt,
     updatedAt,
@@ -149,6 +182,15 @@ export function parseScheduleTask(input: unknown): ParseResult<ScheduleTask> {
     return { ok: false, error: 'Invalid details' };
   }
 
+  let parsedSubtasks: TaskSubtask[] | undefined;
+  if (subtasks !== undefined) {
+    const subRes = parseTaskSubtasks(subtasks);
+    if (!subRes.ok) {
+      return subRes;
+    }
+    parsedSubtasks = subRes.data;
+  }
+
   let parsedAttachments: TaskAttachment[] | undefined;
   if (attachments !== undefined) {
     const attRes = parseTaskAttachments(attachments);
@@ -171,6 +213,9 @@ export function parseScheduleTask(input: unknown): ParseResult<ScheduleTask> {
   };
   if (details !== undefined) {
     task.details = details;
+  }
+  if (parsedSubtasks !== undefined) {
+    task.subtasks = parsedSubtasks;
   }
   if (parsedAttachments !== undefined) {
     task.attachments = parsedAttachments;

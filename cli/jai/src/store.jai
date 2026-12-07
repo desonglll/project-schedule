@@ -191,6 +191,22 @@ append_task_json :: (sb: *String_Builder, t: Schedule_Task, indent: string) {
         append(sb, ",\n");
     }
 
+    if t.subtasks.count > 0 {
+        print_to_builder(sb, "%  \"subtasks\": [\n", indent);
+        sub_indent := sprint("%    ", indent);
+        for t.subtasks {
+            print_to_builder(sb, "%{\n", sub_indent);
+            print_to_builder(sb, "%  \"id\": ", sub_indent); json_append_escaped_string(sb, it.id); append(sb, ",\n");
+            print_to_builder(sb, "%  \"title\": ", sub_indent); json_append_escaped_string(sb, it.title); append(sb, ",\n");
+            print_to_builder(sb, "%  \"completed\": %,\n", sub_indent, ifx it.completed then "true" else "false");
+            print_to_builder(sb, "%  \"createdAt\": ", sub_indent); json_append_escaped_string(sb, it.created_at); append(sb, "\n");
+            print_to_builder(sb, "%}", sub_indent);
+            if it_index < t.subtasks.count - 1 append(sb, ",");
+            append(sb, "\n");
+        }
+        print_to_builder(sb, "%  ],\n", indent);
+    }
+
     if t.attachments.count > 0 {
         print_to_builder(sb, "%  \"attachments\": [\n", indent);
         att_indent := sprint("%    ", indent);
@@ -264,6 +280,24 @@ parse_task_from_json :: (v: *Json_Value, now_ms: s64, tz_offset_min: s64) -> Sch
     if det && det.kind == .STRING && det.string_value.count > 0 {
         t.has_details = true;
         t.details = det.string_value;
+    }
+
+    subs := json_get(v, "subtasks");
+    if subs && subs.kind == .ARRAY {
+        for subs.array_values {
+            if !it || it.kind != .OBJECT continue;
+            sid, sok1 := json_get_string(it, "id");
+            stitle, sok2 := json_get_string(it, "title");
+            screated, sok3 := json_get_string(it, "createdAt");
+            scomp := json_get(it, "completed");
+            if !sok1 || !sok2 || !sok3 || !scomp || scomp.kind != .BOOL continue;
+            array_add(*t.subtasks, Task_Subtask.{
+                id = sid,
+                title = stitle,
+                completed = scomp.bool_value,
+                created_at = screated,
+            });
+        }
     }
 
     atts := json_get(v, "attachments");

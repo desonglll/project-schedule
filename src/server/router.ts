@@ -8,12 +8,14 @@ import type {
   TaskAttachment,
   TaskFilter,
   TaskStatus,
+  TaskSubtask,
 } from '../domain/task.ts';
 import {
   isActiveTaskStatus,
   isTaskStatus,
   parseScheduleTaskArray,
   parseTaskAttachments,
+  parseTaskSubtasks,
 } from '../domain/validators.ts';
 import { FileTaskStore, getDefaultDataDir, inspectDataFileLocation } from './fileStore.ts';
 import { buildOpenApiSpec, renderApiDocsHtml } from './openapi.ts';
@@ -32,6 +34,7 @@ function parseCreateTaskBody(input: unknown): {
   status?: ActiveTaskStatus;
   jumpToFront?: boolean;
   details?: string;
+  subtasks?: TaskSubtask[];
   attachments?: TaskAttachment[];
 } {
   const obj = expectRecord(input);
@@ -50,6 +53,14 @@ function parseCreateTaskBody(input: unknown): {
   if (obj.details !== undefined && typeof obj.details !== 'string') {
     throw new ServiceError('VALIDATION_ERROR', 'details 必须是字符串', 400);
   }
+  let subtasks: TaskSubtask[] | undefined;
+  if (obj.subtasks !== undefined) {
+    const res = parseTaskSubtasks(obj.subtasks);
+    if (!res.ok) {
+      throw new ServiceError('VALIDATION_ERROR', res.error, 400);
+    }
+    subtasks = res.data;
+  }
   let attachments: TaskAttachment[] | undefined;
   if (obj.attachments !== undefined) {
     const res = parseTaskAttachments(obj.attachments);
@@ -64,6 +75,7 @@ function parseCreateTaskBody(input: unknown): {
     status: obj.status,
     jumpToFront: obj.jumpToFront,
     details: obj.details,
+    subtasks,
     attachments,
   };
 }
@@ -73,6 +85,7 @@ function parseUpdateTaskBody(input: unknown): {
   deadline?: string;
   status?: TaskStatus;
   details?: string;
+  subtasks?: TaskSubtask[];
   attachments?: TaskAttachment[];
 } {
   const obj = expectRecord(input);
@@ -88,6 +101,14 @@ function parseUpdateTaskBody(input: unknown): {
   if (obj.details !== undefined && typeof obj.details !== 'string') {
     throw new ServiceError('VALIDATION_ERROR', 'details 必须是字符串', 400);
   }
+  let subtasks: TaskSubtask[] | undefined;
+  if (obj.subtasks !== undefined) {
+    const res = parseTaskSubtasks(obj.subtasks);
+    if (!res.ok) {
+      throw new ServiceError('VALIDATION_ERROR', res.error, 400);
+    }
+    subtasks = res.data;
+  }
   let attachments: TaskAttachment[] | undefined;
   if (obj.attachments !== undefined) {
     const res = parseTaskAttachments(obj.attachments);
@@ -101,11 +122,12 @@ function parseUpdateTaskBody(input: unknown): {
     obj.deadline === undefined &&
     obj.status === undefined &&
     obj.details === undefined &&
+    subtasks === undefined &&
     attachments === undefined
   ) {
     throw new ServiceError(
       'VALIDATION_ERROR',
-      '至少需要提供一个要更新的字段（title / deadline / status / details / attachments）',
+      '至少需要提供一个要更新的字段（title / deadline / status / details / subtasks / attachments）',
       400,
     );
   }
@@ -114,6 +136,7 @@ function parseUpdateTaskBody(input: unknown): {
     deadline: obj.deadline as string | undefined,
     status: obj.status as TaskStatus | undefined,
     details: obj.details as string | undefined,
+    subtasks,
     attachments,
   };
 }

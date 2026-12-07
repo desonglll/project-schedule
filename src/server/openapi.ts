@@ -42,6 +42,11 @@ export function buildOpenApiSpec(serverUrl: string = 'http://127.0.0.1:3456') {
         type: 'string',
         description: '任务 Markdown 详情（支持 WYSIWYG 编辑、图片与子待办）',
       },
+      subtasks: {
+        type: 'array',
+        description: '任务子任务清单（Subtasks）',
+        items: { $ref: '#/components/schemas/TaskSubtask' },
+      },
       attachments: {
         type: 'array',
         description: '任务关联的图片或文件附件列表',
@@ -564,6 +569,16 @@ export function buildOpenApiSpec(serverUrl: string = 'http://127.0.0.1:3456') {
     components: {
       schemas: {
         ScheduleTask: taskSchema,
+        TaskSubtask: {
+          type: 'object',
+          required: ['id', 'title', 'completed', 'createdAt'],
+          properties: {
+            id: { type: 'string' },
+            title: { type: 'string' },
+            completed: { type: 'boolean' },
+            createdAt: { type: 'string', format: 'date-time' },
+          },
+        },
         TaskAttachment: {
           type: 'object',
           required: ['id', 'name', 'mimeType', 'size', 'url', 'createdAt'],

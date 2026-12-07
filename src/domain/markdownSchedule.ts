@@ -7,12 +7,14 @@ import {
 import { normalizeQueueOrders, partitionScheduleTasks } from './scheduleSort.ts';
 import {
   type ActiveTaskStatus,
+  createSubtask,
   createTaskId,
   isImageAttachment,
   type ScheduleTask,
   sanitizeAttachmentFileName,
   type TaskAttachment,
   type TaskStatus,
+  type TaskSubtask,
 } from './task.ts';
 
 export interface ExportedAttachmentEntry {
@@ -69,6 +71,12 @@ function renderTaskMarkdownBlock(
   const prefix = metaTags.length > 0 ? `${metaTags.join(' ')} ` : '';
   const deadlineTag = `\`@${formatDeadlineToken(task.deadline)}\``;
   const lines: string[] = [`- [${check}] ${prefix}**${task.title}** ${deadlineTag}`];
+
+  if (task.subtasks && task.subtasks.length > 0) {
+    for (const sub of task.subtasks) {
+      lines.push(`  - [${sub.completed ? 'x' : ' '}] ${sub.title}`);
+    }
+  }
 
   const referencedPaths = new Set<string>();
   let detailsMd = task.details?.trim() ?? '';
@@ -252,11 +260,21 @@ function finalizeDraftToTask(
     return null;
   }
 
-  // Normalize detail indentation (strip common leading 2-space or tab indent)
-  const rawDetails = draft.detailLines
-    .map((line) => line.replace(/^(?: {2}|\t)/, ''))
-    .join('\n')
-    .trim();
+  // Separate indented checklist items into structured subtasks; remaining lines become Markdown details
+  const subtasks: TaskSubtask[] = [];
+  const noteLines: string[] = [];
+  for (const rawLine of draft.detailLines) {
+    const dedented = rawLine.replace(/^(?: {2}|\t)/, '');
+    const subMatch = /^[-*+]\s+\[([ xX])\]\s+(.+)$/.exec(dedented);
+    if (subMatch?.[2]) {
+      const sub = createSubtask(subMatch[2], nowIso);
+      sub.completed = (subMatch[1] ?? ' ').toLowerCase() === 'x';
+      subtasks.push(sub);
+    } else {
+      noteLines.push(dedented);
+    }
+  }
+  const rawDetails = noteLines.join('\n').trim();
 
   const previousActiveStatus: ActiveTaskStatus = status === 'in_progress' ? 'in_progress' : 'todo';
 
@@ -268,6 +286,7 @@ function finalizeDraftToTask(
     previousActiveStatus,
     queueOrder: status === 'done' ? null : queueOrder,
     ...(rawDetails ? { details: rawDetails } : {}),
+    ...(subtasks.length > 0 ? { subtasks } : {}),
     createdAt: nowIso,
     updatedAt: nowIso,
     completedAt: status === 'done' ? nowIso : null,

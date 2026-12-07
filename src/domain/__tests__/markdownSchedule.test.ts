@@ -56,8 +56,9 @@ describe('markdownSchedule export & paste-import', () => {
     const pasted = [
       '## Priority Queue',
       '- [~] `#1` `in_progress` **Ship v1.2 release** `@2026-12-10 18:00`',
-      '  - Verify changelog',
-      '  - Attach screenshots',
+      '  - [x] Verify changelog',
+      '  - [ ] Attach screenshots',
+      '  Release notes body text',
       '## Scheduled',
       '- [ ] Review PR feedback @2026-12-12',
       '- Plain bullet item without date',
@@ -71,7 +72,10 @@ describe('markdownSchedule export & paste-import', () => {
     expect(tasks[0]?.status).toBe('in_progress');
     expect(tasks[0]?.queueOrder).toBe(0);
     expect(tasks[0]?.deadline).toContain('2026-12-10T18:00');
-    expect(tasks[0]?.details).toBe('- Verify changelog\n- Attach screenshots');
+    expect(tasks[0]?.subtasks).toHaveLength(2);
+    expect(tasks[0]?.subtasks?.[0]?.completed).toBe(true);
+    expect(tasks[0]?.subtasks?.[1]?.title).toBe('Attach screenshots');
+    expect(tasks[0]?.details).toBe('Release notes body text');
 
     expect(tasks[1]?.title).toBe('Review PR feedback');
     expect(tasks[1]?.deadline).toBe('2026-12-12');

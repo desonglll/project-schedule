@@ -108,8 +108,7 @@ export const enMessages: MessageCatalog = {
     deleteTitle: 'Delete task (undoable)',
   },
   details: {
-    placeholder:
-      'Write notes in Markdown (# heading, - [ ] checklist, **bold**) or paste/drop images…',
+    placeholder: 'Add notes…',
     bold: 'Bold',
     italic: 'Italic',
     code: 'Inline code',
@@ -119,13 +118,19 @@ export const enMessages: MessageCatalog = {
     quote: 'Quote',
     insertImage: 'Insert image',
     attachFile: 'Attach file',
-    toggleMarkdownSource: 'Toggle raw Markdown',
-    sourcePlaceholder: 'Write raw Markdown…',
+    toggleMarkdownSource: 'Toggle Markdown source',
+    sourcePlaceholder: 'Write Markdown…',
     attachmentsHeading: (count) => `Attachments (${count})`,
     removeAttachmentAria: (name) => `Remove attachment ${name}`,
     downloadAttachmentAria: (name) => `Open or download ${name}`,
-    pasteHint: 'Paste screenshots or drop files',
+    pasteHint: 'Paste images or drop files',
     uploadFailed: 'Failed to attach file',
+    subtasksLabel: 'Subtasks',
+    addSubtaskPlaceholder: 'Add a subtask…',
+    addSubtaskButton: 'Add',
+    toggleSubtaskAria: (title, completed) =>
+      completed ? `Mark subtask "${title}" incomplete` : `Mark subtask "${title}" done`,
+    removeSubtaskAria: (title) => `Remove subtask "${title}"`,
   },
   markdownImport: {
     title: 'Paste / Import Markdown',

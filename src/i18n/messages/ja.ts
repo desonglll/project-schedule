@@ -108,8 +108,7 @@ export const jaMessages: MessageCatalog = {
     deleteTitle: 'タスクを削除（元に戻せます）',
   },
   details: {
-    placeholder:
-      'Markdown で詳細を記入（# 見出し、- [ ] チェックリスト、**太字**）または画像を貼付/ドロップ…',
+    placeholder: 'メモを追加…',
     bold: '太字',
     italic: '斜体',
     code: 'インラインコード',
@@ -120,12 +119,18 @@ export const jaMessages: MessageCatalog = {
     insertImage: '画像を挿入',
     attachFile: 'ファイルを添付',
     toggleMarkdownSource: 'Markdown ソース切替',
-    sourcePlaceholder: 'Markdown ソースを編集…',
+    sourcePlaceholder: 'Markdown を編集…',
     attachmentsHeading: (count) => `添付ファイル (${count})`,
     removeAttachmentAria: (name) => `添付 ${name} を削除`,
     downloadAttachmentAria: (name) => `${name} を開く / ダウンロード`,
-    pasteHint: 'スクリーンショット貼付・ファイルドロップ対応',
+    pasteHint: '画像貼付・ファイルドロップ対応',
     uploadFailed: 'ファイルの添付に失敗しました',
+    subtasksLabel: 'サブタスク',
+    addSubtaskPlaceholder: 'サブタスクを追加…',
+    addSubtaskButton: '追加',
+    toggleSubtaskAria: (title, completed) =>
+      completed ? `サブタスク「${title}」を未完了に戻す` : `サブタスク「${title}」を完了にする`,
+    removeSubtaskAria: (title) => `サブタスク「${title}」を削除`,
   },
   markdownImport: {
     title: 'Markdown を貼付 / インポート',

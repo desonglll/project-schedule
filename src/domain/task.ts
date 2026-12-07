@@ -13,6 +13,13 @@ export type ActiveTaskStatus = Exclude<TaskStatus, 'done'>;
 
 export type TaskFilter = 'all' | 'active' | 'in_progress' | 'todo' | 'done';
 
+export interface TaskSubtask {
+  id: string;
+  title: string;
+  completed: boolean;
+  createdAt: string;
+}
+
 export interface TaskAttachment {
   id: string;
   name: string;
@@ -41,6 +48,8 @@ export interface ScheduleTask {
   queueOrder: number | null;
   /** Optional rich task details stored as standard Markdown */
   details?: string;
+  /** Optional checklist of subtasks belonging to this task */
+  subtasks?: TaskSubtask[];
   /** Optional image or file attachments associated with this task */
   attachments?: TaskAttachment[];
   createdAt: string;
@@ -54,6 +63,7 @@ export interface CreateTaskInput {
   status?: ActiveTaskStatus;
   jumpToFront?: boolean;
   details?: string;
+  subtasks?: TaskSubtask[];
   attachments?: TaskAttachment[];
 }
 
@@ -61,7 +71,38 @@ export interface UpdateTaskPatch {
   title?: string;
   deadline?: string;
   details?: string;
+  subtasks?: TaskSubtask[];
   attachments?: TaskAttachment[];
+}
+
+export function createSubtask(
+  title: string,
+  nowIso: string = new Date().toISOString(),
+): TaskSubtask {
+  const trimmed = title.trim();
+  if (!trimmed) {
+    throw new Error('子任务标题不能为空');
+  }
+  return {
+    id: `sub-${createTaskId().slice(0, 12)}`,
+    title: trimmed,
+    completed: false,
+    createdAt: nowIso,
+  };
+}
+
+export function getSubtaskProgress(task: Pick<ScheduleTask, 'subtasks'>): {
+  completed: number;
+  total: number;
+} {
+  const list = task.subtasks ?? [];
+  let completed = 0;
+  for (const item of list) {
+    if (item.completed) {
+      completed += 1;
+    }
+  }
+  return { completed, total: list.length };
 }
 
 export function sanitizeAttachmentFileName(rawName: string): string {
@@ -94,6 +135,16 @@ function normalizeAttachments(
     return undefined;
   }
   return [...value];
+}
+
+function normalizeSubtasks(value: readonly TaskSubtask[] | undefined): TaskSubtask[] | undefined {
+  if (!value || value.length === 0) {
+    return undefined;
+  }
+  const cleaned = value
+    .map((item) => ({ ...item, title: item.title.trim() }))
+    .filter((item) => item.title.length > 0);
+  return cleaned.length > 0 ? cleaned : undefined;
 }
 
 export const TASK_STATUS_LABELS: Record<TaskStatus, string> = {
@@ -133,6 +184,7 @@ export function createScheduleTask(
   const activeStatus: ActiveTaskStatus = input.status ?? 'todo';
 
   const details = normalizeDetails(input.details);
+  const subtasks = normalizeSubtasks(input.subtasks);
   const attachments = normalizeAttachments(input.attachments);
 
   return {
@@ -143,6 +195,7 @@ export function createScheduleTask(
     previousActiveStatus: activeStatus,
     queueOrder: input.jumpToFront ? 0 : null,
     ...(details !== undefined ? { details } : {}),
+    ...(subtasks !== undefined ? { subtasks } : {}),
     ...(attachments !== undefined ? { attachments } : {}),
     createdAt: nowIso,
     updatedAt: nowIso,
@@ -165,10 +218,15 @@ export function applyTaskPatch(
   const nextDeadline =
     patch.deadline !== undefined ? normalizeDeadlineInput(patch.deadline, nowDate) : task.deadline;
   const nextDetails = patch.details !== undefined ? normalizeDetails(patch.details) : task.details;
+  const nextSubtasks =
+    patch.subtasks !== undefined ? normalizeSubtasks(patch.subtasks) : task.subtasks;
   const nextAttachments =
     patch.attachments !== undefined ? normalizeAttachments(patch.attachments) : task.attachments;
 
   const sameDetails = nextDetails === task.details;
+  const sameSubtasks =
+    patch.subtasks === undefined ||
+    JSON.stringify(nextSubtasks ?? []) === JSON.stringify(task.subtasks ?? []);
   const sameAttachments =
     patch.attachments === undefined ||
     JSON.stringify(nextAttachments ?? []) === JSON.stringify(task.attachments ?? []);
@@ -177,6 +235,7 @@ export function applyTaskPatch(
     nextTitle === task.title &&
     nextDeadline === task.deadline &&
     sameDetails &&
+    sameSubtasks &&
     sameAttachments
   ) {
     return task;
@@ -192,6 +251,11 @@ export function applyTaskPatch(
     nextTask.details = nextDetails;
   } else {
     delete nextTask.details;
+  }
+  if (nextSubtasks !== undefined) {
+    nextTask.subtasks = nextSubtasks;
+  } else {
+    delete nextTask.subtasks;
   }
   if (nextAttachments !== undefined) {
     nextTask.attachments = nextAttachments;

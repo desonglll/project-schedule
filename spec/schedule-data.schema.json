@@ -59,6 +59,12 @@
           "type": "string",
           "description": "Optional rich task details stored in standard Markdown."
         },
+        "subtasks": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/TaskSubtask"
+          }
+        },
         "attachments": {
           "type": "array",
           "items": {
@@ -68,6 +74,17 @@
         "createdAt": { "type": "string", "minLength": 1 },
         "updatedAt": { "type": "string", "minLength": 1 },
         "completedAt": { "type": ["string", "null"] }
+      }
+    },
+    "TaskSubtask": {
+      "type": "object",
+      "required": ["id", "title", "completed", "createdAt"],
+      "additionalProperties": false,
+      "properties": {
+        "id": { "type": "string", "minLength": 1 },
+        "title": { "type": "string", "minLength": 1 },
+        "completed": { "type": "boolean" },
+        "createdAt": { "type": "string", "minLength": 1 }
       }
     },
     "TaskAttachment": {

@@ -108,14 +108,13 @@ export const zhCNMessages: MessageCatalog = {
     deleteTitle: '删除任务（支持撤销）',
   },
   details: {
-    placeholder:
-      '输入 Markdown 详情（支持 # 标题、- [ ] 待办、**加粗**），或直接粘贴截图 / 拖入文件…',
+    placeholder: '添加备注或 Markdown 笔记…',
     bold: '加粗',
     italic: '斜体',
     code: '行内代码',
     heading: '标题',
     bulletList: '无序列表',
-    taskList: '子待办',
+    taskList: '待办项',
     quote: '引用',
     insertImage: '插入图片',
     attachFile: '添加附件',
@@ -126,6 +125,12 @@ export const zhCNMessages: MessageCatalog = {
     downloadAttachmentAria: (name) => `查看或下载 ${name}`,
     pasteHint: '支持粘贴截图或拖入文件',
     uploadFailed: '添加附件失败',
+    subtasksLabel: '子任务',
+    addSubtaskPlaceholder: '添加子任务…',
+    addSubtaskButton: '添加',
+    toggleSubtaskAria: (title, completed) =>
+      completed ? `将子任务「${title}」标为未完成` : `将子任务「${title}」标为已完成`,
+    removeSubtaskAria: (title) => `删除子任务「${title}」`,
   },
   markdownImport: {
     title: '粘贴 / 导入 Markdown',

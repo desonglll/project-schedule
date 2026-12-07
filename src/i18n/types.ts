@@ -126,6 +126,11 @@ export interface MessageCatalog {
     downloadAttachmentAria: (name: string) => string;
     pasteHint: string;
     uploadFailed: string;
+    subtasksLabel: string;
+    addSubtaskPlaceholder: string;
+    addSubtaskButton: string;
+    toggleSubtaskAria: (title: string, completed: boolean) => string;
+    removeSubtaskAria: (title: string) => string;
   };
   markdownImport: {
     title: string;

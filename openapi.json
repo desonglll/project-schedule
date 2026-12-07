@@ -775,6 +775,13 @@
             "type": "string",
             "description": "任务 Markdown 详情（支持 WYSIWYG 编辑、图片与子待办）"
           },
+          "subtasks": {
+            "type": "array",
+            "description": "任务子任务清单（Subtasks）",
+            "items": {
+              "$ref": "#/components/schemas/TaskSubtask"
+            }
+          },
           "attachments": {
             "type": "array",
             "description": "任务关联的图片或文件附件列表",
@@ -792,6 +799,25 @@
           },
           "completedAt": {
             "type": ["string", "null"],
+            "format": "date-time"
+          }
+        }
+      },
+      "TaskSubtask": {
+        "type": "object",
+        "required": ["id", "title", "completed", "createdAt"],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "completed": {
+            "type": "boolean"
+          },
+          "createdAt": {
+            "type": "string",
             "format": "date-time"
           }
         }

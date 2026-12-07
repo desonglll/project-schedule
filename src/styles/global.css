@@ -8,6 +8,7 @@
     background-color: var(--color-canvas);
     color: var(--color-ink-primary);
     overflow-x: clip;
+    scrollbar-gutter: stable;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
     text-rendering: optimizeLegibility;
@@ -60,7 +61,7 @@
 /* WYSIWYG Markdown editor (Tiptap / ProseMirror) */
 .task-wysiwyg-editor .ProseMirror {
   outline: none;
-  min-height: 76px;
+  min-height: 36px;
   font-size: var(--text-caption);
   line-height: 1.65;
   color: var(--color-ink-primary);

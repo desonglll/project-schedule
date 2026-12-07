@@ -2,7 +2,7 @@ import { type DraggableAttributes, useDraggable, useDroppable } from '@dnd-kit/c
 import type { SyntheticListenerMap } from '@dnd-kit/core/dist/hooks/utilities';
 import { useSortable } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
-import { ChevronRight, FileText, GripVertical, Paperclip, Pencil } from 'lucide-react';
+import { CheckSquare, FileText, GripVertical, Paperclip, Pencil } from 'lucide-react';
 import {
   type CSSProperties,
   type KeyboardEvent,
@@ -15,6 +15,7 @@ import {
   useState,
 } from 'react';
 import {
+  getSubtaskProgress,
   isTaskCompleted,
   isTaskQueued,
   type ScheduleTask,
@@ -136,6 +137,8 @@ function TaskRowBody({
   const isDragging = drag?.isDragging ?? false;
   const hasDetails = Boolean(task.details?.trim());
   const attachmentCount = task.attachments?.length ?? 0;
+  const subtaskProgress = getSubtaskProgress(task);
+  const hasRichContent = hasDetails || attachmentCount > 0 || subtaskProgress.total > 0;
 
   useEffect(() => {
     setDraftTitle(task.title);
@@ -203,7 +206,7 @@ function TaskRowBody({
       )}
 
       <div className="relative flex flex-col gap-2.5 md:flex-row md:items-center md:justify-between">
-        <div className="relative flex min-w-0 flex-1 items-start gap-2 sm:items-center">
+        <div className="relative flex min-w-0 flex-1 items-start gap-2.5 sm:items-center">
           {drag && (
             <button
               type="button"
@@ -216,23 +219,6 @@ function TaskRowBody({
               <GripVertical className="h-4 w-4" />
             </button>
           )}
-
-          <button
-            type="button"
-            onClick={() => setExpanded((prev) => !prev)}
-            aria-expanded={expanded}
-            aria-label={expanded ? t.row.collapseDetailsAria : t.row.expandDetailsAria}
-            title={expanded ? t.row.collapseDetailsAria : t.row.expandDetailsAria}
-            className={`mt-0.5 inline-flex h-5 w-5 shrink-0 items-center justify-center rounded text-ink-muted transition-colors hover:bg-surface-hover hover:text-ink-primary sm:mt-0 ${
-              expanded || hasDetails || attachmentCount > 0
-                ? 'opacity-90'
-                : 'opacity-45 group-hover:opacity-100'
-            }`}
-          >
-            <ChevronRight
-              className={`h-3.5 w-3.5 transition-transform duration-150 ${expanded ? 'rotate-90' : ''}`}
-            />
-          </button>
 
           <label className="relative -m-1 mt-0 inline-flex shrink-0 cursor-pointer items-center justify-center p-1 sm:m-0 sm:p-0">
             <input
@@ -301,13 +287,24 @@ function TaskRowBody({
                 >
                   {task.title}
                 </button>
-                {(hasDetails || attachmentCount > 0) && (
+                {hasRichContent && (
                   <button
                     type="button"
                     onClick={() => setExpanded((prev) => !prev)}
                     title={t.row.hasDetailsTitle}
-                    className="inline-flex shrink-0 items-center gap-1 rounded-[var(--radius-pill)] border border-line bg-surface-subtle px-1.5 py-0.5 text-[10px] text-ink-muted transition-colors hover:border-line-strong hover:text-ink-primary"
+                    className={`inline-flex shrink-0 items-center gap-1.5 rounded-[var(--radius-pill)] border px-1.5 py-0.5 text-[10px] transition-colors ${
+                      subtaskProgress.total > 0 &&
+                      subtaskProgress.completed === subtaskProgress.total
+                        ? 'border-done-fg/30 bg-done-fg/10 text-done-fg'
+                        : 'border-line bg-surface-subtle text-ink-muted hover:border-line-strong hover:text-ink-primary'
+                    }`}
                   >
+                    {subtaskProgress.total > 0 && (
+                      <span className="inline-flex items-center gap-0.5 tabular-nums">
+                        <CheckSquare className="h-2.5 w-2.5" />
+                        {subtaskProgress.completed}/{subtaskProgress.total}
+                      </span>
+                    )}
                     {hasDetails && <FileText className="h-2.5 w-2.5" />}
                     {attachmentCount > 0 && (
                       <span className="inline-flex items-center gap-0.5 tabular-nums">
@@ -337,6 +334,9 @@ function TaskRowBody({
           <TaskRowActions
             task={task}
             now={now}
+            expanded={expanded}
+            hasRichContent={hasRichContent}
+            onToggleExpand={() => setExpanded((prev) => !prev)}
             onSetStatus={onSetStatus}
             onUpdateTask={onUpdateTask}
             onDeleteTask={onDeleteTask}
@@ -348,7 +348,9 @@ function TaskRowBody({
       {expanded && (
         <Suspense
           fallback={
-            <div className="mt-2.5 h-24 animate-pulse rounded-[var(--radius-control)] border border-line bg-canvas/55 sm:ml-6" />
+            <div className="mt-2.5 pl-6 sm:pl-[46px]">
+              <div className="h-16 animate-pulse border-l-2 border-line/80 pl-3.5" />
+            </div>
           }
         >
           <LazyTaskDetailPanel task={task} onUpdateTask={onUpdateTask} />

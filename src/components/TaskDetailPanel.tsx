@@ -30,6 +30,7 @@ import {
 import { useI18n } from '@/i18n/useI18n';
 import { storeTaskAttachmentFile } from '@/storage/markdownExportClient';
 import { useTaskStore } from '@/store/useTaskStore';
+import { SubtaskList } from './SubtaskList';
 
 interface TaskDetailPanelProps {
   task: ScheduleTask;
@@ -186,7 +187,6 @@ export function TaskDetailPanel({ task, onUpdateTask }: TaskDetailPanelProps) {
 
   handleAttachFilesRef.current = handleAttachFiles;
 
-  // Keep editor in sync if task.details changes externally (e.g. Undo or API refresh)
   useEffect(() => {
     const incoming = task.details ?? '';
     if (incoming.trim() === latestMarkdownRef.current.trim()) {
@@ -252,11 +252,11 @@ export function TaskDetailPanel({ task, onUpdateTask }: TaskDetailPanelProps) {
 
   const attachments = task.attachments ?? [];
 
-  const toolbarBtn = (active: boolean) =>
+  const ghostToolBtn = (active: boolean) =>
     `inline-flex h-6 w-6 items-center justify-center rounded-[5px] transition-colors ${
       active
-        ? 'bg-accent text-accent-fg'
-        : 'text-ink-secondary hover:bg-surface-hover hover:text-ink-primary'
+        ? 'bg-surface-subtle text-ink-primary ring-1 ring-line-strong'
+        : 'text-ink-muted hover:bg-surface-hover hover:text-ink-primary'
     }`;
 
   return (
@@ -277,187 +277,189 @@ export function TaskDetailPanel({ task, onUpdateTask }: TaskDetailPanelProps) {
           void handleAttachFiles(files);
         }
       }}
-      className={`mt-2.5 rounded-[var(--radius-control)] border bg-canvas/55 transition-colors sm:ml-6 ${
-        isDragOver ? 'border-accent bg-progress-bg/30' : 'border-line'
-      }`}
+      className="mt-2.5 pl-6 sm:pl-[46px]"
     >
-      {/* Compact WYSIWYG toolbar */}
-      <div className="flex flex-wrap items-center justify-between gap-1 border-b border-line/80 px-2 py-1.5">
-        <div className="flex flex-wrap items-center gap-0.5">
-          {!sourceMode && editor && (
-            <>
-              <button
-                type="button"
-                onClick={() => editor.chain().focus().toggleBold().run()}
-                title={t.details.bold}
-                aria-label={t.details.bold}
-                className={toolbarBtn(editor.isActive('bold'))}
-              >
-                <Bold className="h-3.5 w-3.5" />
-              </button>
-              <button
-                type="button"
-                onClick={() => editor.chain().focus().toggleItalic().run()}
-                title={t.details.italic}
-                aria-label={t.details.italic}
-                className={toolbarBtn(editor.isActive('italic'))}
-              >
-                <Italic className="h-3.5 w-3.5" />
-              </button>
-              <button
-                type="button"
-                onClick={() => editor.chain().focus().toggleCode().run()}
-                title={t.details.code}
-                aria-label={t.details.code}
-                className={toolbarBtn(editor.isActive('code'))}
-              >
-                <Code className="h-3.5 w-3.5" />
-              </button>
-              <button
-                type="button"
-                onClick={() => editor.chain().focus().toggleHeading({ level: 2 }).run()}
-                title={t.details.heading}
-                aria-label={t.details.heading}
-                className={toolbarBtn(editor.isActive('heading', { level: 2 }))}
-              >
-                <Heading2 className="h-3.5 w-3.5" />
-              </button>
-              <button
-                type="button"
-                onClick={() => editor.chain().focus().toggleBulletList().run()}
-                title={t.details.bulletList}
-                aria-label={t.details.bulletList}
-                className={toolbarBtn(editor.isActive('bulletList'))}
-              >
-                <List className="h-3.5 w-3.5" />
-              </button>
-              <button
-                type="button"
-                onClick={() => editor.chain().focus().toggleTaskList().run()}
-                title={t.details.taskList}
-                aria-label={t.details.taskList}
-                className={toolbarBtn(editor.isActive('taskList'))}
-              >
-                <ListTodo className="h-3.5 w-3.5" />
-              </button>
-              <button
-                type="button"
-                onClick={() => editor.chain().focus().toggleBlockquote().run()}
-                title={t.details.quote}
-                aria-label={t.details.quote}
-                className={toolbarBtn(editor.isActive('blockquote'))}
-              >
-                <Quote className="h-3.5 w-3.5" />
-              </button>
-              <span className="mx-1 h-3.5 w-px bg-line" aria-hidden="true" />
-            </>
+      <div
+        className={`space-y-3 border-l-2 py-0.5 pl-3.5 transition-colors ${
+          isDragOver ? 'border-accent bg-progress-bg/20 rounded-r-md pr-2' : 'border-line/80'
+        }`}
+      >
+        {/* 1. First-class Subtasks checklist */}
+        <SubtaskList
+          subtasks={task.subtasks ?? []}
+          onChange={(nextSubtasks) => onUpdateTask(task.id, { subtasks: nextSubtasks })}
+        />
+
+        {/* 2. Borderless Notion / Linear-style WYSIWYG Markdown Notes */}
+        <div className="group/notes border-t border-line/60 pt-2.5">
+          {sourceMode ? (
+            <textarea
+              value={rawDraft}
+              onChange={(event) => {
+                const next = event.target.value;
+                setRawDraft(next);
+                scheduleSave(next);
+              }}
+              onBlur={() => flushSave(rawDraft)}
+              placeholder={t.details.sourcePlaceholder}
+              rows={3}
+              className="w-full resize-y bg-transparent font-mono text-[12px] leading-relaxed text-ink-primary placeholder:text-ink-muted/75 focus:outline-none"
+            />
+          ) : (
+            <div className="task-wysiwyg-editor">
+              <EditorContent editor={editor} />
+            </div>
           )}
 
-          <button
-            type="button"
-            disabled={uploading}
-            onClick={() => imageInputRef.current?.click()}
-            title={t.details.insertImage}
-            aria-label={t.details.insertImage}
-            className="inline-flex h-6 items-center gap-1 rounded-[5px] px-1.5 text-[11px] text-ink-secondary transition-colors hover:bg-surface-hover hover:text-ink-primary disabled:opacity-45"
-          >
-            <ImagePlus className="h-3.5 w-3.5" />
-          </button>
-          <button
-            type="button"
-            disabled={uploading}
-            onClick={() => fileInputRef.current?.click()}
-            title={t.details.attachFile}
-            aria-label={t.details.attachFile}
-            className="inline-flex h-6 items-center gap-1 rounded-[5px] px-1.5 text-[11px] text-ink-secondary transition-colors hover:bg-surface-hover hover:text-ink-primary disabled:opacity-45"
-          >
-            <Paperclip className="h-3.5 w-3.5" />
-          </button>
+          {/* Quiet single-line bottom utility bar */}
+          <div className="mt-1.5 flex flex-wrap items-center justify-between gap-1.5 opacity-70 transition-opacity focus-within:opacity-100 group-hover/notes:opacity-100">
+            <div className="flex flex-wrap items-center gap-0.5">
+              {!sourceMode && editor && (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => editor.chain().focus().toggleBold().run()}
+                    title={t.details.bold}
+                    aria-label={t.details.bold}
+                    className={ghostToolBtn(editor.isActive('bold'))}
+                  >
+                    <Bold className="h-3.5 w-3.5" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => editor.chain().focus().toggleItalic().run()}
+                    title={t.details.italic}
+                    aria-label={t.details.italic}
+                    className={ghostToolBtn(editor.isActive('italic'))}
+                  >
+                    <Italic className="h-3.5 w-3.5" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => editor.chain().focus().toggleCode().run()}
+                    title={t.details.code}
+                    aria-label={t.details.code}
+                    className={ghostToolBtn(editor.isActive('code'))}
+                  >
+                    <Code className="h-3.5 w-3.5" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => editor.chain().focus().toggleHeading({ level: 2 }).run()}
+                    title={t.details.heading}
+                    aria-label={t.details.heading}
+                    className={ghostToolBtn(editor.isActive('heading', { level: 2 }))}
+                  >
+                    <Heading2 className="h-3.5 w-3.5" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => editor.chain().focus().toggleBulletList().run()}
+                    title={t.details.bulletList}
+                    aria-label={t.details.bulletList}
+                    className={ghostToolBtn(editor.isActive('bulletList'))}
+                  >
+                    <List className="h-3.5 w-3.5" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => editor.chain().focus().toggleTaskList().run()}
+                    title={t.details.taskList}
+                    aria-label={t.details.taskList}
+                    className={ghostToolBtn(editor.isActive('taskList'))}
+                  >
+                    <ListTodo className="h-3.5 w-3.5" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => editor.chain().focus().toggleBlockquote().run()}
+                    title={t.details.quote}
+                    aria-label={t.details.quote}
+                    className={ghostToolBtn(editor.isActive('blockquote'))}
+                  >
+                    <Quote className="h-3.5 w-3.5" />
+                  </button>
+                  <span className="mx-1 h-3 w-px bg-line" aria-hidden="true" />
+                </>
+              )}
+
+              <button
+                type="button"
+                disabled={uploading}
+                onClick={() => imageInputRef.current?.click()}
+                title={t.details.insertImage}
+                aria-label={t.details.insertImage}
+                className="inline-flex h-6 w-6 items-center justify-center rounded-[5px] text-ink-muted transition-colors hover:bg-surface-hover hover:text-ink-primary disabled:opacity-45"
+              >
+                <ImagePlus className="h-3.5 w-3.5" />
+              </button>
+              <button
+                type="button"
+                disabled={uploading}
+                onClick={() => fileInputRef.current?.click()}
+                title={t.details.attachFile}
+                aria-label={t.details.attachFile}
+                className="inline-flex h-6 w-6 items-center justify-center rounded-[5px] text-ink-muted transition-colors hover:bg-surface-hover hover:text-ink-primary disabled:opacity-45"
+              >
+                <Paperclip className="h-3.5 w-3.5" />
+              </button>
+            </div>
+
+            <button
+              type="button"
+              onClick={handleToggleSourceMode}
+              title={t.details.toggleMarkdownSource}
+              aria-pressed={sourceMode}
+              className={`inline-flex h-5 items-center gap-1 rounded px-1.5 font-mono text-[10px] transition-colors ${
+                sourceMode
+                  ? 'bg-surface-subtle font-medium text-ink-primary ring-1 ring-line-strong'
+                  : 'text-ink-muted hover:bg-surface-hover hover:text-ink-primary'
+              }`}
+            >
+              <FileCode2 className="h-3 w-3" />
+              <span>MD</span>
+            </button>
+
+            <input
+              ref={imageInputRef}
+              type="file"
+              accept="image/*"
+              multiple
+              onChange={handleFileInput}
+              className="hidden"
+            />
+            <input
+              ref={fileInputRef}
+              type="file"
+              multiple
+              onChange={handleFileInput}
+              className="hidden"
+            />
+          </div>
         </div>
 
-        <div className="flex items-center gap-1.5">
-          <span className="hidden text-[10px] text-ink-muted md:inline">{t.details.pasteHint}</span>
-          <button
-            type="button"
-            onClick={handleToggleSourceMode}
-            title={t.details.toggleMarkdownSource}
-            aria-pressed={sourceMode}
-            className={`inline-flex h-6 items-center gap-1 rounded-[5px] border px-1.5 font-mono text-[10px] font-medium transition-colors ${
-              sourceMode
-                ? 'border-ink-primary bg-surface text-ink-primary'
-                : 'border-line bg-surface text-ink-muted hover:border-line-strong hover:text-ink-primary'
-            }`}
-          >
-            <FileCode2 className="h-3 w-3" />
-            <span>MD</span>
-          </button>
-        </div>
-
-        <input
-          ref={imageInputRef}
-          type="file"
-          accept="image/*"
-          multiple
-          onChange={handleFileInput}
-          className="hidden"
-        />
-        <input
-          ref={fileInputRef}
-          type="file"
-          multiple
-          onChange={handleFileInput}
-          className="hidden"
-        />
-      </div>
-
-      {/* Editor surface */}
-      <div className="px-3 py-2.5">
-        {sourceMode ? (
-          <textarea
-            value={rawDraft}
-            onChange={(event) => {
-              const next = event.target.value;
-              setRawDraft(next);
-              scheduleSave(next);
-            }}
-            onBlur={() => flushSave(rawDraft)}
-            placeholder={t.details.sourcePlaceholder}
-            rows={4}
-            className="w-full resize-y bg-transparent font-mono text-[12px] leading-relaxed text-ink-primary placeholder:text-ink-muted focus:outline-none"
-          />
-        ) : (
-          <div className="task-wysiwyg-editor">
-            <EditorContent editor={editor} />
-          </div>
-        )}
-      </div>
-
-      {/* Attachments strip */}
-      {attachments.length > 0 && (
-        <div className="border-t border-line/80 px-3 py-2">
-          <div className="mb-1.5 text-[11px] font-medium text-ink-muted">
-            {t.details.attachmentsHeading(attachments.length)}
-          </div>
-          <div className="flex flex-wrap gap-2">
+        {/* 3. Attachments strip (shown only when attachments exist) */}
+        {attachments.length > 0 && (
+          <div className="flex flex-wrap gap-2 pt-0.5">
             {attachments.map((att) => {
               const isImg = isImageAttachment(att);
               return (
                 <div
                   key={att.id}
-                  className="group/att flex max-w-[230px] items-center gap-2 rounded-[var(--radius-control)] border border-line bg-surface px-2 py-1.5"
+                  className="flex max-w-[220px] items-center gap-2 rounded-[var(--radius-control)] border border-line bg-surface-subtle/70 px-2 py-1"
                 >
                   {isImg ? (
                     <a
                       href={att.url}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="h-8 w-8 shrink-0 overflow-hidden rounded border border-line/80 bg-surface-subtle"
+                      className="h-7 w-7 shrink-0 overflow-hidden rounded border border-line/80 bg-surface"
                     >
                       <img src={att.url} alt={att.name} className="h-full w-full object-cover" />
                     </a>
                   ) : (
-                    <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded border border-line/80 bg-surface-subtle text-ink-secondary">
-                      <FileText className="h-4 w-4" />
+                    <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded border border-line/80 bg-surface text-ink-secondary">
+                      <FileText className="h-3.5 w-3.5" />
                     </span>
                   )}
 
@@ -482,7 +484,7 @@ export function TaskDetailPanel({ task, onUpdateTask }: TaskDetailPanelProps) {
                       href={att.url}
                       download={att.name}
                       aria-label={t.details.downloadAttachmentAria(att.name)}
-                      className="inline-flex h-6 w-6 items-center justify-center rounded text-ink-muted transition-colors hover:bg-surface-hover hover:text-ink-primary"
+                      className="inline-flex h-5 w-5 items-center justify-center rounded text-ink-muted transition-colors hover:bg-surface-hover hover:text-ink-primary"
                     >
                       <Download className="h-3 w-3" />
                     </a>
@@ -490,7 +492,7 @@ export function TaskDetailPanel({ task, onUpdateTask }: TaskDetailPanelProps) {
                       type="button"
                       onClick={() => handleRemoveAttachment(att.id)}
                       aria-label={t.details.removeAttachmentAria(att.name)}
-                      className="inline-flex h-6 w-6 items-center justify-center rounded text-ink-muted transition-colors hover:bg-overdue-bg hover:text-overdue-fg"
+                      className="inline-flex h-5 w-5 items-center justify-center rounded text-ink-muted transition-colors hover:bg-overdue-bg hover:text-overdue-fg"
                     >
                       <X className="h-3 w-3" />
                     </button>
@@ -499,8 +501,8 @@ export function TaskDetailPanel({ task, onUpdateTask }: TaskDetailPanelProps) {
               );
             })}
           </div>
-        </div>
-      )}
+        )}
+      </div>
     </section>
   );
 }
