@@ -25,9 +25,10 @@ import {
   exportMarkdownToLocalFolder,
   supportsDirectoryExport,
 } from '@/storage/markdownExportClient';
-import { serializeTasksForExport } from '@/storage/taskStorage';
+import { parseImportedTasks, serializeTasksForExport } from '@/storage/taskStorage';
 import { useAppearanceStore } from '@/store/useAppearanceStore';
 import type { StorageSource, StorageSyncMode } from '@/store/useTaskStore';
+import { ConfirmDialog } from './ConfirmDialog';
 import { MarkdownImportModal } from './MarkdownImportModal';
 import { StorageStatusPopover } from './StorageStatusPopover';
 
@@ -75,6 +76,12 @@ export function ScheduleHeader({
   const [menuOpen, setMenuOpen] = useState(false);
   const [storageOpen, setStorageOpen] = useState(false);
   const [mdImportOpen, setMdImportOpen] = useState(false);
+  const [resetConfirmOpen, setResetConfirmOpen] = useState(false);
+  const [pendingJsonImport, setPendingJsonImport] = useState<{
+    fileName: string;
+    rawJson: string;
+    importCount: number;
+  } | null>(null);
   const menuRef = useRef<HTMLDivElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const canExportFolder = supportsDirectoryExport();
@@ -165,21 +172,24 @@ export function ScheduleHeader({
   const handleImportFile = async (event: ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
     event.target.value = '';
-    if (!file) {
-      return;
-    }
+    if (!file) return;
+    setMenuOpen(false);
     try {
       const content = await file.text();
-      onImportJson(content);
+      const preview = parseImportedTasks(content);
+      setPendingJsonImport({ fileName: file.name, rawJson: content, importCount: preview.length });
     } catch (error) {
       onNotify(error instanceof Error ? error.message : t.header.importError, 'warning');
     }
-    setMenuOpen(false);
   };
 
-  const handleReset = () => {
-    onResetStarter();
-    setMenuOpen(false);
+  const handleConfirmJsonImport = () => {
+    if (!pendingJsonImport) return;
+    try {
+      onImportJson(pendingJsonImport.rawJson);
+    } catch (error) {
+      onNotify(error instanceof Error ? error.message : t.header.importError, 'warning');
+    }
   };
 
   return (
@@ -379,8 +389,11 @@ export function ScheduleHeader({
                 </button>
                 <button
                   type="button"
-                  onClick={handleReset}
-                  className="flex w-full items-center gap-2 rounded-[var(--radius-control)] px-2 py-1.5 text-left text-[var(--text-caption)] text-ink-secondary transition-colors hover:bg-surface-hover hover:text-ink-primary"
+                  onClick={() => {
+                    setMenuOpen(false);
+                    setResetConfirmOpen(true);
+                  }}
+                  className="flex w-full items-center gap-2 rounded-[var(--radius-control)] px-2 py-1.5 text-left text-[var(--text-caption)] text-ink-secondary transition-colors hover:bg-overdue-bg/70 hover:text-overdue-fg"
                 >
                   <RotateCcw className="h-3.5 w-3.5 shrink-0" />
                   <span className="truncate">{t.header.resetStarter}</span>
@@ -434,7 +447,44 @@ export function ScheduleHeader({
       </div>
 
       {mdImportOpen && (
-        <MarkdownImportModal onImport={onImportMarkdown} onClose={() => setMdImportOpen(false)} />
+        <MarkdownImportModal
+          existingTaskCount={totalCount}
+          onImport={onImportMarkdown}
+          onClose={() => setMdImportOpen(false)}
+        />
+      )}
+
+      {resetConfirmOpen && (
+        <ConfirmDialog
+          title={t.confirm.resetTitle}
+          description={t.confirm.resetDescription(totalCount)}
+          confirmLabel={t.confirm.resetConfirm}
+          tone="danger"
+          requiredPhrase="RESET"
+          backupAction={
+            totalCount > 0 ? { label: t.confirm.backupFirst, onClick: handleExport } : undefined
+          }
+          onConfirm={onResetStarter}
+          onClose={() => setResetConfirmOpen(false)}
+        />
+      )}
+
+      {pendingJsonImport && (
+        <ConfirmDialog
+          title={t.confirm.importJsonTitle}
+          description={t.confirm.importJsonDescription(
+            pendingJsonImport.fileName,
+            pendingJsonImport.importCount,
+            totalCount,
+          )}
+          confirmLabel={t.confirm.importJsonConfirm(pendingJsonImport.importCount)}
+          tone="danger"
+          backupAction={
+            totalCount > 0 ? { label: t.confirm.backupFirst, onClick: handleExport } : undefined
+          }
+          onConfirm={handleConfirmJsonImport}
+          onClose={() => setPendingJsonImport(null)}
+        />
       )}
     </header>
   );

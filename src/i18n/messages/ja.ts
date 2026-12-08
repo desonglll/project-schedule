@@ -281,4 +281,25 @@ export const jaMessages: MessageCatalog = {
     deleteTask: 'タスクを削除',
     clearFocus: '詳細を閉じる / 選択解除',
   },
+  confirm: {
+    closeAria: '確認ダイアログを閉じる',
+    cancel: 'キャンセル',
+    backupFirst: '先に現在の JSON をバックアップ',
+    backupDone: 'バックアップを書き出しました',
+    typePhrasePrompt: (phrase) => `続行するには ${phrase} と入力してください`,
+    resetTitle: 'サンプルデータに戻しますか？',
+    resetDescription: (currentCount) =>
+      `現在の ${currentCount} 件のタスクをすべて消去し、4 件のサンプルタスクに置き換えます。事前に JSON バックアップを推奨します。`,
+    resetConfirm: '上書きして初期化',
+    importJsonTitle: 'JSON バックアップで上書きしますか？',
+    importJsonDescription: (fileName, importCount, currentCount) =>
+      `「${fileName}」の ${importCount} 件のタスクで、現在の ${currentCount} 件のタスクをすべて上書きします。`,
+    importJsonConfirm: (importCount) => `${importCount} 件で上書き`,
+    clearCompletedTitle: '完了済みタスクを削除しますか？',
+    clearCompletedDescription: (completedCount) =>
+      `完了済みのタスク ${completedCount} 件をすべて削除します。`,
+    clearCompletedConfirm: (completedCount) => `${completedCount} 件を削除`,
+    markdownReplaceWarning: (currentCount, importCount) =>
+      `上書きモードでは現在の ${currentCount} 件のタスクをすべて消去し、この ${importCount} 件に置き換えます。`,
+  },
 };

@@ -265,6 +265,23 @@ export interface MessageCatalog {
     deleteTask: string;
     clearFocus: string;
   };
+  confirm: {
+    closeAria: string;
+    cancel: string;
+    backupFirst: string;
+    backupDone: string;
+    typePhrasePrompt: (phrase: string) => string;
+    resetTitle: string;
+    resetDescription: (currentCount: number) => string;
+    resetConfirm: string;
+    importJsonTitle: string;
+    importJsonDescription: (fileName: string, importCount: number, currentCount: number) => string;
+    importJsonConfirm: (importCount: number) => string;
+    clearCompletedTitle: string;
+    clearCompletedDescription: (completedCount: number) => string;
+    clearCompletedConfirm: (completedCount: number) => string;
+    markdownReplaceWarning: (currentCount: number, importCount: number) => string;
+  };
 }
 
 export function isSupportedLocale(value: unknown): value is Locale {

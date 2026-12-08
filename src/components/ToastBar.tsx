@@ -17,7 +17,7 @@ export function ToastBar({ toast, onUndo, onDismiss }: ToastBarProps) {
     if (!toast || paused) {
       return;
     }
-    const duration = toast.canUndo ? 4800 : 2800;
+    const duration = toast.canUndo ? 8000 : 2800;
     const timer = window.setTimeout(onDismiss, duration);
     return () => window.clearTimeout(timer);
   }, [toast, paused, onDismiss]);

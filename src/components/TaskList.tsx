@@ -32,6 +32,7 @@ import {
   type UpdateTaskPatch,
 } from '@/domain/task';
 import { useI18n } from '@/i18n/useI18n';
+import { ConfirmDialog } from './ConfirmDialog';
 import {
   computeDragIntent,
   type DragIntent,
@@ -104,6 +105,7 @@ export function TaskList({
   const { locale, t } = useI18n();
   const [draggingId, setDraggingId] = useState<string | null>(null);
   const [dragIntent, setDragIntent] = useState<DragIntent | null>(null);
+  const [clearConfirmOpen, setClearConfirmOpen] = useState(false);
 
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 2 } }),
@@ -343,7 +345,7 @@ export function TaskList({
 
             <button
               type="button"
-              onClick={onClearCompleted}
+              onClick={() => setClearConfirmOpen(true)}
               className="rounded-[var(--radius-control)] px-1.5 py-0.5 text-[var(--text-micro)] text-ink-muted transition-colors hover:bg-overdue-bg/80 hover:text-overdue-fg"
             >
               {t.filters.clearCompleted}
@@ -387,6 +389,17 @@ export function TaskList({
             </div>
           </div>
         </section>
+      )}
+
+      {clearConfirmOpen && completed.length > 0 && (
+        <ConfirmDialog
+          title={t.confirm.clearCompletedTitle}
+          description={t.confirm.clearCompletedDescription(completed.length)}
+          confirmLabel={t.confirm.clearCompletedConfirm(completed.length)}
+          tone="danger"
+          onConfirm={onClearCompleted}
+          onClose={() => setClearConfirmOpen(false)}
+        />
       )}
     </div>
   );

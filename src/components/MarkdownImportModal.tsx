@@ -1,4 +1,4 @@
-import { FileText, Upload, X } from 'lucide-react';
+import { AlertTriangle, FileText, Upload, X } from 'lucide-react';
 import { type ChangeEvent, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { parseScheduleFromMarkdown } from '@/domain/markdownSchedule';
@@ -6,11 +6,16 @@ import { isTaskQueued } from '@/domain/task';
 import { useI18n } from '@/i18n/useI18n';
 
 interface MarkdownImportModalProps {
+  existingTaskCount: number;
   onImport: (markdown: string, mode: 'append' | 'replace') => number;
   onClose: () => void;
 }
 
-export function MarkdownImportModal({ onImport, onClose }: MarkdownImportModalProps) {
+export function MarkdownImportModal({
+  existingTaskCount,
+  onImport,
+  onClose,
+}: MarkdownImportModalProps) {
   const { t } = useI18n();
   const [markdown, setMarkdown] = useState('');
   const [mode, setMode] = useState<'append' | 'replace'>('append');
@@ -177,13 +182,22 @@ export function MarkdownImportModal({ onImport, onClose }: MarkdownImportModalPr
               onClick={() => setMode('replace')}
               className={`h-8 rounded-[6px] text-[var(--text-caption)] font-medium transition-colors ${
                 mode === 'replace'
-                  ? 'bg-surface text-ink-primary shadow-[var(--shadow-card)]'
-                  : 'text-ink-secondary hover:text-ink-primary'
+                  ? 'bg-overdue-bg text-overdue-fg shadow-[var(--shadow-card)]'
+                  : 'text-ink-secondary hover:text-overdue-fg'
               }`}
             >
               {t.markdownImport.modeReplace}
             </button>
           </fieldset>
+
+          {mode === 'replace' && existingTaskCount > 0 && (
+            <div className="flex items-start gap-2 rounded-[var(--radius-control)] border border-overdue-fg/25 bg-overdue-bg/70 px-3 py-2 text-[var(--text-micro)] text-overdue-fg">
+              <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+              <span>
+                {t.confirm.markdownReplaceWarning(existingTaskCount, previewTasks.length)}
+              </span>
+            </div>
+          )}
         </div>
 
         <div className="flex items-center justify-end gap-2 border-t border-line px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
@@ -198,7 +212,11 @@ export function MarkdownImportModal({ onImport, onClose }: MarkdownImportModalPr
             type="button"
             disabled={previewTasks.length === 0}
             onClick={handleConfirm}
-            className="inline-flex h-8 items-center rounded-[var(--radius-control)] bg-accent px-3.5 text-[var(--text-caption)] font-medium text-accent-fg transition-colors hover:bg-accent-hover disabled:opacity-40"
+            className={`inline-flex h-8 items-center rounded-[var(--radius-control)] px-3.5 text-[var(--text-caption)] font-medium transition-colors disabled:opacity-40 ${
+              mode === 'replace'
+                ? 'bg-overdue-fg text-white hover:opacity-90'
+                : 'bg-accent text-accent-fg hover:bg-accent-hover'
+            }`}
           >
             {t.markdownImport.confirmImport(previewTasks.length)}
           </button>

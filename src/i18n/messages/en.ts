@@ -285,4 +285,25 @@ export const enMessages: MessageCatalog = {
     deleteTask: 'Delete task',
     clearFocus: 'Collapse / clear selection',
   },
+  confirm: {
+    closeAria: 'Close confirmation dialog',
+    cancel: 'Cancel',
+    backupFirst: 'Export JSON backup first',
+    backupDone: 'Backup exported',
+    typePhrasePrompt: (phrase) => `Type ${phrase} to confirm`,
+    resetTitle: 'Reset to sample tasks?',
+    resetDescription: (currentCount) =>
+      `This will replace all ${currentCount} existing ${currentCount === 1 ? 'task' : 'tasks'} with the 4 default sample tasks. Consider exporting a JSON backup first.`,
+    resetConfirm: 'Reset sample tasks',
+    importJsonTitle: 'Overwrite tasks with JSON backup?',
+    importJsonDescription: (fileName, importCount, currentCount) =>
+      `This will replace all ${currentCount} current ${currentCount === 1 ? 'task' : 'tasks'} with ${importCount} ${importCount === 1 ? 'task' : 'tasks'} from "${fileName}".`,
+    importJsonConfirm: (importCount) => `Replace with ${importCount} tasks`,
+    clearCompletedTitle: 'Clear completed tasks?',
+    clearCompletedDescription: (completedCount) =>
+      `This will remove all ${completedCount} completed ${completedCount === 1 ? 'task' : 'tasks'} from your schedule.`,
+    clearCompletedConfirm: (completedCount) => `Clear ${completedCount} completed`,
+    markdownReplaceWarning: (currentCount, importCount) =>
+      `Replace mode will clear all ${currentCount} existing tasks and replace them with these ${importCount} imported tasks.`,
+  },
 };

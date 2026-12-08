@@ -281,4 +281,25 @@ export const zhCNMessages: MessageCatalog = {
     deleteTask: '删除任务',
     clearFocus: '收起详情 / 取消选中',
   },
+  confirm: {
+    closeAria: '关闭确认弹窗',
+    cancel: '取消',
+    backupFirst: '先导出当前 JSON 备份',
+    backupDone: '已导出当前备份',
+    typePhrasePrompt: (phrase) => `请输入 ${phrase} 以确认继续`,
+    resetTitle: '确认恢复示例数据？',
+    resetDescription: (currentCount) =>
+      `此操作将清空当前的全部 ${currentCount} 条任务，并替换为默认的 4 条示例任务。建议先导出 JSON 备份再继续。`,
+    resetConfirm: '确认覆盖并恢复示例',
+    importJsonTitle: '确认导入并覆盖当前数据？',
+    importJsonDescription: (fileName, importCount, currentCount) =>
+      `将使用「${fileName}」中的 ${importCount} 条任务，覆盖替换当前已有的 ${currentCount} 条任务。`,
+    importJsonConfirm: (importCount) => `确认覆盖导入 ${importCount} 条`,
+    clearCompletedTitle: '确认清理已完成任务？',
+    clearCompletedDescription: (completedCount) =>
+      `将移除全部 ${completedCount} 条已完成任务，避免误操作请二次确认。`,
+    clearCompletedConfirm: (completedCount) => `清理 ${completedCount} 条已完成`,
+    markdownReplaceWarning: (currentCount, importCount) =>
+      `覆盖模式将清空当前全部 ${currentCount} 条已有任务，并替换为这 ${importCount} 条导入任务。`,
+  },
 };
