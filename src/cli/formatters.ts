@@ -48,13 +48,16 @@ Global options:
   -h, --help             Show this help message
 
 Commands:
-  list                   List tasks (sorted by priority queue first, then earliest deadline)
-                         Options: --filter all|active|in_progress|todo|done  --status <status>  --project, -P <name>  --group, -G <workItem>  --queued  --q <query>
-  projects               List project groups and task counts
+  list                   List tasks (priority queue first, then earliest deadline)
+                         Options: --filter all|active|in_progress|todo|done  --status <status>
+                                  --project, -P <name>  --milestone, -M <name>  --queued  --q <query>
+  projects               List projects and active/done/total task counts
   add <title>            Create a task
-                         Options: --deadline <iso|+2h|+30m|+3d> (optional, default: today)  --project, -P <name>  --group, -G <workItem>  --status todo|in_progress  --jump
+                         Options: --deadline <iso|+2h|+30m|+3d> (optional, default: today)
+                                  --project, -P <name>  --milestone, -M <name>  --status todo|in_progress  --jump
   get <id>               Show a single task (supports unique ID prefix)
-  edit <id>              Update a task (--title <text>  --deadline <when>  --status <status>  --project <name|"">  --group <name|"">)
+  edit <id>              Update a task (--title <text>  --deadline <when>  --status <status>
+                                        --project, -P <name|"">  --milestone, -M <name|"">)
   status <id> <status>   Set task status (todo | in_progress | done)
   done <id>              Mark a task as done
   reopen <id>            Reopen a completed task (restores previous active status)
@@ -79,13 +82,57 @@ Commands:
                          Daemon: sch serve --daemon [--open] | sch serve status | stop | restart | logs
   update [vX.Y.Z]        Check for and install sch updates (--check / --force / --out <path>)
 
+  (Flag aliases: --group / -G / --work-item are accepted as aliases for --milestone / -M.)
+
+Design Philosophy & Taxonomy (AI Agent Skill Guide):
+  Project Schedule is a calm, single-column execution scheduler built on 3 principles:
+    1. Deadline drives automatic order (overdue -> today -> soon -> upcoming).
+    2. Priority queue (--jump -> #1, #2, ...) is an explicit override for true P0 interruptions;
+       release tasks once urgency passes so deadlines stay trustworthy.
+    3. Structure stays lightweight and optional: organize with Projects and optional Milestones
+       without adding bureaucratic ceremony.
+
+  Canonical 4-Level Hierarchy:
+    Project        (-P / --project)    Top-level product, repository, or workstream
+      └─ Milestone (-M / --milestone)  Optional phase, version, or feature group (tracks done/total)
+           └─ Task                     Executable deliverable with deadline, status & queue rank
+                └─ Subtask             Atomic checklist step inside a task (no independent deadline)
+
+  Tasks without a milestone hang directly under their Project (Project -> Task -> Subtask).
+
+Naming & Numbering Conventions (CRITICAL for Humans & AI Agents):
+  - Project:
+      Use a short canonical name or code-prefixed name: e.g. "MinuteX", "P1-MinuteX", "Infra".
+      DO NOT prefix task titles with the project name (use -P MinuteX instead of "minutex: ...").
+  - Milestone:
+      Carry phase / milestone numbering HERE using "M<n> <Topic>" or release name:
+      e.g. "M1 Auth", "M2 Audio Engine", "v1.7 Release".
+      Omit -M for standalone bugs, chores, or one-off tasks.
+  - Task:
+      Write a clean, verb-first deliverable title WITHOUT redundant prefixes like "minutex:" or "M2-1":
+        GOOD: sch add "Fix audio waveform clipping on Safari" -P MinuteX -M "M2 Audio"
+        BAD:  sch add "minutex: [M2-1] Fix audio waveform clipping on Safari"
+      Locate tasks by scope + unique ID prefix:
+        sch list -P MinuteX -M "M2 Audio" --json  ->  sch status <id-prefix> in_progress
+  - Subtask:
+      Keep each subtask a short, binary-verifiable step inside the task's details/subtasks.
+
+AI Agent Operating Rules:
+  1. Always pass --json for deterministic parsing and exact task IDs.
+  2. Read before writing: run \`sch list --filter active --json\` before adding to avoid duplicates.
+  3. Omit --deadline unless a real deadline exists (defaults to today); prefer +2h, +3d, or YYYY-MM-DD.
+  4. Use -P <project> and optional -M <milestone> for classification; clear via \`sch edit <id> -M ""\`.
+  5. Filter direct (non-milestone) tasks under a project with \`-P <project> -M __none__\`.
+  6. Use --jump only for genuine top-priority interruptions; release when no longer P0.
+  7. Check \`sch whoami --json\` to verify local vs remote backend; every remote write logs a revision (\`sch log\`).
+
 Examples:
-  sch add "Review PR #42"
-  sch add "Finish payment webhook integration" --deadline +2h --jump --json
-  sch list --url https://todo.sd-machine.online --json
+  sch add "Fix audio waveform clipping on Safari" -P MinuteX -M "M2 Audio" --json
+  sch add "Patch nginx gzip header" -P Infra --deadline +2h --jump --json
+  sch list -P MinuteX -M "M2 Audio" --filter active --json
+  sch list -P MinuteX -M __none__ --json
+  sch edit 4cbb2a83 -P MinuteX -M "M3 Billing" --json
+  sch status 4cbb2a83 in_progress --json
   sch login --url https://todo.sd-machine.online --default
-  sch list --filter active --json
-  sch status starter-2 in_progress --json
-  sch jump starter-3 --json
-  sch openapi --out openapi.json
+  sch log --limit 10 --json
 `;

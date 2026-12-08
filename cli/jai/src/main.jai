@@ -128,7 +128,7 @@ parse_cli_args :: (raw_args: [] string) -> Cli_Options {
             i += 1;
             opts.has_project = true;
             opts.project = raw_args[i];
-        } else if (arg == "-G" || arg == "--group" || arg == "--work-item") && i + 1 < raw_args.count {
+        } else if (arg == "-M" || arg == "--milestone" || arg == "-G" || arg == "--group" || arg == "--work-item") && i + 1 < raw_args.count {
             i += 1;
             opts.has_work_item = true;
             opts.work_item = raw_args[i];
@@ -232,7 +232,7 @@ handle_edit_task :: (
     tz_offset_min: s64,
 ) {
     if opts.title.count == 0 && !opts.has_deadline && opts.status.count == 0 && !opts.has_project && !opts.has_work_item {
-        emit_error_and_exit("MISSING_ARGUMENT", "Specify at least one of --title, --deadline, --status, --project, or --group", opts.json);
+        emit_error_and_exit("MISSING_ARGUMENT", "Specify at least one of --title, --deadline, --status, --project, or --milestone", opts.json);
     }
     tasks := read_tasks_from_file(loc.data_file, now_ms, tz_offset_min, loc.source, opts.json);
     idx := resolve_or_exit(tasks, id, opts.json);

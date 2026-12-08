@@ -173,7 +173,7 @@ describe('SQLite multi-user auth server and CLI --url remote workflow', () => {
       const bobList = JSON.parse(out.pop() ?? '{}') as { tasks: Array<{ title: string }> };
       expect(bobList.tasks).toHaveLength(0);
 
-      // 4b. Verify project + optional workItem hierarchy persists in SQLite and filters via CLI -P / -G
+      // 4b. Verify project + optional milestone (-M) hierarchy persists in SQLite and filters via CLI -P / -M
       expect(
         await runCli(
           [
@@ -181,8 +181,8 @@ describe('SQLite multi-user auth server and CLI --url remote workflow', () => {
             'Implement OAuth callback',
             '-P',
             'MinuteX',
-            '-G',
-            'Auth Flow',
+            '-M',
+            'M1 Auth',
             '--url',
             baseUrl,
             '--token',
@@ -196,7 +196,7 @@ describe('SQLite multi-user auth server and CLI --url remote workflow', () => {
         task: { id: string; project?: string; workItem?: string };
       };
       expect(bobGrouped.task.project).toBe('MinuteX');
-      expect(bobGrouped.task.workItem).toBe('Auth Flow');
+      expect(bobGrouped.task.workItem).toBe('M1 Auth');
 
       expect(
         await runCli(
@@ -222,8 +222,8 @@ describe('SQLite multi-user auth server and CLI --url remote workflow', () => {
             'list',
             '-P',
             'MinuteX',
-            '-G',
-            'Auth Flow',
+            '-M',
+            'M1 Auth',
             '--url',
             baseUrl,
             '--token',
@@ -244,7 +244,7 @@ describe('SQLite multi-user auth server and CLI --url remote workflow', () => {
             'list',
             '-P',
             'MinuteX',
-            '-G',
+            '-M',
             '__none__',
             '--url',
             baseUrl,
@@ -265,7 +265,7 @@ describe('SQLite multi-user auth server and CLI --url remote workflow', () => {
           [
             'edit',
             bobGrouped.task.id,
-            '-G',
+            '-M',
             '',
             '--url',
             baseUrl,

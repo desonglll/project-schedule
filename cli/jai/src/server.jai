@@ -623,7 +623,10 @@ handle_http_request :: (client: Socket.Socket, rt: *Server_Runtime, req: Http_Re
             queued_val, has_queued := query_param_get(req.query_string, "queued");
             q_val, _ := query_param_get(req.query_string, "q");
             proj_val, _ := query_param_get(req.query_string, "project");
-            wi_val, _ := query_param_get(req.query_string, "workItem");
+            wi_val, wi_q_ok := query_param_get(req.query_string, "milestone");
+            if !wi_q_ok || trim(wi_val).count == 0 {
+                wi_val, _ = query_param_get(req.query_string, "workItem");
+            }
             q_lower := to_lower_copy(trim(q_val));
             proj_lower := to_lower_copy(trim(proj_val));
             wi_lower := to_lower_copy(trim(wi_val));
@@ -713,6 +716,9 @@ handle_http_request :: (client: Socket.Socket, rt: *Server_Runtime, req: Http_Re
             proj_str, proj_has := json_get_string(root, "project");
             proj_clean := trim(proj_str);
             wi_str, wi_has := json_get_string(root, "workItem");
+            if !wi_has {
+                wi_str, wi_has = json_get_string(root, "milestone");
+            }
             wi_clean := trim(wi_str);
 
             tasks := read_tasks_from_file(rt.data_file, now_ms, tz_offset_min, rt.storage_source, true);
@@ -864,6 +870,7 @@ handle_http_request :: (client: Socket.Socket, rt: *Server_Runtime, req: Http_Re
                     }
                 }
                 wi_val := json_get(root, "workItem");
+                if !wi_val wi_val = json_get(root, "milestone");
                 if wi_val {
                     if wi_val.kind == .NULL {
                         target.has_work_item = false;

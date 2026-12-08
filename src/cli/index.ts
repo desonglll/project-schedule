@@ -75,6 +75,7 @@ export async function runCli(
         db: { type: 'string' },
         limit: { type: 'string', short: 'n' },
         project: { type: 'string', short: 'P' },
+        milestone: { type: 'string', short: 'M' },
         group: { type: 'string', short: 'G' },
         'work-item': { type: 'string' },
         filter: { type: 'string' },
@@ -301,11 +302,13 @@ export async function runCli(
         const queued = values.queued ? true : undefined;
         const project = typeof values.project === 'string' ? values.project : undefined;
         const workItem =
-          typeof values.group === 'string'
-            ? values.group
-            : typeof values['work-item'] === 'string'
-              ? values['work-item']
-              : undefined;
+          typeof values.milestone === 'string'
+            ? values.milestone
+            : typeof values.group === 'string'
+              ? values.group
+              : typeof values['work-item'] === 'string'
+                ? values['work-item']
+                : undefined;
         const q = typeof values.q === 'string' ? values.q : undefined;
 
         let tasks: ScheduleTask[];
@@ -359,11 +362,13 @@ export async function runCli(
           typeof values.status === 'string' ? (values.status as 'todo' | 'in_progress') : undefined;
         const project = typeof values.project === 'string' ? values.project : undefined;
         const workItem =
-          typeof values.group === 'string'
-            ? values.group
-            : typeof values['work-item'] === 'string'
-              ? values['work-item']
-              : undefined;
+          typeof values.milestone === 'string'
+            ? values.milestone
+            : typeof values.group === 'string'
+              ? values.group
+              : typeof values['work-item'] === 'string'
+                ? values['work-item']
+                : undefined;
         const jumpToFront = Boolean(values.jump);
 
         const task = runtime.apiUrl
@@ -458,11 +463,13 @@ export async function runCli(
         const id = requireArg(positionals[1], 'id');
         const hasProjectFlag = typeof values.project === 'string';
         const rawWorkItem =
-          typeof values.group === 'string'
-            ? values.group
-            : typeof values['work-item'] === 'string'
-              ? values['work-item']
-              : undefined;
+          typeof values.milestone === 'string'
+            ? values.milestone
+            : typeof values.group === 'string'
+              ? values.group
+              : typeof values['work-item'] === 'string'
+                ? values['work-item']
+                : undefined;
         const hasWorkItemFlag = rawWorkItem !== undefined;
         const patch = {
           title: typeof values.title === 'string' ? values.title : undefined,
@@ -480,7 +487,7 @@ export async function runCli(
         ) {
           throw new ServiceError(
             'MISSING_ARGUMENT',
-            'Specify at least one of --title, --deadline, --status, --project, or --group',
+            'Specify at least one of --title, --deadline, --status, --project, or --milestone',
             400,
           );
         }

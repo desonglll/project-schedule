@@ -704,7 +704,7 @@ handle_remote_task_command :: (
     if cmd == "edit" {
         if opts.positionals.count < 2 emit_error_and_exit("MISSING_ARGUMENT", "Missing required argument: id", opts.json);
         if opts.title.count == 0 && !opts.has_deadline && opts.status.count == 0 && !opts.has_project && !opts.has_work_item {
-            emit_error_and_exit("MISSING_ARGUMENT", "Specify at least one of --title, --deadline, --status, --project, or --group", opts.json);
+            emit_error_and_exit("MISSING_ARGUMENT", "Specify at least one of --title, --deadline, --status, --project, or --milestone", opts.json);
         }
         body_sb: String_Builder;
         append(*body_sb, "{");

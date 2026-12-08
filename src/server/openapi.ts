@@ -40,11 +40,11 @@ export function buildOpenApiSpec(serverUrl: string = 'http://127.0.0.1:3456') {
       },
       project: {
         type: 'string',
-        description: '可选所属项目组名称',
+        description: '可选所属项目名称（Project -> Milestone -> Task -> Subtask）',
       },
       workItem: {
         type: 'string',
-        description: '可选所属上级任务项名称（项目组 -> 任务项 -> Todo -> Subtasks）',
+        description: '可选所属里程碑名称（API 同时接受 milestone 作为别名，建议格式如 M1 Auth）',
       },
       details: {
         type: 'string',
@@ -323,13 +323,13 @@ export function buildOpenApiSpec(serverUrl: string = 'http://127.0.0.1:3456') {
               name: 'project',
               in: 'query',
               schema: { type: 'string' },
-              description: '按项目组筛选（传 __none__ 筛选未分组任务）',
+              description: '按项目筛选（传 __none__ 筛选未归类任务）',
             },
             {
-              name: 'workItem',
+              name: 'milestone',
               in: 'query',
               schema: { type: 'string' },
-              description: '按上级任务项筛选（传 __none__ 筛选无任务项的 Todo）',
+              description: '按里程碑筛选（别名 workItem；传 __none__ 筛选直挂项目的任务）',
             },
             {
               name: 'q',
@@ -378,8 +378,12 @@ export function buildOpenApiSpec(serverUrl: string = 'http://127.0.0.1:3456') {
                       example: '+2h',
                     },
                     status: { type: 'string', enum: ['todo', 'in_progress'], default: 'todo' },
-                    project: { type: 'string', description: '可选所属项目组' },
-                    workItem: { type: 'string', description: '可选所属上级任务项' },
+                    project: { type: 'string', description: '可选所属项目' },
+                    milestone: {
+                      type: 'string',
+                      description: '可选所属里程碑（与 workItem 等价，建议格式 M1 Auth）',
+                    },
+                    workItem: { type: 'string', description: 'milestone 字段兼容别名' },
                     jumpToFront: {
                       type: 'boolean',
                       default: false,
@@ -476,6 +480,7 @@ export function buildOpenApiSpec(serverUrl: string = 'http://127.0.0.1:3456') {
                     deadline: { type: 'string', example: '+4h' },
                     status: { type: 'string', enum: ['todo', 'in_progress', 'done'] },
                     project: { type: ['string', 'null'] },
+                    milestone: { type: ['string', 'null'] },
                     workItem: { type: ['string', 'null'] },
                   },
                 },
