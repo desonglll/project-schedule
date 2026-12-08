@@ -25,10 +25,12 @@ Core Task Commands:
                                Options: --deadline <YYYY-MM-DD|iso|+2h|+30m|+3d> (optional, default: today or parent's deadline)
                                         --parent <parentTaskId>  --project, -P <name>  --milestone, -M <name>
                                         --details <markdown>  --status todo|in_progress|blocked|in_review  --jump
-  get <id>                     Show a single task (supports unique ID prefix)
+                                        --skill <name[::path[::note]]>  --skills <a,b>  --skill-rules <text>  --skill-mode inherit|override
+  get <id>                     Show a single task + resolved effectiveSkills (alias: show; supports unique ID prefix)
   edit <id>                    Update a task (--title <text>  --deadline <when>  --status <status>
                                               --parent <id|"">  --project, -P <name|"">  --milestone, -M <name|"">
-                                              --details <md|"">  --note <log>  --if-unmodified-since <iso>)
+                                              --details <md|"">  --note <log>  --if-unmodified-since <iso>
+                                              --skill <name>  --skills <a,b|"">  --skill-rules <text|"">  --skill-mode inherit|override)
   status <id> <status>         Set status (todo | in_progress | blocked | in_review | done) [--note <msg>] [--if-unmodified-since <iso>]
   start <id> [--note <msg>]    Shortcut: mark task in_progress (AI begins execution)
   block <id> [--note <msg>]    Shortcut: mark task blocked (AI needs human decision/input; ALWAYS include --note explaining why)
@@ -44,9 +46,11 @@ Core Task Commands:
   stats                        Show schedule summary statistics
 
 AI Autonomous Planning & Human-in-the-Loop Sync Commands:
-  next                         Pick the single highest-priority actionable task + sync cursor
+  next                         Pick the single highest-priority actionable task + effectiveSkills + sync cursor
                                (descends into actionable child subtasks automatically; skips blocked/in_review/done)
                                Options: --project, -P <name>  --milestone, -M <name>  --parent <id>  --todo-only
+  skill <op> [args]            Manage milestone-level AI skills & inline execution rules (alias: skills)
+                                 sch skill list | show | set | add | remove | clear -M <milestone> [-P <project>]
   plan [file.json]             Batch-create tasks + first-class subtasks atomically from JSON file or stdin
                                Options: --project, -P <defaultProject>  --milestone, -M <defaultMilestone>
                                JSON shape: [{"title":"...","deadline":"+2d","details":"...","subtasks":["step 1",{"title":"step 2","details":"..."}]}]

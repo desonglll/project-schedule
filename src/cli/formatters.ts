@@ -1,4 +1,5 @@
 import { describeDeadline } from '../domain/deadline.ts';
+import type { MilestoneSkillConfig, ResolvedSkillContext } from '../domain/skill.ts';
 import { getChildTasks, isTaskQueued, type ScheduleTask, type TaskStatus } from '../domain/task.ts';
 import type { ScheduleStats } from '../server/service.ts';
 
@@ -59,6 +60,45 @@ export function formatStatsText(stats: ScheduleStats): string {
   ].join('\n');
 }
 
+export function formatEffectiveSkillsText(
+  effective: ResolvedSkillContext | null | undefined,
+): string {
+  if (!effective || (effective.skills.length === 0 && !effective.rules)) {
+    return '';
+  }
+  const lines: string[] = [];
+  if (effective.skills.length > 0) {
+    const modeTag = effective.mode === 'override' ? ' [override]' : '';
+    const labels = effective.skills.map((s) => {
+      const extras = [s.path, s.note].filter(Boolean).join(' — ');
+      return `${s.name}(${s.source})${extras ? ` [${extras}]` : ''}`;
+    });
+    lines.push(`Skills${modeTag}: ${labels.join(', ')}`);
+  }
+  if (effective.rules) {
+    lines.push(`Rules:\n${effective.rules}`);
+  }
+  return lines.join('\n');
+}
+
+export function formatMilestoneSkillConfig(cfg: MilestoneSkillConfig): string {
+  const scope = cfg.project ? `${cfg.project} / ${cfg.workItem}` : cfg.workItem;
+  const skillNames =
+    cfg.skills.length > 0
+      ? cfg.skills
+          .map((s) => {
+            const extras = [s.path, s.note].filter(Boolean).join(' — ');
+            return extras ? `${s.name} (${extras})` : s.name;
+          })
+          .join(', ')
+      : '(none)';
+  const lines = [`[${scope}] Skills: ${skillNames}`];
+  if (cfg.rules) {
+    lines.push(`  Rules: ${cfg.rules}`);
+  }
+  return lines.join('\n');
+}
+
 export const CLI_HELP_TEXT = `sch — Project Schedule CLI (human & AI-agent collaborative execution scheduler)
 
 Usage:
@@ -83,10 +123,13 @@ Core Task Commands:
                                Options: --deadline <iso|+2h|+30m|+3d> (optional, default: today or parent's deadline)
                                         --parent <parentTaskId>  --project, -P <name>  --milestone, -M <name>
                                         --details <markdown>  --status todo|in_progress|blocked|in_review  --jump
-  get <id>                     Show a single task (supports unique ID prefix)
+                                        --skill <name[::path[::note]]> (repeatable)  --skills <a,b>
+                                        --skill-rules <text>  --skill-mode inherit|override
+  get <id>                     Show a single task + resolved effectiveSkills (alias: show; supports unique ID prefix)
   edit <id>                    Update a task (--title <text>  --deadline <when>  --status <status>
                                               --parent <id|"">  --project, -P <name|"">  --milestone, -M <name|"">
-                                              --details <md|"">  --note <log>  --if-unmodified-since <iso>)
+                                              --details <md|"">  --note <log>  --if-unmodified-since <iso>
+                                              --skill <name>  --skills <a,b|"">  --skill-rules <text|"">  --skill-mode inherit|override)
   status <id> <status>         Set status (todo | in_progress | blocked | in_review | done) [--note <msg>] [--if-unmodified-since <iso>]
   start <id> [--note <msg>]    Shortcut: mark task in_progress (AI begins execution)
   block <id> [--note <msg>]    Shortcut: mark task blocked (AI needs human decision/input; ALWAYS include --note explaining why)
@@ -102,12 +145,20 @@ Core Task Commands:
   stats                        Show schedule summary statistics
 
 AI Autonomous Planning & Human-in-the-Loop Sync Commands:
-  next                         Pick the single highest-priority actionable task + sync cursor
+  next                         Pick the single highest-priority actionable task + effectiveSkills + sync cursor
                                (descends into actionable child subtasks automatically; skips blocked/in_review/done)
                                Options: --project, -P <name>  --milestone, -M <name>  --parent <id>  --todo-only
+  skill <op> [args]            Manage milestone-level AI skills & inline execution rules (alias: skills)
+                                 sch skill list [-P <project>] [-M <milestone>]
+                                 sch skill show -M <milestone> [-P <project>]
+                                 sch skill set -M <milestone> [-P <project>] [--skill <name[::path[::note]]>]... [--skills a,b] [--rules <text> | --rules-file <path>]
+                                 sch skill add -M <milestone> [-P <project>] <name> [--path <p>] [--note <n>]
+                                 sch skill remove -M <milestone> [-P <project>] <name>
+                                 sch skill clear -M <milestone> [-P <project>]
   plan [file.json]             Batch-create tasks + first-class subtasks atomically from JSON file or stdin
                                Options: --project, -P <defaultProject>  --milestone, -M <defaultMilestone>
-                               JSON shape: [{"title":"...","deadline":"+2d","details":"...","subtasks":["step 1",{"title":"step 2","details":"..."}]}]
+                                        [--skill <name>]... [--skills a,b] [--rules <text>]
+                               JSON shape: {"milestoneSkills":{"milestone":"M1","skills":["jai-reference"],"rules":"..."},"tasks":[{"title":"...","subtasks":["step 1"]}]}
   note <id> "<text>"           Non-destructively append a timestamped progress note to task.details [--if-unmodified-since <iso>]
   subtask <op> <parentId> <arg> Manage first-class child subtasks (max 1 level): op = add | done | undone | toggle | rm
                                For add: accepts --details <md> --deadline <when> --status <status>.
@@ -174,7 +225,8 @@ AUTONOMOUS AI EXECUTION LOOP (RECOMMENDED WORKFLOW)
         echo '{"tasks":[{"title":"Add OAuth callback","details":"Handle state & PKCE","subtasks":["Route","Unit test"]}]}' | sch plan -P MinuteX -M "M1 Auth" --json
 
   Step 2 — Pick & Lock:
-      Call \`sch next --json\` to get the highest-priority actionable task + \`cursor.revisionSeq\` + \`task.updatedAt\`.
+      Call \`sch next --json\` to get the highest-priority actionable task + \`effectiveSkills\` + \`cursor.revisionSeq\` + \`task.updatedAt\`.
+      If \`effectiveSkills.skills\` or \`effectiveSkills.rules\` is non-empty, load the referenced skills and follow all rules!
       Transition to active with optimistic lock:
         sch start <id> --note "Starting implementation" --if-unmodified-since <task.updatedAt> --json
 

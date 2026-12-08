@@ -49,6 +49,7 @@ import {
 import { loadScheduleState, parseImportedTasks, saveScheduleState } from '@/storage/taskStorage';
 import { loadInitialUiViewState, saveStoredUiViewState } from '@/storage/uiViewState';
 import { useLocaleStore } from '@/store/useLocaleStore';
+import { useMilestoneSkillStore } from '@/store/useMilestoneSkillStore';
 
 function tToast() {
   return getMessages(useLocaleStore.getState().locale).toast;
@@ -300,6 +301,7 @@ export const useTaskStore = create<TaskStoreState>((set, get) => ({
       const [snapshot, storageInfo] = await Promise.all([
         fetchRemoteSchedule(),
         fetchRemoteStorageInfo(),
+        useMilestoneSkillStore.getState().hydrateFromApi(),
       ]);
       if (!snapshot) {
         if (manual) {
@@ -851,6 +853,9 @@ export const useTaskStore = create<TaskStoreState>((set, get) => ({
     if (!changed) return;
     const lastSavedAt = persistAndStamp(nextTasks, get().filter);
     set({ tasks: nextTasks, lastSavedAt, undoSnapshot: prevTasks });
+    void useMilestoneSkillStore
+      .getState()
+      .renameMilestoneScope(project, oldName, nextName, get().syncMode === 'api');
   },
 
   clearWorkItemFromTasks: (project, name) => {

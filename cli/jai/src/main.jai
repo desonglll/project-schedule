@@ -34,6 +34,7 @@ Socket :: #import "Socket";
 #load "remote/client.jai";
 #load "remote/auth_commands.jai";
 #load "remote/task_commands.jai";
+#load "ai/remote_skills.jai";
 #load "ai/remote_ai.jai";
 #load "ai/local_ai.jai";
 
@@ -67,6 +68,7 @@ main :: () {
     conn := resolve_remote_connection(opts);
 
     if handle_auth_cli_command(cmd, opts, conn, now_ms) return;
+    if conn.enabled && handle_remote_skill_command(cmd, opts, conn) return;
     if conn.enabled && handle_remote_ai_command(cmd, opts, conn, now_ms, tz_offset_min) return;
     if conn.enabled && handle_remote_task_command(cmd, opts, conn, now_ms, tz_offset_min) return;
     if !conn.enabled && handle_local_ai_command(cmd, opts, loc, now_ms, tz_offset_min) return;

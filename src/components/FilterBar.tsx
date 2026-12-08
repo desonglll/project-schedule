@@ -40,11 +40,11 @@ export function FilterBar({
       : filter;
 
   return (
-    <div className="flex flex-col gap-3 border-b border-line pb-2.5 sm:flex-row sm:items-center sm:justify-between sm:gap-4 sm:pb-0">
+    <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2.5 border-b border-line pb-2.5">
       <div
         role="tablist"
         aria-label={t.filters.ariaLabel}
-        className="flex items-center gap-1 sm:shrink-0"
+        className="flex shrink-0 items-center gap-0.5"
       >
         {PRIMARY_FILTERS.map((value) => {
           const active = effectiveTab === value;
@@ -56,7 +56,7 @@ export function FilterBar({
               role="tab"
               aria-selected={active}
               onClick={() => onFilterChange(value)}
-              className={`relative inline-flex shrink-0 items-center justify-center gap-1.5 px-2.5 pb-2.5 pt-1 text-[var(--text-caption)] transition-colors ${
+              className={`relative inline-flex shrink-0 items-center justify-center gap-1 px-2 py-1.5 text-[var(--text-caption)] transition-colors ${
                 active ? 'font-medium text-ink-primary' : 'text-ink-muted hover:text-ink-primary'
               }`}
             >
@@ -79,12 +79,12 @@ export function FilterBar({
         })}
       </div>
 
-      <div className="flex flex-wrap items-center gap-2 sm:flex-nowrap sm:pb-2">
+      <div className="flex min-w-0 flex-1 flex-wrap items-center justify-end gap-1.5">
         <button
           type="button"
           aria-pressed={selectionMode}
           onClick={onToggleSelectionMode}
-          className={`inline-flex h-8 shrink-0 items-center gap-1 whitespace-nowrap rounded-[var(--radius-control)] border px-2.5 text-[var(--text-micro)] font-medium transition-colors ${
+          className={`inline-flex h-8 shrink-0 items-center gap-1 whitespace-nowrap rounded-[var(--radius-control)] border px-2 text-[var(--text-micro)] font-medium transition-colors ${
             selectionMode
               ? 'border-ink-primary bg-ink-primary text-canvas'
               : 'border-line bg-surface text-ink-secondary hover:border-line-strong hover:text-ink-primary'
@@ -139,7 +139,7 @@ export function FilterBar({
           </button>
         </fieldset>
 
-        <label className="group/search relative flex min-w-0 flex-1 items-center sm:w-44 sm:flex-none">
+        <label className="group/search relative flex min-w-[128px] max-w-full flex-1 items-center sm:max-w-[188px]">
           <Search className="pointer-events-none absolute left-2.5 h-3.5 w-3.5 text-ink-muted transition-colors group-focus-within/search:text-ink-secondary" />
           <input
             ref={searchInputRef}
@@ -154,7 +154,7 @@ export function FilterBar({
             }}
             placeholder={t.filters.searchPlaceholder}
             aria-label={t.filters.searchAria}
-            className="h-8 w-full rounded-[var(--radius-control)] border border-transparent bg-surface-subtle/85 pl-8 pr-7 text-base text-ink-primary placeholder:text-ink-muted/85 transition-colors hover:bg-surface-hover/80 focus:border-line-strong focus:bg-surface focus:outline-none sm:text-[var(--text-caption)]"
+            className="h-8 w-full min-w-0 rounded-[var(--radius-control)] border border-line/75 bg-surface-subtle/85 pl-8 pr-7 text-base text-ink-primary placeholder:text-ink-muted/85 transition-colors hover:border-line-strong hover:bg-surface-hover/70 focus:border-line-strong focus:bg-surface focus:outline-none sm:text-[var(--text-caption)]"
           />
           {searchQuery ? (
             <button

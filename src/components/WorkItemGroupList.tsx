@@ -8,6 +8,7 @@ import {
   UNASSIGNED_PROJECT_FILTER,
 } from '@/domain/project';
 import { sortTasksForSchedule } from '@/domain/scheduleSort';
+import { findMilestoneSkillConfig } from '@/domain/skill';
 import {
   type CreateTaskInput,
   isTaskCompleted,
@@ -18,7 +19,9 @@ import {
 } from '@/domain/task';
 import { useI18n } from '@/i18n/useI18n';
 import { loadStoredUiViewState, saveStoredUiViewState } from '@/storage/uiViewState';
+import { useMilestoneSkillStore } from '@/store/useMilestoneSkillStore';
 import { useProjectStore } from '@/store/useProjectStore';
+import { MilestoneSkillsModal } from './MilestoneSkillsModal';
 import { TaskRow } from './TaskRow';
 import { WorkItemCard } from './WorkItemCard';
 
@@ -115,6 +118,11 @@ export function WorkItemGroupList({
   const createWorkItem = useProjectStore((s) => s.createWorkItem);
   const renameSavedWorkItem = useProjectStore((s) => s.renameSavedWorkItem);
   const removeSavedWorkItem = useProjectStore((s) => s.removeSavedWorkItem);
+  const milestoneSkills = useMilestoneSkillStore((s) => s.items);
+  const [skillsModalTarget, setSkillsModalTarget] = useState<{
+    project?: string;
+    workItem: string;
+  } | null>(null);
 
   const [collapsedKeys, setCollapsedKeys] = useState<Record<string, boolean>>(
     () => loadStoredUiViewState().collapsedWorkItems,
@@ -393,6 +401,14 @@ export function WorkItemGroupList({
         const key = `wi:${group.name.toLowerCase()}`;
         const collapsed = Boolean(collapsedKeys[key]);
         const isQuickAdding = quickAddTarget === group.name;
+        const inferredProject =
+          effectiveProject ??
+          tasks.find(
+            (task) =>
+              normalizeWorkItemName(task.workItem)?.toLowerCase() === group.name.toLowerCase() &&
+              normalizeProjectName(task.project),
+          )?.project;
+        const skillConfig = findMilestoneSkillConfig(milestoneSkills, inferredProject, group.name);
 
         return (
           <WorkItemCard
@@ -404,6 +420,7 @@ export function WorkItemGroupList({
             collapsed={collapsed}
             isQuickAdding={isQuickAdding}
             quickAddDraft={quickAddDraft}
+            skillConfig={skillConfig}
             onToggleCollapse={() => toggleCollapsed(key)}
             onToggleQuickAdd={() => {
               if (collapsed) {
@@ -418,6 +435,9 @@ export function WorkItemGroupList({
               setQuickAddDraft('');
             }}
             onQuickAddSubmit={(event) => handleQuickAddSubmit(event, group.name)}
+            onOpenSkills={() =>
+              setSkillsModalTarget({ project: inferredProject, workItem: group.name })
+            }
             onOpenManage={(event) => {
               if (manageTarget === group.name) {
                 setManageTarget(null);
@@ -505,6 +525,14 @@ export function WorkItemGroupList({
           </div>,
           document.body,
         )}
+
+      {skillsModalTarget && (
+        <MilestoneSkillsModal
+          project={skillsModalTarget.project}
+          workItem={skillsModalTarget.workItem}
+          onClose={() => setSkillsModalTarget(null)}
+        />
+      )}
     </div>
   );
 }

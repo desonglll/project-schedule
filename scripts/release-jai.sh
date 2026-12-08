@@ -59,7 +59,9 @@ echo "==> Building ${ASSET_NAME} with ${JAI_BIN}..."
   cd "${ROOT_DIR}/cli/jai"
   "$JAI_BIN" build.jai - release "out=${ASSET_NAME}"
 )
-cp -f "$OUT_BIN" "${ROOT_DIR}/dist-cli/sch-jai"
+rm -f "${ROOT_DIR}/dist-cli/sch-jai"
+cp "$OUT_BIN" "${ROOT_DIR}/dist-cli/sch-jai"
+chmod 0755 "${ROOT_DIR}/dist-cli/sch-jai"
 ls -lh "$OUT_BIN"
 
 echo "==> Running cross-implementation conformance suite..."
