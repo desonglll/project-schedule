@@ -178,7 +178,7 @@ export function StorageStatusPopover({
         <div
           role="dialog"
           aria-label={t.storage.panelTitle}
-          className="surface-floating animate-popover-enter fixed inset-x-3 bottom-3 z-40 rounded-[var(--radius-card)] border border-line p-3.5 shadow-[var(--shadow-floating)] sm:absolute sm:inset-x-auto sm:bottom-auto sm:right-0 sm:top-9 sm:w-[344px]"
+          className="surface-floating animate-popover-enter fixed inset-x-3 bottom-3 z-40 rounded-[var(--radius-card)] border border-line p-3.5 shadow-[var(--shadow-floating)] sm:absolute sm:inset-x-auto sm:bottom-auto sm:right-0 sm:top-9 sm:w-[376px] sm:max-w-[calc(100vw-24px)]"
         >
           <div className="mb-2 flex items-center justify-between gap-2">
             <span className="text-[var(--text-caption)] font-semibold text-ink-primary">
@@ -300,7 +300,7 @@ export function StorageStatusPopover({
             </div>
           )}
 
-          <div className="mt-2.5 flex items-center gap-1.5 border-t border-line pt-2.5">
+          <div className="mt-2.5 flex flex-wrap items-center gap-1.5 border-t border-line pt-2.5">
             {syncMode === 'api' && !editingPath && (
               <button
                 type="button"
@@ -308,7 +308,7 @@ export function StorageStatusPopover({
                   setDraftPath(effectiveFilePath);
                   setEditingPath(true);
                 }}
-                className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-[var(--radius-control)] border border-line bg-surface px-2.5 py-1.5 text-[var(--text-micro)] font-medium text-ink-primary transition-colors hover:border-line-strong hover:bg-surface-hover"
+                className="inline-flex min-w-0 flex-1 items-center justify-center gap-1.5 rounded-[var(--radius-control)] border border-line bg-surface px-2 py-1.5 text-[var(--text-micro)] font-medium text-ink-primary transition-colors hover:border-line-strong hover:bg-surface-hover"
               >
                 <PencilLine className="h-3.5 w-3.5 shrink-0" />
                 <span className="truncate">{t.storage.changePath}</span>
@@ -322,7 +322,7 @@ export function StorageStatusPopover({
                   onUnlinkFile();
                   setOpen(false);
                 }}
-                className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-[var(--radius-control)] border border-line bg-surface px-2.5 py-1.5 text-[var(--text-micro)] font-medium text-ink-secondary transition-colors hover:border-line-strong hover:bg-surface-hover hover:text-ink-primary"
+                className="inline-flex min-w-0 flex-1 items-center justify-center gap-1.5 rounded-[var(--radius-control)] border border-line bg-surface px-2 py-1.5 text-[var(--text-micro)] font-medium text-ink-secondary transition-colors hover:border-line-strong hover:bg-surface-hover hover:text-ink-primary"
               >
                 <Unlink className="h-3.5 w-3.5 shrink-0" />
                 <span className="truncate">{t.storage.unlinkFile}</span>
@@ -332,7 +332,7 @@ export function StorageStatusPopover({
             <button
               type="button"
               onClick={() => void handleCopyPath()}
-              className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-[var(--radius-control)] border border-line bg-surface px-2.5 py-1.5 text-[var(--text-micro)] font-medium text-ink-primary transition-colors hover:border-line-strong hover:bg-surface-hover"
+              className="inline-flex min-w-0 flex-1 items-center justify-center gap-1.5 rounded-[var(--radius-control)] border border-line bg-surface px-2 py-1.5 text-[var(--text-micro)] font-medium text-ink-primary transition-colors hover:border-line-strong hover:bg-surface-hover"
             >
               {copied ? (
                 <Check className="h-3.5 w-3.5 shrink-0 text-done-fg" />
@@ -348,7 +348,7 @@ export function StorageStatusPopover({
                 setOpen(false);
                 onExportJson();
               }}
-              className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-[var(--radius-control)] border border-line bg-surface px-2.5 py-1.5 text-[var(--text-micro)] font-medium text-ink-primary transition-colors hover:border-line-strong hover:bg-surface-hover"
+              className="inline-flex min-w-0 flex-1 items-center justify-center gap-1.5 rounded-[var(--radius-control)] border border-line bg-surface px-2 py-1.5 text-[var(--text-micro)] font-medium text-ink-primary transition-colors hover:border-line-strong hover:bg-surface-hover"
             >
               <Download className="h-3.5 w-3.5 shrink-0" />
               <span className="truncate">{t.storage.exportBackup}</span>
