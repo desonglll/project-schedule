@@ -29,9 +29,12 @@ export async function callRemoteApi<T>(
     headers,
   });
   const text = await response.text();
-  let payload: ({ error?: { code?: string; message?: string } } & T) | null = null;
+  let payload: ({ error?: { code?: string; message?: string; details?: unknown } } & T) | null =
+    null;
   try {
-    payload = JSON.parse(text) as { error?: { code?: string; message?: string } } & T;
+    payload = JSON.parse(text) as {
+      error?: { code?: string; message?: string; details?: unknown };
+    } & T;
   } catch {
     payload = null;
   }
@@ -40,6 +43,7 @@ export async function callRemoteApi<T>(
       payload?.error?.code ?? (response.status === 401 ? 'UNAUTHORIZED' : 'API_ERROR'),
       payload?.error?.message ?? `HTTP ${response.status}`,
       response.status,
+      payload?.error?.details,
     );
   }
   return (payload ?? ({} as T)) as T;

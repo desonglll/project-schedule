@@ -131,6 +131,12 @@ export function TaskList({
       if (filter === 'in_progress') {
         return task.status === 'in_progress';
       }
+      if (filter === 'blocked') {
+        return task.status === 'blocked';
+      }
+      if (filter === 'in_review') {
+        return task.status === 'in_review';
+      }
       if (filter === 'todo') {
         return task.status === 'todo';
       }

@@ -26,6 +26,14 @@
   --color-progress-bg: #eef4ff;
   --color-progress-line: #d6e4ff;
 
+  --color-blocked-fg: #c2410c;
+  --color-blocked-bg: #fff3ed;
+  --color-blocked-line: #fed7aa;
+
+  --color-review-fg: #6d28d9;
+  --color-review-bg: #f4f0ff;
+  --color-review-line: #ddd6fe;
+
   --color-queue-fg: #a16207;
   --color-queue-bg: #fdf8ec;
   --color-queue-line: #f0dfb6;

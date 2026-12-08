@@ -1,4 +1,4 @@
-import { CalendarClock, Layers, ListChecks, Search, X } from 'lucide-react';
+import { CalendarClock, Kanban, Layers, ListChecks, Search, X } from 'lucide-react';
 import type { RefObject } from 'react';
 import type { TaskFilter } from '@/domain/task';
 import { useI18n } from '@/i18n/useI18n';
@@ -35,7 +35,9 @@ export function FilterBar({
 }: FilterBarProps) {
   const { t } = useI18n();
   const effectiveTab: TaskFilter =
-    filter === 'in_progress' || filter === 'todo' ? 'active' : filter;
+    filter === 'in_progress' || filter === 'blocked' || filter === 'in_review' || filter === 'todo'
+      ? 'active'
+      : filter;
 
   return (
     <div className="flex flex-col gap-3 border-b border-line pb-2.5 sm:flex-row sm:items-center sm:justify-between sm:gap-4 sm:pb-0">
@@ -121,6 +123,19 @@ export function FilterBar({
           >
             <Layers className="h-3 w-3 shrink-0" />
             <span>{t.workItems.viewGrouped}</span>
+          </button>
+          <button
+            type="button"
+            aria-pressed={viewMode === 'board'}
+            onClick={() => onViewModeChange('board')}
+            className={`inline-flex h-full shrink-0 items-center gap-1 whitespace-nowrap rounded-[calc(var(--radius-control)-2px)] px-2 text-[var(--text-micro)] font-medium transition-colors ${
+              viewMode === 'board'
+                ? 'bg-surface text-ink-primary shadow-[var(--shadow-card)]'
+                : 'text-ink-muted hover:text-ink-primary'
+            }`}
+          >
+            <Kanban className="h-3 w-3 shrink-0" />
+            <span>{t.workItems.viewBoard}</span>
           </button>
         </fieldset>
 

@@ -1,11 +1,15 @@
 import { create } from 'zustand';
 import { normalizeProjectName, normalizeWorkItemName } from '@/domain/project';
+import {
+  loadInitialUiViewState,
+  type PersistedViewMode,
+  saveStoredUiViewState,
+} from '@/storage/uiViewState';
 
 const PROJECTS_STORAGE_KEY = 'project-schedule:projects:v1';
 const WORK_ITEMS_STORAGE_KEY = 'project-schedule:work-items:v1';
-const VIEW_MODE_STORAGE_KEY = 'project-schedule:view-mode:v1';
 
-export type TaskViewMode = 'schedule' | 'grouped';
+export type TaskViewMode = PersistedViewMode;
 
 export interface SavedProjectMeta {
   name: string;
@@ -89,32 +93,11 @@ function saveSavedWorkItems(list: SavedWorkItemMeta[]): void {
   }
 }
 
-function loadViewMode(): TaskViewMode {
-  if (typeof window === 'undefined') {
-    return 'schedule';
-  }
-  try {
-    const raw = window.localStorage.getItem(VIEW_MODE_STORAGE_KEY);
-    return raw === 'grouped' ? 'grouped' : 'schedule';
-  } catch {
-    return 'schedule';
-  }
-}
-
-function saveViewMode(mode: TaskViewMode): void {
-  if (typeof window === 'undefined') {
-    return;
-  }
-  try {
-    window.localStorage.setItem(VIEW_MODE_STORAGE_KEY, mode);
-  } catch {
-    // Ignore storage quota errors
-  }
-}
-
 function sameOptionalKey(a: string | undefined, b: string | undefined): boolean {
   return (a ?? '').trim().toLowerCase() === (b ?? '').trim().toLowerCase();
 }
+
+const initialUiView = loadInitialUiViewState();
 
 interface ProjectStoreState {
   savedProjects: SavedProjectMeta[];
@@ -139,13 +122,16 @@ interface ProjectStoreState {
 export const useProjectStore = create<ProjectStoreState>((set, get) => ({
   savedProjects: loadSavedProjects(),
   savedWorkItems: loadSavedWorkItems(),
-  selectedProject: null,
-  viewMode: loadViewMode(),
+  selectedProject: initialUiView.selectedProject,
+  viewMode: initialUiView.viewMode,
 
-  setSelectedProject: (selectedProject) => set({ selectedProject }),
+  setSelectedProject: (selectedProject) => {
+    saveStoredUiViewState({ selectedProject });
+    set({ selectedProject });
+  },
 
   setViewMode: (viewMode) => {
-    saveViewMode(viewMode);
+    saveStoredUiViewState({ viewMode });
     set({ viewMode });
   },
 
@@ -203,14 +189,20 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => ({
     );
     saveSavedWorkItems(nextWorkItems);
 
-    set((state) => ({
-      savedProjects: next,
-      savedWorkItems: nextWorkItems,
-      selectedProject:
+    set((state) => {
+      const nextSelected =
         state.selectedProject?.toLowerCase() === oldName.toLowerCase()
           ? nextName
-          : state.selectedProject,
-    }));
+          : state.selectedProject;
+      if (nextSelected !== state.selectedProject) {
+        saveStoredUiViewState({ selectedProject: nextSelected });
+      }
+      return {
+        savedProjects: next,
+        savedWorkItems: nextWorkItems,
+        selectedProject: nextSelected,
+      };
+    });
     return nextName;
   },
 
@@ -223,12 +215,18 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => ({
     );
     saveSavedWorkItems(nextWorkItems);
 
-    set((state) => ({
-      savedProjects: next,
-      savedWorkItems: nextWorkItems,
-      selectedProject:
-        state.selectedProject?.toLowerCase() === name.toLowerCase() ? null : state.selectedProject,
-    }));
+    set((state) => {
+      const nextSelected =
+        state.selectedProject?.toLowerCase() === name.toLowerCase() ? null : state.selectedProject;
+      if (nextSelected !== state.selectedProject) {
+        saveStoredUiViewState({ selectedProject: nextSelected });
+      }
+      return {
+        savedProjects: next,
+        savedWorkItems: nextWorkItems,
+        selectedProject: nextSelected,
+      };
+    });
   },
 
   createWorkItem: (rawName, rawProject) => {

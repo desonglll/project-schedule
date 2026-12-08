@@ -8,11 +8,18 @@ import {
 } from './deadline.ts';
 import { normalizeProjectName, normalizeWorkItemName } from './project.ts';
 
-export const TASK_STATUSES = ['todo', 'in_progress', 'done'] as const;
+export const TASK_STATUSES = ['todo', 'in_progress', 'blocked', 'in_review', 'done'] as const;
 export type TaskStatus = (typeof TASK_STATUSES)[number];
 export type ActiveTaskStatus = Exclude<TaskStatus, 'done'>;
 
-export type TaskFilter = 'all' | 'active' | 'in_progress' | 'todo' | 'done';
+export type TaskFilter =
+  | 'all'
+  | 'active'
+  | 'in_progress'
+  | 'blocked'
+  | 'in_review'
+  | 'todo'
+  | 'done';
 
 export interface TaskSubtask {
   id: string;
@@ -159,8 +166,32 @@ function normalizeSubtasks(value: readonly TaskSubtask[] | undefined): TaskSubta
 export const TASK_STATUS_LABELS: Record<TaskStatus, string> = {
   todo: '待开始',
   in_progress: '进行中',
+  blocked: '阻塞',
+  in_review: '待验收',
   done: '已完成',
 };
+
+export function formatTaskNoteEntry(note: string, now: Date = new Date()): string {
+  const cleaned = note.replace(/\r\n/g, '\n').trim();
+  if (!cleaned) {
+    throw new Error('Note text cannot be empty');
+  }
+  const datePart = formatLocalIsoDate(now);
+  const hh = String(now.getHours()).padStart(2, '0');
+  const mm = String(now.getMinutes()).padStart(2, '0');
+  return `- [${datePart} ${hh}:${mm}] ${cleaned}`;
+}
+
+export function appendTaskNote(
+  task: ScheduleTask,
+  note: string,
+  now: Date = new Date(),
+): ScheduleTask {
+  const entry = formatTaskNoteEntry(note, now);
+  const existing = task.details?.trim();
+  const nextDetails = existing ? `${existing}\n${entry}` : entry;
+  return applyTaskPatch(task, { details: nextDetails }, now);
+}
 
 export function isTaskCompleted(task: ScheduleTask): boolean {
   return task.status === 'done';
@@ -309,10 +340,12 @@ export function transitionTaskStatus(
   }
 
   if (nextStatus === 'done') {
+    const prevActive: ActiveTaskStatus =
+      task.status === 'done' ? task.previousActiveStatus : task.status;
     return {
       ...task,
       status: 'done',
-      previousActiveStatus: task.status === 'in_progress' ? 'in_progress' : 'todo',
+      previousActiveStatus: prevActive,
       queueOrder: null,
       completedAt: nowIso,
       updatedAt: nowIso,

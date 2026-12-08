@@ -60,13 +60,22 @@ function renderTaskMarkdownBlock(
   task: ScheduleTask,
   attachmentPathMap: Map<string, string>,
 ): string {
-  const check = task.status === 'done' ? 'x' : task.status === 'in_progress' ? '~' : ' ';
+  const check =
+    task.status === 'done'
+      ? 'x'
+      : task.status === 'in_progress'
+        ? '~'
+        : task.status === 'blocked'
+          ? '!'
+          : task.status === 'in_review'
+            ? '?'
+            : ' ';
   const metaTags: string[] = [];
   if (task.status !== 'done' && task.queueOrder !== null) {
     metaTags.push(`\`#${task.queueOrder + 1}\``);
   }
-  if (task.status === 'in_progress') {
-    metaTags.push('`in_progress`');
+  if (task.status === 'in_progress' || task.status === 'blocked' || task.status === 'in_review') {
+    metaTags.push(`\`${task.status}\``);
   }
   const prefix = metaTags.length > 0 ? `${metaTags.join(' ')} ` : '';
   const deadlineTag = `\`@${formatDeadlineToken(task.deadline)}\``;
@@ -228,6 +237,10 @@ function finalizeDraftToTask(
     status = 'done';
   } else if (draft.checkbox === '~') {
     status = 'in_progress';
+  } else if (draft.checkbox === '!') {
+    status = 'blocked';
+  } else if (draft.checkbox === '?') {
+    status = 'in_review';
   }
 
   if (/`in_progress`|\[in_progress\]|\[进行中\]|\[WIP\]/i.test(text)) {
@@ -235,6 +248,16 @@ function finalizeDraftToTask(
       status = 'in_progress';
     }
     text = text.replace(/`in_progress`|\[in_progress\]|\[进行中\]|\[WIP\]/gi, '').trim();
+  } else if (/`blocked`|\[blocked\]|\[阻塞\]/i.test(text)) {
+    if (status !== 'done') {
+      status = 'blocked';
+    }
+    text = text.replace(/`blocked`|\[blocked\]|\[阻塞\]/gi, '').trim();
+  } else if (/`in_review`|\[in_review\]|\[待验收\]/i.test(text)) {
+    if (status !== 'done') {
+      status = 'in_review';
+    }
+    text = text.replace(/`in_review`|\[in_review\]|\[待验收\]/gi, '').trim();
   }
 
   // Detect queue rank

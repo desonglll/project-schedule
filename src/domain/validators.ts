@@ -26,9 +26,17 @@ export interface ParseFailure {
 
 export type ParseResult<T> = ParseSuccess<T> | ParseFailure;
 
-const VALID_STATUSES = new Set<string>(['todo', 'in_progress', 'done']);
-const VALID_ACTIVE_STATUSES = new Set<string>(['todo', 'in_progress']);
-const VALID_FILTERS = new Set<string>(['all', 'active', 'in_progress', 'todo', 'done']);
+const VALID_STATUSES = new Set<string>(['todo', 'in_progress', 'blocked', 'in_review', 'done']);
+const VALID_ACTIVE_STATUSES = new Set<string>(['todo', 'in_progress', 'blocked', 'in_review']);
+const VALID_FILTERS = new Set<string>([
+  'all',
+  'active',
+  'in_progress',
+  'blocked',
+  'in_review',
+  'todo',
+  'done',
+]);
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);

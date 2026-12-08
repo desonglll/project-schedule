@@ -32,8 +32,17 @@ export function TaskScopePrefixBadge({
   const showWorkItem = !hideWorkItemBadge && Boolean(task.workItem);
   const hasVisibleBadge = showProject || showWorkItem;
 
-  const { open, pos, popoverRef, handleMouseEnterTrigger, scheduleClose, handleMouseEnterPopover } =
-    useHoverQuickOrganize(triggerRef, 'left', disabled || !hasVisibleBadge);
+  const {
+    open,
+    pos,
+    popoverRef,
+    handleMouseEnterTrigger,
+    scheduleClose,
+    handleMouseEnterPopover,
+    syncDraftState,
+    closeAndCommit,
+    closeAndDiscard,
+  } = useHoverQuickOrganize(triggerRef, 'left', disabled || !hasVisibleBadge);
 
   if (!hasVisibleBadge) {
     return null;
@@ -47,6 +56,7 @@ export function TaskScopePrefixBadge({
   const handleClick = (event: ReactMouseEvent<HTMLButtonElement>) => {
     if (disabled) return;
     event.stopPropagation();
+    closeAndCommit();
     if (showWorkItem) {
       if (selectedProject === null && task.project) {
         setSelectedProject(task.project);
@@ -68,7 +78,7 @@ export function TaskScopePrefixBadge({
         aria-haspopup="dialog"
         aria-expanded={open}
         title={[task.project, showWorkItem ? task.workItem : undefined].filter(Boolean).join(' / ')}
-        className={`mt-0.5 inline-flex h-5 shrink-0 items-center gap-1 whitespace-nowrap rounded-[var(--radius-pill)] px-1.5 text-[11px] font-medium transition-opacity hover:opacity-85 md:mt-0 ${
+        className={`mt-0.5 inline-flex h-[22px] shrink-0 items-center gap-1 whitespace-nowrap rounded-[var(--radius-pill)] px-2 text-[12px] font-medium transition-opacity hover:opacity-85 md:mt-0 ${
           showProject && pColor
             ? ''
             : 'border border-line/80 bg-surface-subtle/90 text-ink-secondary hover:border-line-strong hover:text-ink-primary'
@@ -82,15 +92,15 @@ export function TaskScopePrefixBadge({
             aria-hidden="true"
           />
         ) : (
-          <Layers className="h-2.5 w-2.5 shrink-0 opacity-75" aria-hidden="true" />
+          <Layers className="h-3 w-3 shrink-0 opacity-75" aria-hidden="true" />
         )}
-        {showProject && <span className="max-w-[78px] truncate">{task.project}</span>}
+        {showProject && <span className="max-w-[104px] truncate">{task.project}</span>}
         {showProject && showWorkItem && (
           <span className="opacity-45" aria-hidden="true">
             /
           </span>
         )}
-        {showWorkItem && <span className="max-w-[84px] truncate">{task.workItem}</span>}
+        {showWorkItem && <span className="max-w-[112px] truncate">{task.workItem}</span>}
       </button>
 
       {open && (
@@ -101,6 +111,9 @@ export function TaskScopePrefixBadge({
           onUpdateTask={onUpdateTask}
           onMouseEnter={handleMouseEnterPopover}
           onMouseLeave={scheduleClose}
+          onDraftSync={syncDraftState}
+          onConfirmAndClose={closeAndCommit}
+          onDiscardAndClose={closeAndDiscard}
         />
       )}
     </>

@@ -45,11 +45,11 @@
         },
         "status": {
           "type": "string",
-          "enum": ["todo", "in_progress", "done"]
+          "enum": ["todo", "in_progress", "blocked", "in_review", "done"]
         },
         "previousActiveStatus": {
           "type": "string",
-          "enum": ["todo", "in_progress"]
+          "enum": ["todo", "in_progress", "blocked", "in_review"]
         },
         "queueOrder": {
           "type": ["integer", "null"],

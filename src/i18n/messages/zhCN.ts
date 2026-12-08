@@ -60,6 +60,8 @@ export const zhCNMessages: MessageCatalog = {
       all: '全部',
       active: '未完成',
       in_progress: '进行中',
+      blocked: '阻塞',
+      in_review: '待验收',
       todo: '待开始',
       done: '已完成',
     },
@@ -71,6 +73,8 @@ export const zhCNMessages: MessageCatalog = {
   status: {
     todo: '待开始',
     in_progress: '进行中',
+    blocked: '阻塞',
+    in_review: '待验收',
     done: '已完成',
   },
   list: {
@@ -400,6 +404,7 @@ export const zhCNMessages: MessageCatalog = {
     viewToggleAria: '切换视图模式',
     viewSchedule: '按排期',
     viewGrouped: '里程碑',
+    viewBoard: '看板',
     pickerTitle: '设置所属里程碑（可选）',
     noWorkItem: '无里程碑（直挂项目下）',
     noWorkItemShort: '里程碑',
@@ -424,6 +429,10 @@ export const zhCNMessages: MessageCatalog = {
     quickOrganizeTitle: '快速分类：项目 / 里程碑',
     projectSectionLabel: '项目',
     workItemSectionLabel: '里程碑（可选）',
+    pendingApplyHint: '待确认 · 点空白处或确认生效',
+    idleOrganizeHint: '点选暂存，确认或点击他处后生效',
+    confirmMove: '确认',
+    cancelMove: '取消',
   },
   bulk: {
     toggleSelect: '多选',
@@ -438,5 +447,16 @@ export const zhCNMessages: MessageCatalog = {
     applyMove: (count) => `移动 ${count} 项`,
     movedToast: (count) => `已批量移动 ${count} 项任务`,
     doneButton: '完成',
+  },
+  board: {
+    ariaLabel: '按状态分列看板',
+    columnEmpty: '拖拽任务到此处',
+    addInColumn: '添加任务',
+    addPlaceholder: '输入简短任务标题，回车添加…',
+    statusMenuAria: '切换任务状态',
+    approve: '通过',
+    approveTitle: '验收通过并标记完成',
+    openDetails: '展开详情',
+    collapseDetails: '收起详情',
   },
 };

@@ -60,6 +60,8 @@ export const jaMessages: MessageCatalog = {
       all: 'すべて',
       active: '未完了',
       in_progress: '進行中',
+      blocked: 'ブロック中',
+      in_review: 'レビュー待ち',
       todo: '未着手',
       done: '完了',
     },
@@ -71,6 +73,8 @@ export const jaMessages: MessageCatalog = {
   status: {
     todo: '未着手',
     in_progress: '進行中',
+    blocked: 'ブロック中',
+    in_review: 'レビュー待ち',
     done: '完了',
   },
   list: {
@@ -400,6 +404,7 @@ export const jaMessages: MessageCatalog = {
     viewToggleAria: '表示モードを切り替え',
     viewSchedule: 'スケジュール',
     viewGrouped: 'マイルストーン',
+    viewBoard: 'ボード',
     pickerTitle: 'マイルストーンを設定（任意）',
     noWorkItem: 'マイルストーンなし（プロジェクト直下）',
     noWorkItemShort: 'マイルストーン',
@@ -425,6 +430,10 @@ export const jaMessages: MessageCatalog = {
     quickOrganizeTitle: 'プロジェクト / マイルストーンを素早く設定',
     projectSectionLabel: 'プロジェクト',
     workItemSectionLabel: 'マイルストーン（任意）',
+    pendingApplyHint: '保留中・外側クリックまたは確定で反映',
+    idleOrganizeHint: '選択は確定または外側クリックで反映されます',
+    confirmMove: '確定',
+    cancelMove: 'キャンセル',
   },
   bulk: {
     toggleSelect: '複数選択',
@@ -439,5 +448,16 @@ export const jaMessages: MessageCatalog = {
     applyMove: (count) => `${count} 件を移動`,
     movedToast: (count) => `${count} 件のタスクを移動しました`,
     doneButton: '完了',
+  },
+  board: {
+    ariaLabel: 'ステータス別カンバンボード',
+    columnEmpty: 'ここにタスクをドロップ',
+    addInColumn: 'タスクを追加',
+    addPlaceholder: '短いタスク名を入力して Enter…',
+    statusMenuAria: 'ステータスを変更',
+    approve: '承認',
+    approveTitle: 'レビュー承認して完了にする',
+    openDetails: '詳細を開く',
+    collapseDetails: '詳細を閉じる',
   },
 };

@@ -260,6 +260,7 @@ export async function logoutFromApi(overrideBaseUrl?: string): Promise<void> {
 export interface RemoteScheduleSnapshot {
   tasks: ScheduleTask[];
   dataFile: string | null;
+  latestSeq: number | null;
 }
 
 export async function fetchRemoteSchedule(): Promise<RemoteScheduleSnapshot | null> {
@@ -271,6 +272,7 @@ export async function fetchRemoteSchedule(): Promise<RemoteScheduleSnapshot | nu
     const payload = (await response.json()) as {
       tasks?: ScheduleTask[];
       dataFile?: string;
+      latestSeq?: number | null;
     };
     if (!Array.isArray(payload.tasks)) {
       return null;
@@ -278,6 +280,7 @@ export async function fetchRemoteSchedule(): Promise<RemoteScheduleSnapshot | nu
     return {
       tasks: payload.tasks,
       dataFile: typeof payload.dataFile === 'string' ? payload.dataFile : null,
+      latestSeq: typeof payload.latestSeq === 'number' ? payload.latestSeq : null,
     };
   } catch {
     return null;
@@ -373,7 +376,12 @@ export async function uploadAttachmentToApi(input: {
   }
 }
 
-export async function syncRemoteTasks(tasks: readonly ScheduleTask[]): Promise<boolean> {
+export interface SyncRemoteResult {
+  ok: boolean;
+  latestSeq: number | null;
+}
+
+export async function syncRemoteTasks(tasks: readonly ScheduleTask[]): Promise<SyncRemoteResult> {
   try {
     const response = await fetchWithTimeout('/api/v1/tasks/sync', {
       method: 'PUT',
@@ -383,9 +391,173 @@ export async function syncRemoteTasks(tasks: readonly ScheduleTask[]): Promise<b
       },
       body: JSON.stringify({ tasks }),
     });
-    return response.ok;
+    if (!response.ok) {
+      return { ok: false, latestSeq: null };
+    }
+    const payload = (await response.json().catch(() => ({}))) as { latestSeq?: number | null };
+    return {
+      ok: true,
+      latestSeq: typeof payload.latestSeq === 'number' ? payload.latestSeq : null,
+    };
   } catch {
-    return false;
+    return { ok: false, latestSeq: null };
+  }
+}
+
+export interface RemoteChangesSnapshot {
+  supported: boolean;
+  latestSeq: number | null;
+  checkedAt: string;
+  hasChanges: boolean;
+}
+
+export async function fetchRemoteChanges(
+  since: string | number,
+): Promise<RemoteChangesSnapshot | null> {
+  try {
+    const query = encodeURIComponent(String(since));
+    const response = await fetchWithTimeout(`/api/v1/changes?since=${query}`);
+    if (response.status === 404 || response.status === 405) {
+      return {
+        supported: false,
+        latestSeq: null,
+        checkedAt: new Date().toISOString(),
+        hasChanges: false,
+      };
+    }
+    if (!response.ok) {
+      return null;
+    }
+    const payload = (await response.json()) as {
+      latestSeq?: number | null;
+      checkedAt?: string;
+      hasChanges?: boolean;
+    };
+    return {
+      supported: true,
+      latestSeq: typeof payload.latestSeq === 'number' ? payload.latestSeq : null,
+      checkedAt: payload.checkedAt ?? new Date().toISOString(),
+      hasChanges: Boolean(payload.hasChanges),
+    };
+  } catch {
+    return null;
+  }
+}
+
+export interface ScheduleSseEvent {
+  event: string;
+  seq: number | null;
+  source?: string;
+  updatedAt?: string;
+}
+
+export type EventStreamConnectResult = 'ended' | 'unsupported' | 'unauthorized' | 'error';
+
+export async function connectScheduleEventStream(options: {
+  signal: AbortSignal;
+  onConnected?: (seq: number | null) => void;
+  onTasksChanged: (event: ScheduleSseEvent) => void;
+}): Promise<EventStreamConnectResult> {
+  const base = getConfiguredBackendUrl();
+  const token = getStoredAuthToken(base);
+  const headers = new Headers({ Accept: 'text/event-stream' });
+  if (token) {
+    headers.set('Authorization', `Bearer ${token}`);
+  }
+
+  let response: Response;
+  try {
+    response = await fetch(resolveApiEndpoint('/api/v1/events', base), {
+      method: 'GET',
+      headers,
+      credentials: base ? 'include' : 'same-origin',
+      cache: 'no-store',
+      signal: options.signal,
+    });
+  } catch {
+    return options.signal.aborted ? 'ended' : 'error';
+  }
+
+  if (response.status === 404 || response.status === 405) {
+    return 'unsupported';
+  }
+  if (response.status === 401 || response.status === 403) {
+    return 'unauthorized';
+  }
+  const contentType = response.headers.get('content-type') ?? '';
+  if (!response.ok || !contentType.includes('text/event-stream') || !response.body) {
+    return 'error';
+  }
+
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = '';
+  let currentEvent = 'message';
+  let dataLines: string[] = [];
+
+  const dispatchFrame = () => {
+    if (dataLines.length === 0) {
+      currentEvent = 'message';
+      return;
+    }
+    const rawData = dataLines.join('\n');
+    const eventName = currentEvent;
+    currentEvent = 'message';
+    dataLines = [];
+    try {
+      const parsed = JSON.parse(rawData) as {
+        seq?: number | null;
+        source?: string;
+        updatedAt?: string;
+      };
+      const seq = typeof parsed.seq === 'number' ? parsed.seq : null;
+      if (eventName === 'connected') {
+        options.onConnected?.(seq);
+      } else if (eventName === 'tasks_changed') {
+        options.onTasksChanged({
+          event: eventName,
+          seq,
+          source: parsed.source,
+          updatedAt: parsed.updatedAt,
+        });
+      }
+    } catch {
+      // Ignore malformed SSE JSON payload
+    }
+  };
+
+  try {
+    while (true) {
+      const { value, done } = await reader.read();
+      if (done) {
+        break;
+      }
+      buffer += decoder.decode(value, { stream: true });
+      let newlineIdx = buffer.indexOf('\n');
+      while (newlineIdx !== -1) {
+        const line = buffer.slice(0, newlineIdx).replace(/\r$/, '');
+        buffer = buffer.slice(newlineIdx + 1);
+        if (line === '') {
+          dispatchFrame();
+        } else if (!line.startsWith(':')) {
+          if (line.startsWith('event:')) {
+            currentEvent = line.slice(6).trim() || 'message';
+          } else if (line.startsWith('data:')) {
+            dataLines.push(line.slice(5).trimStart());
+          }
+        }
+        newlineIdx = buffer.indexOf('\n');
+      }
+    }
+    return 'ended';
+  } catch {
+    return options.signal.aborted ? 'ended' : 'error';
+  } finally {
+    try {
+      reader.releaseLock();
+    } catch {
+      // Ignore already-released reader
+    }
   }
 }
 

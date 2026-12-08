@@ -56,6 +56,7 @@ interface ScheduleHeaderProps {
     isSyncing: boolean;
     pendingCount: number;
     autoSync: boolean;
+    liveConnected: boolean;
   };
   authSummary: {
     showHeaderButton: boolean;
@@ -228,6 +229,12 @@ export function ScheduleHeader({
             className="relative inline-flex h-8 items-center gap-1 rounded-[var(--radius-control)] px-2 text-[var(--text-micro)] text-ink-muted transition-colors hover:bg-surface-hover hover:text-ink-primary active:scale-[0.97]"
           >
             <RefreshCw className={`h-3.5 w-3.5 ${syncSummary.isSyncing ? 'animate-spin' : ''}`} />
+            {syncSummary.liveConnected && syncSummary.pendingCount === 0 && (
+              <span
+                className="absolute right-1.5 top-1.5 h-1.5 w-1.5 rounded-full bg-done-fg"
+                aria-hidden="true"
+              />
+            )}
             {syncSummary.pendingCount > 0 && (
               <span className="inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-queue-bg px-1 font-mono text-[10px] font-semibold text-queue-fg">
                 {syncSummary.pendingCount}

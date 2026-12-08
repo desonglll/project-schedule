@@ -375,6 +375,7 @@ export interface MessageCatalog {
     viewToggleAria: string;
     viewSchedule: string;
     viewGrouped: string;
+    viewBoard: string;
     pickerTitle: string;
     noWorkItem: string;
     noWorkItemShort: string;
@@ -399,6 +400,10 @@ export interface MessageCatalog {
     quickOrganizeTitle: string;
     projectSectionLabel: string;
     workItemSectionLabel: string;
+    pendingApplyHint: string;
+    idleOrganizeHint: string;
+    confirmMove: string;
+    cancelMove: string;
   };
   bulk: {
     toggleSelect: string;
@@ -413,6 +418,17 @@ export interface MessageCatalog {
     applyMove: (count: number) => string;
     movedToast: (count: number) => string;
     doneButton: string;
+  };
+  board: {
+    ariaLabel: string;
+    columnEmpty: string;
+    addInColumn: string;
+    addPlaceholder: string;
+    statusMenuAria: string;
+    approve: string;
+    approveTitle: string;
+    openDetails: string;
+    collapseDetails: string;
   };
 }
 

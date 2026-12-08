@@ -25,12 +25,12 @@ export function buildOpenApiSpec(serverUrl: string = 'http://127.0.0.1:3456') {
       },
       status: {
         type: 'string',
-        enum: ['todo', 'in_progress', 'done'],
-        description: '任务状态：待开始 / 进行中 / 已完成',
+        enum: ['todo', 'in_progress', 'blocked', 'in_review', 'done'],
+        description: '任务状态：待开始 / 进行中 / 阻塞 / 待验收 / 已完成',
       },
       previousActiveStatus: {
         type: 'string',
-        enum: ['todo', 'in_progress'],
+        enum: ['todo', 'in_progress', 'blocked', 'in_review'],
         description: '完成前的活跃状态，取消完成时自动恢复',
       },
       queueOrder: {
@@ -243,6 +243,22 @@ export function buildOpenApiSpec(serverUrl: string = 'http://127.0.0.1:3456') {
           },
         },
       },
+      '/api/v1/events': {
+        get: {
+          operationId: 'streamTaskEvents',
+          summary: '订阅实时变更事件流（Server-Sent Events），任一端修改任务时即时推送',
+          responses: {
+            '200': {
+              description: 'SSE 事件流（event: connected / tasks_changed）',
+              content: {
+                'text/event-stream': {
+                  schema: { type: 'string' },
+                },
+              },
+            },
+          },
+        },
+      },
       '/api/v1/attachments': {
         post: {
           operationId: 'uploadAttachment',
@@ -306,12 +322,18 @@ export function buildOpenApiSpec(serverUrl: string = 'http://127.0.0.1:3456') {
             {
               name: 'filter',
               in: 'query',
-              schema: { type: 'string', enum: ['all', 'active', 'in_progress', 'todo', 'done'] },
+              schema: {
+                type: 'string',
+                enum: ['all', 'active', 'in_progress', 'blocked', 'in_review', 'todo', 'done'],
+              },
             },
             {
               name: 'status',
               in: 'query',
-              schema: { type: 'string', enum: ['todo', 'in_progress', 'done'] },
+              schema: {
+                type: 'string',
+                enum: ['todo', 'in_progress', 'blocked', 'in_review', 'done'],
+              },
             },
             {
               name: 'queued',
@@ -377,7 +399,11 @@ export function buildOpenApiSpec(serverUrl: string = 'http://127.0.0.1:3456') {
                         '可选（不传默认当天 YYYY-MM-DD）；支持 ISO 8601 时间（2026-12-08T18:00+08:00 / 2026-12-08T18:00）、日期（2026-12-08）或相对时间（+30m / +2h / +3d）',
                       example: '+2h',
                     },
-                    status: { type: 'string', enum: ['todo', 'in_progress'], default: 'todo' },
+                    status: {
+                      type: 'string',
+                      enum: ['todo', 'in_progress', 'blocked', 'in_review'],
+                      default: 'todo',
+                    },
                     project: { type: 'string', description: '可选所属项目' },
                     milestone: {
                       type: 'string',
@@ -478,7 +504,10 @@ export function buildOpenApiSpec(serverUrl: string = 'http://127.0.0.1:3456') {
                   properties: {
                     title: { type: 'string', minLength: 1 },
                     deadline: { type: 'string', example: '+4h' },
-                    status: { type: 'string', enum: ['todo', 'in_progress', 'done'] },
+                    status: {
+                      type: 'string',
+                      enum: ['todo', 'in_progress', 'blocked', 'in_review', 'done'],
+                    },
                     project: { type: ['string', 'null'] },
                     milestone: { type: ['string', 'null'] },
                     workItem: { type: ['string', 'null'] },
@@ -532,7 +561,18 @@ export function buildOpenApiSpec(serverUrl: string = 'http://127.0.0.1:3456') {
                 schema: {
                   type: 'object',
                   required: ['status'],
-                  properties: { status: { type: 'string', enum: ['todo', 'in_progress', 'done'] } },
+                  properties: {
+                    status: {
+                      type: 'string',
+                      enum: ['todo', 'in_progress', 'blocked', 'in_review', 'done'],
+                    },
+                    note: { type: 'string', description: '可选状态变更说明（追加到任务详情日志）' },
+                    ifUnmodifiedSince: {
+                      type: 'string',
+                      description:
+                        '乐观锁 updatedAt，防止覆盖人工修改（冲突返回 409 CONFLICT_MODIFIED）',
+                    },
+                  },
                 },
               },
             },

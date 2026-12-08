@@ -14,6 +14,7 @@ import { FileTaskStore, inspectDataFileLocation } from '../server/fileStore.ts';
 import { startScheduleServer } from '../server/index.ts';
 import { buildOpenApiSpec } from '../server/openapi.ts';
 import { ScheduleService, type ScheduleStats, ServiceError } from '../server/service.ts';
+import { handleAiCliCommand } from './aiCommands.ts';
 import { handleAuthCliCommand, callRemoteApi as rawCallRemoteApi } from './authCommands.ts';
 import { resolveRemoteConnection } from './authStore.ts';
 import {
@@ -86,6 +87,10 @@ export async function runCli(
         title: { type: 'string', short: 't' },
         details: { type: 'string' },
         desc: { type: 'string' },
+        note: { type: 'string' },
+        since: { type: 'string' },
+        'if-unmodified-since': { type: 'string' },
+        'todo-only': { type: 'boolean' },
         jump: { type: 'boolean', short: 'j' },
         position: { type: 'string', short: 'p' },
         out: { type: 'string', short: 'o' },
@@ -295,6 +300,20 @@ export async function runCli(
       return 0;
     }
 
+    if (
+      await handleAiCliCommand({
+        command,
+        positionals,
+        values: values as Record<string, string | boolean | undefined>,
+        apiUrl: runtime.apiUrl,
+        service,
+        callRemoteApi: (endpoint, init) => callRemoteApi(runtime.apiUrl ?? '', endpoint, init),
+        emit,
+      })
+    ) {
+      return 0;
+    }
+
     switch (command) {
       case 'list': {
         const filter =
@@ -361,7 +380,9 @@ export async function runCli(
         const deadline =
           typeof values.deadline === 'string' ? values.deadline : formatLocalIsoDate();
         const status =
-          typeof values.status === 'string' ? (values.status as 'todo' | 'in_progress') : undefined;
+          typeof values.status === 'string'
+            ? (values.status as 'todo' | 'in_progress' | 'blocked' | 'in_review')
+            : undefined;
         const project = typeof values.project === 'string' ? values.project : undefined;
         const workItem =
           typeof values.milestone === 'string'
@@ -502,6 +523,12 @@ export async function runCli(
               ? values.desc
               : undefined;
         const hasDetailsFlag = rawDetails !== undefined;
+        const appendNote =
+          typeof values.note === 'string' ? values.note.trim() || undefined : undefined;
+        const ifUnmodifiedSince =
+          typeof values['if-unmodified-since'] === 'string'
+            ? values['if-unmodified-since'].trim() || undefined
+            : undefined;
         const patch = {
           title: typeof values.title === 'string' ? values.title : undefined,
           deadline: typeof values.deadline === 'string' ? values.deadline : undefined,
@@ -509,6 +536,8 @@ export async function runCli(
           project: hasProjectFlag ? (values.project as string).trim() || null : undefined,
           workItem: hasWorkItemFlag ? rawWorkItem.trim() || null : undefined,
           details: hasDetailsFlag ? rawDetails : undefined,
+          appendNote,
+          ifUnmodifiedSince,
         };
         if (
           !patch.title &&
@@ -516,11 +545,12 @@ export async function runCli(
           !patch.status &&
           !hasProjectFlag &&
           !hasWorkItemFlag &&
-          !hasDetailsFlag
+          !hasDetailsFlag &&
+          !appendNote
         ) {
           throw new ServiceError(
             'MISSING_ARGUMENT',
-            'Specify at least one of --title, --deadline, --status, --project, --milestone, or --details',
+            'Specify at least one of --title, --deadline, --status, --project, --milestone, --details, or --note',
             400,
           );
         }
@@ -539,23 +569,37 @@ export async function runCli(
 
       case 'status': {
         const id = requireArg(positionals[1], 'id');
-        const status = requireArg(positionals[2], 'status (todo|in_progress|done)') as TaskStatus;
-        if (status !== 'todo' && status !== 'in_progress' && status !== 'done') {
+        const status = requireArg(
+          positionals[2],
+          'status (todo|in_progress|blocked|in_review|done)',
+        ) as TaskStatus;
+        if (
+          status !== 'todo' &&
+          status !== 'in_progress' &&
+          status !== 'blocked' &&
+          status !== 'in_review' &&
+          status !== 'done'
+        ) {
           throw new ServiceError(
             'VALIDATION_ERROR',
-            'Status must be todo, in_progress, or done',
+            'Status must be todo, in_progress, blocked, in_review, or done',
             400,
           );
         }
+        const note = typeof values.note === 'string' ? values.note.trim() || undefined : undefined;
+        const ifUnmodifiedSince =
+          typeof values['if-unmodified-since'] === 'string'
+            ? values['if-unmodified-since'].trim() || undefined
+            : undefined;
         const task = runtime.apiUrl
           ? (
               await callRemoteApi<{ task: ScheduleTask }>(
                 runtime.apiUrl,
                 `/api/v1/tasks/${encodeURIComponent(id)}/status`,
-                { method: 'POST', body: JSON.stringify({ status }) },
+                { method: 'POST', body: JSON.stringify({ status, note, ifUnmodifiedSince }) },
               )
             ).task
-          : await service.setTaskStatus(id, status);
+          : await service.setTaskStatus(id, status, { note, ifUnmodifiedSince });
         emit({ task }, `Status updated: ${formatTaskLine(task)}`);
         return 0;
       }
@@ -564,6 +608,11 @@ export async function runCli(
       case 'reopen':
       case 'toggle': {
         const id = requireArg(positionals[1], 'id');
+        const note = typeof values.note === 'string' ? values.note.trim() || undefined : undefined;
+        const ifUnmodifiedSince =
+          typeof values['if-unmodified-since'] === 'string'
+            ? values['if-unmodified-since'].trim() || undefined
+            : undefined;
         let task: ScheduleTask;
         if (command === 'done') {
           task = runtime.apiUrl
@@ -571,10 +620,13 @@ export async function runCli(
                 await callRemoteApi<{ task: ScheduleTask }>(
                   runtime.apiUrl,
                   `/api/v1/tasks/${encodeURIComponent(id)}/status`,
-                  { method: 'POST', body: JSON.stringify({ status: 'done' }) },
+                  {
+                    method: 'POST',
+                    body: JSON.stringify({ status: 'done', note, ifUnmodifiedSince }),
+                  },
                 )
               ).task
-            : await service.setTaskStatus(id, 'done');
+            : await service.setTaskStatus(id, 'done', { note, ifUnmodifiedSince });
         } else {
           task = runtime.apiUrl
             ? (

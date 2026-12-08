@@ -50,6 +50,7 @@ export function TaskDetailPanel({ task, onUpdateTask }: TaskDetailPanelProps) {
   const imageInputRef = useRef<HTMLInputElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const saveTimerRef = useRef<number | null>(null);
+  const rawTextareaFocusedRef = useRef(false);
   const latestMarkdownRef = useRef(task.details ?? '');
   const latestAttachmentsRef = useRef<TaskAttachment[]>(task.attachments ?? []);
   latestAttachmentsRef.current = task.attachments ?? [];
@@ -182,12 +183,15 @@ export function TaskDetailPanel({ task, onUpdateTask }: TaskDetailPanelProps) {
     if (incoming.trim() === latestMarkdownRef.current.trim()) {
       return;
     }
+    if (sourceMode && rawTextareaFocusedRef.current) {
+      return;
+    }
     latestMarkdownRef.current = incoming;
     setRawDraft(incoming);
     if (editor && !editor.isFocused) {
       editor.commands.setContent(markdownToEditorHtml(incoming), { emitUpdate: false });
     }
-  }, [editor, task.details]);
+  }, [editor, sourceMode, task.details]);
 
   useEffect(() => {
     return () => {
@@ -312,7 +316,13 @@ export function TaskDetailPanel({ task, onUpdateTask }: TaskDetailPanelProps) {
                 setRawDraft(next);
                 scheduleSave(next);
               }}
-              onBlur={() => flushSave(rawDraft)}
+              onFocus={() => {
+                rawTextareaFocusedRef.current = true;
+              }}
+              onBlur={() => {
+                rawTextareaFocusedRef.current = false;
+                flushSave(rawDraft);
+              }}
               placeholder={t.details.sourcePlaceholder}
               rows={3}
               className="w-full resize-y bg-transparent font-mono text-[var(--text-caption)] leading-relaxed text-ink-primary placeholder:text-ink-muted/75 focus:outline-none"
