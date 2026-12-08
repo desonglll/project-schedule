@@ -21,8 +21,10 @@ function tCtx() {
 }
 
 export async function copyTaskTitleAction(task: ScheduleTask): Promise<void> {
-  const { showNotice } = useTaskStore.getState();
-  const ok = await copyTextToClipboard(task.title.trim());
+  const { tasks, showNotice } = useTaskStore.getState();
+  const { bundle } = collectShareTaskBundle([task], tasks);
+  const text = formatShareTitlesOnly({ tasks: bundle }, { includeSubtasks: true });
+  const ok = await copyTextToClipboard(text);
   showNotice(ok ? tCtx().copiedTitleToast : tCtx().copyFailedToast, ok ? 'success' : 'warning');
 }
 
@@ -32,7 +34,7 @@ export async function copyMultipleTaskTitlesAction(taskIds: readonly string[]): 
   const selected = tasks.filter((t) => idSet.has(t.id));
   if (selected.length === 0) return;
   const { roots, bundle } = collectShareTaskBundle(selected, tasks);
-  const text = formatShareTitlesOnly({ tasks: bundle });
+  const text = formatShareTitlesOnly({ tasks: bundle }, { includeSubtasks: true });
   const ok = await copyTextToClipboard(text);
   showNotice(
     ok ? tCtx().copiedTitlesToast(roots.length) : tCtx().copyFailedToast,
@@ -54,7 +56,8 @@ export async function copyMilestoneTitlesAction(
     return true;
   });
   if (matching.length === 0) return;
-  const text = formatShareTitlesOnly({ tasks: matching });
+  const { bundle } = collectShareTaskBundle(matching, tasks);
+  const text = formatShareTitlesOnly({ tasks: bundle }, { includeSubtasks: true });
   const ok = await copyTextToClipboard(text);
   showNotice(
     ok ? tCtx().copiedTitlesToast(matching.length) : tCtx().copyFailedToast,
@@ -69,7 +72,8 @@ export async function copyProjectTitlesAction(project: string): Promise<void> {
     (t) => !t.parentId && (t.project ?? '').trim().toLowerCase() === normProject,
   );
   if (matching.length === 0) return;
-  const text = formatShareTitlesOnly({ tasks: matching });
+  const { bundle } = collectShareTaskBundle(matching, tasks);
+  const text = formatShareTitlesOnly({ tasks: bundle }, { includeSubtasks: true });
   const ok = await copyTextToClipboard(text);
   showNotice(
     ok ? tCtx().copiedTitlesToast(matching.length) : tCtx().copyFailedToast,

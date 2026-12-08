@@ -86,7 +86,7 @@ export function ShareExportModal() {
   const plainText = useMemo(() => {
     if (!snapshot) return '';
     if (titlesOnly) {
-      return formatShareTitlesOnly(snapshot);
+      return formatShareTitlesOnly(snapshot, { includeSubtasks });
     }
     return formatSharePlainText(snapshot, {
       includeSubtasks,
@@ -289,20 +289,20 @@ export function ShareExportModal() {
                   <span>{t.share.titlesOnlyMode}</span>
                 </label>
               )}
+              <label className="inline-flex cursor-pointer items-center gap-1.5">
+                <input
+                  type="checkbox"
+                  checked={includeSubtasks}
+                  onChange={(e) => {
+                    setIncludeSubtasks(e.target.checked);
+                    setShareUrl(null);
+                  }}
+                  className="h-3.5 w-3.5 accent-accent"
+                />
+                <span>{t.share.includeSubtasks}</span>
+              </label>
               {!(tab === 'text' && titlesOnly) && (
                 <>
-                  <label className="inline-flex cursor-pointer items-center gap-1.5">
-                    <input
-                      type="checkbox"
-                      checked={includeSubtasks}
-                      onChange={(e) => {
-                        setIncludeSubtasks(e.target.checked);
-                        setShareUrl(null);
-                      }}
-                      className="h-3.5 w-3.5 accent-accent"
-                    />
-                    <span>{t.share.includeSubtasks}</span>
-                  </label>
                   <label className="inline-flex cursor-pointer items-center gap-1.5">
                     <input
                       type="checkbox"

@@ -125,6 +125,15 @@ describe('shareFormat domain', () => {
     expect(compactMd).not.toMatch(/^##\s/m);
 
     const titlesOnly = formatShareTitlesOnly({ tasks: bundle });
-    expect(titlesOnly).toBe('Finish SQLite migration\nCold start recovery engine');
+    expect(titlesOnly).toBe(
+      '- [x] Finish SQLite migration\n- [ ] Cold start recovery engine\n  - [ ] Persist provider_session_id',
+    );
+    const titlesWithoutSubtasks = formatShareTitlesOnly(
+      { tasks: bundle },
+      { includeSubtasks: false },
+    );
+    expect(titlesWithoutSubtasks).toBe(
+      '- [x] Finish SQLite migration\n- [ ] Cold start recovery engine',
+    );
   });
 });

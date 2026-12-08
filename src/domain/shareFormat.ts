@@ -442,14 +442,35 @@ export function formatShareCleanMarkdown(
 }
 
 /**
- * Format tasks as pure title lines only (one title per line, zero metadata/symbols/details).
+ * Format tasks (and optionally their child subtasks) as clean Markdown checkboxes
+ * with titles only (`- [ ] Title` / `- [x] Title`, subtasks indented by 2 spaces).
  */
-export function formatShareTitlesOnly(snapshot: Pick<ShareSnapshotPayload, 'tasks'>): string {
+export function formatShareTitlesOnly(
+  snapshot: Pick<ShareSnapshotPayload, 'tasks'>,
+  options: { includeSubtasks?: boolean } = {},
+): string {
+  const { includeSubtasks = true } = options;
   const allTasks = snapshot.tasks;
   const taskIds = new Set(allTasks.map((t) => t.id));
   const roots = allTasks.filter((t) => !t.parentId || !taskIds.has(t.parentId));
-  return roots
-    .map((t) => t.title.trim())
-    .filter(Boolean)
-    .join('\n');
+  const lines: string[] = [];
+
+  for (const root of roots) {
+    const title = root.title.trim();
+    if (!title) continue;
+    const check = isTaskCompleted(root) ? 'x' : ' ';
+    lines.push(`- [${check}] ${title}`);
+
+    if (includeSubtasks) {
+      const children = getChildTasks(allTasks, root.id);
+      for (const child of children) {
+        const childTitle = child.title.trim();
+        if (!childTitle) continue;
+        const childCheck = isTaskCompleted(child) ? 'x' : ' ';
+        lines.push(`  - [${childCheck}] ${childTitle}`);
+      }
+    }
+  }
+
+  return lines.join('\n');
 }
