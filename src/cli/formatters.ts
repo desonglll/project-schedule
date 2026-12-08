@@ -197,24 +197,50 @@ Project Schedule is a calm human+AI execution hub built on 4 principles:
 
 Canonical 4-Level Hierarchy:
   Project        (-P / --project)    Top-level product, repository, or workstream
-    └─ Milestone (-M / --milestone)  Optional phase, version, or feature group (tracks done/total)
+    └─ Milestone (-M / --milestone)  Optional phase, version, or feature group (tracks done/total & AI skills)
          └─ Task                     Executable deliverable with deadline, status & queue rank
-              └─ Subtask             Atomic checklist step inside a task (no independent deadline)
+              └─ Subtask             First-class child task (5-state, Markdown details, optional deadline; max 1 level)
 
-Naming & Numbering Conventions (CRITICAL):
-  - Project:
-      Short canonical name or code-prefixed name: e.g. "MinuteX", "P1-MinuteX", "Infra".
-      NEVER repeat the project name inside task titles.
-  - Milestone:
-      Carry phase / milestone numbering HERE: "M<n> <Topic>" (e.g. "M1 Auth", "M2 Audio", "v1.8 Release").
-      Omit -M for ad-hoc bugs/chores so they hang directly under the Project (Project -> Task -> Subtask).
-  - Task:
-      Keep titles SHORT and scannable (verb-first, ~4-10 words, NO redundant "minutex:" or "M2-1" prefixes!).
-      Put detailed context, acceptance criteria, and execution plans in --details (Markdown):
-        GOOD: sch add "Fix Safari audio clipping" -P MinuteX -M "M2 Audio" --details "## Plan\\n- Clamp PCM buffer\\n- Add test"
-        BAD:  sch add "minutex: [M2-1] Fix Safari audio waveform clipping when buffer overflows and add unit tests"
-  - Subtask:
-      Short, binary-verifiable steps managed via \`sch subtask add/done <id> ...\`.
+================================================================================
+TODO QUALITY & ANTI-NOISE STANDARD (GTD + INVEST + LINEAR METHOD)
+================================================================================
+A calm board stays trustworthy ONLY when every task represents real, trackable
+value. NEVER turn the schedule into a mechanical activity log ("ticket noise").
+
+1. WHEN NOT TO CREATE A TODO (GTD Two-Minute Rule & Anti-Noise Gate):
+   - Trivial chores (< 2-5 min) with no independent review or handoff value:
+     JUST DO IT IMMEDIATELY — do NOT create a task (or subtask)!
+     Examples to NEVER log as todos:
+       * Reading/searching files, checking git status, adding an import
+       * Fixing a typo, tweaking padding, renaming a local variable
+       * Running format/lint/typecheck/tests or committing (these are verification
+         steps of the parent task; record results via \`sch note <id>\`, not todos)
+   - Speculative "maybe someday" ideas or distant keystroke-level plans:
+     Do NOT hoard them in the active schedule; keep plans scoped to the active milestone.
+   - 3-Question Litmus Test (create a Task ONLY if >= 2 are YES):
+       (a) Does it deliver a verifiable outcome (behavior change, bug fix, decision, artifact)?
+       (b) Would a human care to track, reprioritize, review, or verify it on the board?
+       (c) Does it require multi-step effort (> ~10-15 min) OR cross a session/handoff boundary?
+
+2. RIGHT-SIZED GRANULARITY (Goldilocks + INVEST):
+   - Too big (> 1-2 days, or vague noun like "Build auth" / "Refactor backend"):
+       Split into independent, deliverable Tasks under a Milestone (-M).
+   - Cohesive single deliverable with 2-6 distinct checkpoints (e.g. one PR/feature):
+       Create ONE Task + Subtasks (\`--parent\` / \`sch subtask add\`).
+       NEVER split one feature into 5 micro-tasks ("Add button", "Wire click", "Run tests").
+   - Check INVEST before creating: Independent · Negotiable · Valuable · Estimable · Small · Testable.
+
+3. ANATOMY OF A HIGH-SIGNAL TODO (GTD Next Action + Linear Method):
+   - Naming & Hierarchy:
+       * Project (-P):   Short canonical name ("MinuteX", "jwork"). NEVER repeat in task titles.
+       * Milestone (-M): Phase/version lives HERE ("M1 Auth", "M3 Cold Start"). Omit -M for ad-hoc work.
+       * Task title:     Imperative verb-first outcome, ~4-10 words, NO "[M2-1]" or project prefix:
+           GOOD: "Persist provider_session_id on cold start"
+           BAD:  "jwork: [M3-1] Add column to sqlite and run tests"
+   - Details (--details Markdown — 3 crisp pillars for non-trivial tasks):
+       * Why  (Context): 1-2 lines on the problem or user/system value.
+       * What (Scope):   Key interfaces, constraints, or explicit non-goals.
+       * Done (Verify):  Objective, testable acceptance criterion (test/command/UX check).
 
 ================================================================================
 AUTONOMOUS AI EXECUTION LOOP (RECOMMENDED WORKFLOW)
