@@ -119,7 +119,19 @@ export const jaMessages: MessageCatalog = {
     deleteTitle: 'タスクを削除（元に戻せます）',
   },
   details: {
-    placeholder: 'メモを追加…',
+    placeholder: '背景・受け入れ条件・メモを追加…',
+    notesLabel: '背景・メモ',
+    planLabel: '実行プラン (Plan)',
+    planEmptyHint: 'AI 開発向けの詳細な実装計画・変更ファイル・検証手順',
+    planPlaceholder:
+      'AI 開発用の詳細な実行プランを記述（設計方針・対象ファイル・実装ステップ・検証コマンド）…',
+    planSourcePlaceholder: 'Markdown で実行プランを記述…',
+    planInsertTemplate: 'テンプレート',
+    planTemplate:
+      '## 目的と範囲\n- \n\n## 変更対象ファイル\n- \n\n## 実装ステップ\n- [ ] \n\n## 検証方法\n- ',
+    planCopy: 'コピー',
+    planCopied: 'コピー済',
+    hasPlanTitle: '実行プランあり',
     bold: '太字',
     italic: '斜体',
     code: 'インラインコード',
@@ -379,6 +391,7 @@ export const jaMessages: MessageCatalog = {
       project: 'プロジェクト',
       workItem: 'マイルストーン',
       details: '詳細',
+      plan: 'プラン',
       subtasks: 'サブタスク',
       attachments: '添付',
       skills: 'Skills',

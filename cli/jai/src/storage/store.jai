@@ -209,6 +209,12 @@ append_task_json :: (sb: *String_Builder, t: Schedule_Task, indent: string) {
         append(sb, ",\n");
     }
 
+    if t.has_plan && t.plan.count > 0 {
+        print_to_builder(sb, "%  \"plan\": ", indent);
+        json_append_escaped_string(sb, t.plan);
+        append(sb, ",\n");
+    }
+
     if t.subtasks.count > 0 {
         print_to_builder(sb, "%  \"subtasks\": [\n", indent);
         sub_indent := sprint("%    ", indent);
@@ -316,6 +322,12 @@ parse_task_from_json :: (v: *Json_Value, now_ms: s64, tz_offset_min: s64) -> Sch
     if det && det.kind == .STRING && det.string_value.count > 0 {
         t.has_details = true;
         t.details = det.string_value;
+    }
+
+    pl := json_get(v, "plan");
+    if pl && pl.kind == .STRING && pl.string_value.count > 0 {
+        t.has_plan = true;
+        t.plan = pl.string_value;
     }
 
     subs := json_get(v, "subtasks");

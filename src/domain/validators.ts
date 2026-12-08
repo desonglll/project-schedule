@@ -166,6 +166,7 @@ export function parseScheduleTask(input: unknown): ParseResult<ScheduleTask> {
     project,
     workItem,
     details,
+    plan,
     subtasks,
     attachments,
     skills,
@@ -211,6 +212,9 @@ export function parseScheduleTask(input: unknown): ParseResult<ScheduleTask> {
   }
   if (details !== undefined && typeof details !== 'string') {
     return { ok: false, error: 'Invalid details' };
+  }
+  if (plan !== undefined && typeof plan !== 'string') {
+    return { ok: false, error: 'Invalid plan' };
   }
 
   let parsedSubtasks: TaskSubtask[] | undefined;
@@ -258,6 +262,9 @@ export function parseScheduleTask(input: unknown): ParseResult<ScheduleTask> {
   }
   if (details !== undefined) {
     task.details = details;
+  }
+  if (plan !== undefined) {
+    task.plan = plan;
   }
   if (parsedSubtasks !== undefined) {
     task.subtasks = parsedSubtasks;

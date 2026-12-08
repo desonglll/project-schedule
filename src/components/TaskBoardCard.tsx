@@ -1,5 +1,5 @@
 import { useDraggable } from '@dnd-kit/core';
-import { Check, CheckSquare, FileText, GripVertical, Paperclip } from 'lucide-react';
+import { Check, CheckSquare, ClipboardList, FileText, GripVertical, Paperclip } from 'lucide-react';
 import { memo, useRef } from 'react';
 import { describeDeadline } from '@/domain/deadline';
 import {
@@ -85,6 +85,7 @@ function BoardCardSurface({
   const deadlineMeta = describeDeadline(task.deadline, now, locale);
   const subtaskProgress = getSubtaskProgress(task, allTasks);
   const hasDetails = Boolean(task.details?.trim());
+  const hasPlan = Boolean(task.plan?.trim());
   const attachmentCount = task.attachments?.length ?? 0;
 
   const deadlineTone = completed
@@ -253,6 +254,11 @@ function BoardCardSurface({
             </span>
           )}
           {hasDetails && <FileText className="h-3 w-3 shrink-0 text-ink-muted" />}
+          {hasPlan && (
+            <span title={t.details.hasPlanTitle} className="inline-flex shrink-0 text-accent">
+              <ClipboardList className="h-3 w-3" />
+            </span>
+          )}
           {attachmentCount > 0 && (
             <span className="inline-flex shrink-0 items-center gap-0.5 text-ink-muted tabular-nums">
               <Paperclip className="h-3 w-3" />

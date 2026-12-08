@@ -101,6 +101,7 @@ interface RawTaskRow {
   project: string | null;
   work_item: string | null;
   details: string | null;
+  plan: string | null;
   subtasks_json: string | null;
   attachments_json: string | null;
   skills_json: string | null;
@@ -179,6 +180,7 @@ function rowToScheduleTask(row: RawTaskRow): ScheduleTask {
     ...(row.project ? { project: row.project } : {}),
     ...(row.work_item ? { workItem: row.work_item } : {}),
     ...(row.details ? { details: row.details } : {}),
+    ...(row.plan ? { plan: row.plan } : {}),
     ...(subtasks && subtasks.length > 0 ? { subtasks } : {}),
     ...(attachments && attachments.length > 0 ? { attachments } : {}),
     ...(skills && skills.length > 0 ? { skills } : {}),
@@ -234,6 +236,7 @@ export class SqliteScheduleStore {
         project TEXT,
         work_item TEXT,
         details TEXT,
+        plan TEXT,
         subtasks_json TEXT,
         attachments_json TEXT,
         skills_json TEXT,
@@ -307,6 +310,9 @@ export class SqliteScheduleStore {
     }
     if (!cols.some((c) => c.name === 'skill_mode')) {
       this.db.exec('ALTER TABLE tasks ADD COLUMN skill_mode TEXT');
+    }
+    if (!cols.some((c) => c.name === 'plan')) {
+      this.db.exec('ALTER TABLE tasks ADD COLUMN plan TEXT');
     }
   }
 
@@ -450,7 +456,7 @@ export class SqliteScheduleStore {
     const rows = this.db
       .prepare(
         `SELECT id, title, deadline, status, previous_active_status, queue_order,
-                parent_id, project, work_item, details, subtasks_json, attachments_json,
+                parent_id, project, work_item, details, plan, subtasks_json, attachments_json,
                 skills_json, skill_rules, skill_mode, created_at, updated_at, completed_at
          FROM tasks
          WHERE user_id = ?`,
@@ -543,9 +549,9 @@ export class SqliteScheduleStore {
       const insert = this.db.prepare(
         `INSERT INTO tasks (
           id, user_id, title, deadline, status, previous_active_status, queue_order,
-          parent_id, project, work_item, details, subtasks_json, attachments_json,
+          parent_id, project, work_item, details, plan, subtasks_json, attachments_json,
           skills_json, skill_rules, skill_mode, created_at, updated_at, completed_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       );
       for (const task of normalized) {
         insert.run(
@@ -560,6 +566,7 @@ export class SqliteScheduleStore {
           task.project ?? null,
           task.workItem ?? null,
           task.details ?? null,
+          task.plan ?? null,
           task.subtasks && task.subtasks.length > 0 ? JSON.stringify(task.subtasks) : null,
           task.attachments && task.attachments.length > 0 ? JSON.stringify(task.attachments) : null,
           task.skills && task.skills.length > 0 ? JSON.stringify(task.skills) : null,

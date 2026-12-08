@@ -13,6 +13,7 @@ export interface TaskFieldDelta {
     | 'project'
     | 'workItem'
     | 'details'
+    | 'plan'
     | 'subtasks'
     | 'attachments'
     | 'skills';
@@ -133,6 +134,13 @@ function diffTaskFields(before: ScheduleTask, after: ScheduleTask): TaskFieldDel
       field: 'details',
       before: before.details ? `${before.details.length} chars` : 'empty',
       after: after.details ? `${after.details.length} chars` : 'empty',
+    });
+  }
+  if ((before.plan ?? '') !== (after.plan ?? '')) {
+    fields.push({
+      field: 'plan',
+      before: before.plan ? `${before.plan.length} chars` : 'empty',
+      after: after.plan ? `${after.plan.length} chars` : 'empty',
     });
   }
   if (serializeSubtasksForCompare(before) !== serializeSubtasksForCompare(after)) {

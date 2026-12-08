@@ -119,7 +119,19 @@ export const enMessages: MessageCatalog = {
     deleteTitle: 'Delete task (undoable)',
   },
   details: {
-    placeholder: 'Add notes…',
+    placeholder: 'Add context, acceptance criteria, or notes…',
+    notesLabel: 'Notes & Context',
+    planLabel: 'Execution Plan',
+    planEmptyHint: 'Detailed AI dev plan, file scope & verification steps',
+    planPlaceholder:
+      'Write the detailed AI development plan (architecture, files to touch, steps, verification)…',
+    planSourcePlaceholder: 'Write Markdown execution plan…',
+    planInsertTemplate: 'Template',
+    planTemplate:
+      '## Goal & Scope\n- \n\n## Files to Touch\n- \n\n## Implementation Steps\n- [ ] \n\n## Verification\n- ',
+    planCopy: 'Copy',
+    planCopied: 'Copied',
+    hasPlanTitle: 'Has execution plan',
     bold: 'Bold',
     italic: 'Italic',
     code: 'Inline code',
@@ -383,6 +395,7 @@ export const enMessages: MessageCatalog = {
       project: 'Project',
       workItem: 'Milestone',
       details: 'Details',
+      plan: 'Plan',
       subtasks: 'Subtasks',
       attachments: 'Attachments',
       skills: 'Skills',

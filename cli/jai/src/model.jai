@@ -48,6 +48,8 @@ Schedule_Task :: struct {
     work_item:              string;
     has_details:            bool;
     details:                string;
+    has_plan:               bool;
+    plan:                   string;
     subtasks:               [..] Task_Subtask;
     attachments:            [..] Task_Attachment;
     created_at:             string;

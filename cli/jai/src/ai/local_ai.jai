@@ -53,7 +53,9 @@ handle_local_ai_command :: (
             append(*sb, "}\n}\n");
             write_string(builder_to_string(*sb));
         } else if idx >= 0 {
-            print("Next: %\nUpdated: %\n", format_task_line(scoped[idx], now_ms, tz_offset_min), scoped[idx].updated_at);
+            print("Next: %\n", format_task_line(scoped[idx], now_ms, tz_offset_min));
+            if scoped[idx].plan.count > 0 print("Plan:\n%\n", scoped[idx].plan);
+            print("Updated: %\n", scoped[idx].updated_at);
         } else {
             print("No actionable tasks (blocked: %, in_review: %).\n", blk_cnt, rev_cnt);
         }
@@ -167,6 +169,8 @@ handle_local_ai_command :: (
                 work_item = parent_wi,
                 has_details = opts.has_details && trim(opts.details).count > 0,
                 details = trim(opts.details),
+                has_plan = opts.has_plan && trim(opts.plan).count > 0,
+                plan = trim(opts.plan),
                 created_at = now_iso,
                 updated_at = now_iso,
             };
@@ -303,6 +307,7 @@ handle_local_ai_command :: (
             if !has_wi || trim(wi_str).count == 0 wi_str, has_wi = json_get_string(it, "workItem");
             wi_clean := ifx has_wi && trim(wi_str).count > 0 then trim(wi_str) else trim(opts.work_item);
             det_str, has_det := json_get_string(it, "details");
+            plan_str, has_pl := json_get_string(it, "plan");
 
             new_id := generate_task_id();
             nt := Schedule_Task.{
@@ -319,6 +324,8 @@ handle_local_ai_command :: (
                 work_item = wi_clean,
                 has_details = has_det && trim(det_str).count > 0,
                 details = trim(det_str),
+                has_plan = has_pl && trim(plan_str).count > 0,
+                plan = trim(plan_str),
                 created_at = now_iso,
                 updated_at = now_iso,
             };
@@ -330,6 +337,7 @@ handle_local_ai_command :: (
                 for sv: subs_val.array_values {
                     sub_title := "";
                     sub_det := "";
+                    sub_plan := "";
                     sub_dl := norm_dl;
                     sub_st := Task_Status.TODO;
                     if sv && sv.kind == .STRING {
@@ -339,6 +347,8 @@ handle_local_ai_command :: (
                         sub_title = trim(st_raw);
                         sd_raw, has_sd := json_get_string(sv, "details");
                         if has_sd sub_det = trim(sd_raw);
+                        sp_raw, has_sp := json_get_string(sv, "plan");
+                        if has_sp sub_plan = trim(sp_raw);
                         sdl_raw, has_sdl := json_get_string(sv, "deadline");
                         if has_sdl && trim(sdl_raw).count > 0 {
                             sdl_ok: bool;
@@ -369,6 +379,8 @@ handle_local_ai_command :: (
                         work_item = wi_clean,
                         has_details = sub_det.count > 0,
                         details = sub_det,
+                        has_plan = sub_plan.count > 0,
+                        plan = sub_plan,
                         created_at = now_iso,
                         updated_at = now_iso,
                     };

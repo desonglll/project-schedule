@@ -143,6 +143,17 @@ export function PublicShareView({ shareId }: PublicShareViewProps) {
           </div>
         )}
 
+        {includeDetails && task.plan?.trim() && (
+          <div className="space-y-1 rounded-[var(--radius-control)] border border-line/70 bg-surface-subtle/40 px-3 py-2">
+            <div className="text-[11px] font-semibold uppercase tracking-wide text-accent">
+              {t.details.planLabel}
+            </div>
+            <div className="whitespace-pre-wrap text-[13px] leading-relaxed text-ink-secondary">
+              {stripMarkdownForChat(task.plan)}
+            </div>
+          </div>
+        )}
+
         {children.length > 0 && (
           <ul className="space-y-1.5 border-t border-line/60 pt-2.5">
             {children.map((child) => {

@@ -73,6 +73,7 @@ export interface CreateSubtaskDraftInput {
   deadline?: string;
   status?: ActiveTaskStatus;
   details?: string;
+  plan?: string;
   skills?: SkillRef[];
   skillRules?: string;
   skillMode?: TaskSkillMode;
@@ -86,6 +87,7 @@ export interface SubtaskMutationInput {
   op: 'add' | 'done' | 'undone' | 'toggle' | 'rm';
   title?: string;
   details?: string;
+  plan?: string;
   deadline?: string;
   status?: ActiveTaskStatus;
   target?: string;
@@ -288,6 +290,7 @@ export class ScheduleService {
           project: input.project ?? resolvedParent?.project,
           workItem: input.workItem ?? resolvedParent?.workItem,
           details: input.details,
+          plan: input.plan,
           attachments: input.attachments,
           skills: input.skills,
           skillRules: input.skillRules,
@@ -330,6 +333,7 @@ export class ScheduleService {
             project: created.project,
             workItem: created.workItem,
             details: draft.details,
+            plan: draft.plan,
             skills: draft.skills,
             skillRules: draft.skillRules,
             skillMode: draft.skillMode,
@@ -526,6 +530,7 @@ export class ScheduleService {
       project?: string | null;
       workItem?: string | null;
       details?: string;
+      plan?: string;
       appendNote?: string;
       subtasks?: ScheduleTask['subtasks'];
       attachments?: ScheduleTask['attachments'];
@@ -583,6 +588,7 @@ export class ScheduleService {
           project: inheritedProject,
           workItem: inheritedWorkItem,
           details: patch.details,
+          plan: patch.plan,
           subtasks: patch.subtasks,
           attachments: patch.attachments,
           skills: patch.skills,
@@ -692,6 +698,7 @@ export class ScheduleService {
             project: parent.project,
             workItem: parent.workItem,
             details: input.details,
+            plan: input.plan,
           },
           now,
         );

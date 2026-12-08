@@ -117,6 +117,16 @@ export interface MessageCatalog {
   };
   details: {
     placeholder: string;
+    notesLabel: string;
+    planLabel: string;
+    planEmptyHint: string;
+    planPlaceholder: string;
+    planSourcePlaceholder: string;
+    planInsertTemplate: string;
+    planTemplate: string;
+    planCopy: string;
+    planCopied: string;
+    hasPlanTitle: string;
     bold: string;
     italic: string;
     code: string;
@@ -349,6 +359,7 @@ export interface MessageCatalog {
       | 'project'
       | 'workItem'
       | 'details'
+      | 'plan'
       | 'subtasks'
       | 'attachments'
       | 'skills',

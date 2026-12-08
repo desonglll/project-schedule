@@ -67,8 +67,10 @@ export interface ScheduleTask {
   project?: string;
   /** Optional parent work item / group name under a project (e.g. "Auth", "Billing") */
   workItem?: string;
-  /** Optional rich task details stored as standard Markdown */
+  /** Optional rich task details (context, acceptance criteria, notes) stored as standard Markdown */
   details?: string;
+  /** Optional detailed AI development execution plan (architecture, file changes, steps, verification) stored as Markdown */
+  plan?: string;
   /** @deprecated Legacy embedded checklist subtasks; automatically migrated to child ScheduleTasks with parentId */
   subtasks?: TaskSubtask[];
   /** Optional image or file attachments associated with this task */
@@ -93,6 +95,7 @@ export interface CreateTaskInput {
   project?: string;
   workItem?: string;
   details?: string;
+  plan?: string;
   subtasks?: TaskSubtask[];
   attachments?: TaskAttachment[];
   skills?: SkillRef[];
@@ -107,6 +110,7 @@ export interface UpdateTaskPatch {
   project?: string | null;
   workItem?: string | null;
   details?: string;
+  plan?: string;
   subtasks?: TaskSubtask[];
   attachments?: TaskAttachment[];
   skills?: SkillRef[] | null;
@@ -391,6 +395,7 @@ export function createScheduleTask(
   const project = normalizeProjectName(input.project);
   const workItem = normalizeWorkItemName(input.workItem);
   const details = normalizeDetails(input.details);
+  const plan = normalizeDetails(input.plan);
   const subtasks = normalizeSubtasks(input.subtasks);
   const attachments = normalizeAttachments(input.attachments);
   const skills = input.skills !== undefined ? normalizeSkillRefList(input.skills) : undefined;
@@ -408,6 +413,7 @@ export function createScheduleTask(
     ...(project !== undefined ? { project } : {}),
     ...(workItem !== undefined ? { workItem } : {}),
     ...(details !== undefined ? { details } : {}),
+    ...(plan !== undefined ? { plan } : {}),
     ...(subtasks !== undefined ? { subtasks } : {}),
     ...(attachments !== undefined ? { attachments } : {}),
     ...(skills && skills.length > 0 ? { skills } : {}),
@@ -440,6 +446,7 @@ export function applyTaskPatch(
   const nextWorkItem =
     patch.workItem !== undefined ? normalizeWorkItemName(patch.workItem) : task.workItem;
   const nextDetails = patch.details !== undefined ? normalizeDetails(patch.details) : task.details;
+  const nextPlan = patch.plan !== undefined ? normalizeDetails(patch.plan) : task.plan;
   const nextSubtasks =
     patch.subtasks !== undefined ? normalizeSubtasks(patch.subtasks) : task.subtasks;
   const nextAttachments =
@@ -465,6 +472,7 @@ export function applyTaskPatch(
   const sameProject = nextProject === task.project;
   const sameWorkItem = nextWorkItem === task.workItem;
   const sameDetails = nextDetails === task.details;
+  const samePlan = nextPlan === task.plan;
   const sameSubtasks =
     patch.subtasks === undefined ||
     JSON.stringify(nextSubtasks ?? []) === JSON.stringify(task.subtasks ?? []);
@@ -484,6 +492,7 @@ export function applyTaskPatch(
     sameProject &&
     sameWorkItem &&
     sameDetails &&
+    samePlan &&
     sameSubtasks &&
     sameAttachments &&
     sameSkills &&
@@ -519,6 +528,11 @@ export function applyTaskPatch(
     nextTask.details = nextDetails;
   } else {
     delete nextTask.details;
+  }
+  if (nextPlan !== undefined) {
+    nextTask.plan = nextPlan;
+  } else {
+    delete nextTask.plan;
   }
   if (nextSubtasks !== undefined) {
     nextTask.subtasks = nextSubtasks;

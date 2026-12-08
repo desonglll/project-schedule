@@ -141,6 +141,11 @@ handle_task_http_routes :: (
                 new_task.has_details = true;
                 new_task.details = trim(det_str);
             }
+            plan_str, plan_ok := json_get_string(root, "plan");
+            if plan_ok && trim(plan_str).count > 0 {
+                new_task.has_plan = true;
+                new_task.plan = trim(plan_str);
+            }
             subs_val := json_get(root, "subtasks");
             if subs_val new_task.subtasks = parse_subtasks_from_json(subs_val);
             atts_val := json_get(root, "attachments");
@@ -286,6 +291,13 @@ handle_task_http_routes :: (
                     trimmed_det := trim(det_val.string_value);
                     target.has_details = trimmed_det.count > 0;
                     target.details = trimmed_det;
+                    target.updated_at = now_iso;
+                }
+                plan_val := json_get(root, "plan");
+                if plan_val && plan_val.kind == .STRING {
+                    trimmed_plan := trim(plan_val.string_value);
+                    target.has_plan = trimmed_plan.count > 0;
+                    target.plan = trimmed_plan;
                     target.updated_at = now_iso;
                 }
                 subs_val := json_get(root, "subtasks");

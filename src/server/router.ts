@@ -118,6 +118,9 @@ function parseChildTaskDrafts(input: unknown): {
     if (raw.details !== undefined && typeof raw.details !== 'string') {
       throw new ServiceError('VALIDATION_ERROR', 'subtask details must be a string', 400);
     }
+    if (raw.plan !== undefined && typeof raw.plan !== 'string') {
+      throw new ServiceError('VALIDATION_ERROR', 'subtask plan must be a string', 400);
+    }
     if (raw.skills !== undefined && !Array.isArray(raw.skills)) {
       throw new ServiceError('VALIDATION_ERROR', 'subtask skills must be an array', 400);
     }
@@ -144,6 +147,7 @@ function parseChildTaskDrafts(input: unknown): {
       deadline: typeof raw.deadline === 'string' ? raw.deadline : undefined,
       status: raw.status as ActiveTaskStatus | undefined,
       details: typeof raw.details === 'string' ? raw.details : undefined,
+      plan: typeof raw.plan === 'string' ? raw.plan : undefined,
       skills: Array.isArray(raw.skills) ? normalizeSkillRefList(raw.skills) : undefined,
       skillRules:
         typeof raw.skillRules === 'string' ? normalizeSkillRules(raw.skillRules) : undefined,
@@ -184,6 +188,9 @@ function parseCreateTaskBody(input: unknown): CreateTaskServiceInput {
   if (obj.details !== undefined && typeof obj.details !== 'string') {
     throw new ServiceError('VALIDATION_ERROR', 'details 必须是字符串', 400);
   }
+  if (obj.plan !== undefined && typeof obj.plan !== 'string') {
+    throw new ServiceError('VALIDATION_ERROR', 'plan 必须是字符串', 400);
+  }
   let subtasks: TaskSubtask[] | undefined;
   let childTasks: CreateSubtaskDraftInput[] | undefined;
   if (obj.subtasks !== undefined) {
@@ -221,6 +228,7 @@ function parseCreateTaskBody(input: unknown): CreateTaskServiceInput {
     project: typeof obj.project === 'string' ? obj.project : undefined,
     workItem: typeof rawWorkItem === 'string' ? rawWorkItem : undefined,
     details: obj.details,
+    plan: obj.plan,
     subtasks,
     childTasks,
     attachments,
@@ -350,6 +358,7 @@ function parseUpdateTaskBody(
   project?: string | null;
   workItem?: string | null;
   details?: string;
+  plan?: string;
   appendNote?: string;
   subtasks?: TaskSubtask[];
   attachments?: TaskAttachment[];
@@ -388,6 +397,9 @@ function parseUpdateTaskBody(
   }
   if (obj.details !== undefined && typeof obj.details !== 'string') {
     throw new ServiceError('VALIDATION_ERROR', 'details 必须是字符串', 400);
+  }
+  if (obj.plan !== undefined && typeof obj.plan !== 'string') {
+    throw new ServiceError('VALIDATION_ERROR', 'plan 必须是字符串', 400);
   }
   const rawNote = obj.appendNote !== undefined ? obj.appendNote : obj.note;
   if (rawNote !== undefined && typeof rawNote !== 'string') {
@@ -446,6 +458,7 @@ function parseUpdateTaskBody(
     obj.project === undefined &&
     rawWorkItem === undefined &&
     obj.details === undefined &&
+    obj.plan === undefined &&
     rawNote === undefined &&
     subtasks === undefined &&
     attachments === undefined &&
@@ -455,7 +468,7 @@ function parseUpdateTaskBody(
   ) {
     throw new ServiceError(
       'VALIDATION_ERROR',
-      'At least one field to update is required (title / deadline / status / parentId / project / milestone / details / note / subtasks / attachments / skills / skillRules / skillMode)',
+      'At least one field to update is required (title / deadline / status / parentId / project / milestone / details / plan / note / subtasks / attachments / skills / skillRules / skillMode)',
       400,
     );
   }
@@ -467,6 +480,7 @@ function parseUpdateTaskBody(
     project: obj.project as string | null | undefined,
     workItem: rawWorkItem as string | null | undefined,
     details: obj.details as string | undefined,
+    plan: obj.plan as string | undefined,
     appendNote: typeof rawNote === 'string' ? rawNote : undefined,
     subtasks,
     attachments,
@@ -539,6 +553,7 @@ function parseSubtaskMutationBody(
   op: 'add' | 'done' | 'undone' | 'toggle' | 'rm';
   title?: string;
   details?: string;
+  plan?: string;
   deadline?: string;
   status?: ActiveTaskStatus;
   target?: string;
@@ -564,6 +579,7 @@ function parseSubtaskMutationBody(
     op,
     title: typeof obj.title === 'string' ? obj.title : undefined,
     details: typeof obj.details === 'string' ? obj.details : undefined,
+    plan: typeof obj.plan === 'string' ? obj.plan : undefined,
     deadline: typeof obj.deadline === 'string' ? obj.deadline : undefined,
     status: obj.status as ActiveTaskStatus | undefined,
     target:

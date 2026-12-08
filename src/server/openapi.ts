@@ -53,7 +53,12 @@ export function buildOpenApiSpec(serverUrl: string = 'http://127.0.0.1:3456') {
       },
       details: {
         type: 'string',
-        description: '任务 Markdown 详情（支持 WYSIWYG 编辑、图片与子待办）',
+        description: '任务背景说明、验收标准与进展备注（Markdown）',
+      },
+      plan: {
+        type: 'string',
+        description:
+          '面向 AI 开发的详细执行计划（架构决策、改动文件、实施步骤与验证清单，Markdown）',
       },
       subtasks: {
         type: 'array',
@@ -415,6 +420,14 @@ export function buildOpenApiSpec(serverUrl: string = 'http://127.0.0.1:3456') {
                       description: '可选所属里程碑（与 workItem 等价，建议格式 M1 Auth）',
                     },
                     workItem: { type: 'string', description: 'milestone 字段兼容别名' },
+                    details: {
+                      type: 'string',
+                      description: '可选任务背景说明/验收标准（Markdown）',
+                    },
+                    plan: {
+                      type: 'string',
+                      description: '可选面向 AI 开发的详细执行计划（Markdown）',
+                    },
                     jumpToFront: {
                       type: 'boolean',
                       default: false,
@@ -516,6 +529,8 @@ export function buildOpenApiSpec(serverUrl: string = 'http://127.0.0.1:3456') {
                     project: { type: ['string', 'null'] },
                     milestone: { type: ['string', 'null'] },
                     workItem: { type: ['string', 'null'] },
+                    details: { type: 'string' },
+                    plan: { type: 'string', description: '详细执行计划（传空字符串清空）' },
                   },
                 },
               },

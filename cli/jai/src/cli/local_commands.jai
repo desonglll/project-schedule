@@ -71,8 +71,8 @@ handle_edit_task :: (
     now_ms: s64,
     tz_offset_min: s64,
 ) {
-    if opts.title.count == 0 && !opts.has_deadline && opts.status.count == 0 && !opts.has_parent && !opts.has_project && !opts.has_work_item && !opts.has_details && trim(opts.note).count == 0 {
-        emit_error_and_exit("MISSING_ARGUMENT", "Specify at least one of --title, --deadline, --status, --parent, --project, --milestone, --details, or --note", opts.json);
+    if opts.title.count == 0 && !opts.has_deadline && opts.status.count == 0 && !opts.has_parent && !opts.has_project && !opts.has_work_item && !opts.has_details && !opts.has_plan && trim(opts.note).count == 0 {
+        emit_error_and_exit("MISSING_ARGUMENT", "Specify at least one of --title, --deadline, --status, --parent, --project, --milestone, --details, --plan/--plan-file, or --note", opts.json);
     }
     tasks := read_tasks_from_file(loc.data_file, now_ms, tz_offset_min, loc.source, opts.json);
     idx := resolve_or_exit(tasks, id, opts.json);
@@ -129,6 +129,12 @@ handle_edit_task :: (
         d := trim(opts.details);
         target.has_details = d.count > 0;
         target.details = d;
+        target.updated_at = now_iso;
+    }
+    if opts.has_plan {
+        pl := trim(opts.plan);
+        target.has_plan = pl.count > 0;
+        target.plan = pl;
         target.updated_at = now_iso;
     }
     if trim(opts.note).count > 0 {
@@ -280,6 +286,7 @@ handle_local_task_command :: (
         proj_clean := ifx opts.has_project then trim(opts.project) else parent_project;
         wi_clean := ifx opts.has_work_item then trim(opts.work_item) else parent_work_item;
         det_clean := trim(opts.details);
+        plan_clean := trim(opts.plan);
         new_task := Schedule_Task.{
             id = new_id,
             title = title,
@@ -296,6 +303,8 @@ handle_local_task_command :: (
             work_item = wi_clean,
             has_details = opts.has_details && det_clean.count > 0,
             details = det_clean,
+            has_plan = opts.has_plan && plan_clean.count > 0,
+            plan = plan_clean,
             created_at = now_iso,
             updated_at = now_iso,
             has_completed_at = false,
@@ -310,12 +319,16 @@ handle_local_task_command :: (
         return true;
     }
 
-    if cmd == "get" {
+    if cmd == "get" || cmd == "show" {
         if opts.positionals.count < 2 emit_error_and_exit("MISSING_ARGUMENT", "Missing required argument: id", opts.json);
         tasks := read_tasks_from_file(data_file, now_ms, tz_offset_min, loc.source, opts.json);
         idx := resolve_or_exit(tasks, opts.positionals[1], opts.json);
         if opts.json print("%\n", encode_single_task_envelope("task", tasks[idx]));
-        else print("%\n", format_task_line(tasks[idx], now_ms, tz_offset_min));
+        else {
+            print("%\n", format_task_line(tasks[idx], now_ms, tz_offset_min));
+            if tasks[idx].details.count > 0 print("Details:\n%\n", tasks[idx].details);
+            if tasks[idx].plan.count > 0 print("Plan:\n%\n", tasks[idx].plan);
+        }
         return true;
     }
 

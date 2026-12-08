@@ -8,6 +8,7 @@ import {
   Bold,
   Code,
   FileCode2,
+  FileText,
   Heading2,
   ImagePlus,
   Italic,
@@ -30,6 +31,7 @@ import { useTaskStore } from '@/store/useTaskStore';
 import { ProjectPicker } from './ProjectPicker';
 import { SubtaskList } from './SubtaskList';
 import { TaskAttachmentStrip } from './TaskAttachmentStrip';
+import { TaskPlanSection } from './TaskPlanSection';
 import { TaskSkillsSection } from './TaskSkillsSection';
 import { WorkItemPicker } from './WorkItemPicker';
 
@@ -333,6 +335,12 @@ export function TaskDetailPanel({
 
         {/* 2. Borderless Things / Linear-style WYSIWYG Markdown Notes */}
         <div className={`group/notes ${isNestedSubtask ? '' : 'border-t border-line/55 pt-2.5'}`}>
+          {!isNestedSubtask && (
+            <div className="mb-1.5 flex items-center gap-1.5 text-[11px] font-medium text-ink-muted">
+              <FileText className="h-3 w-3 shrink-0" />
+              <span>{t.details.notesLabel}</span>
+            </div>
+          )}
           {sourceMode ? (
             <textarea
               value={rawDraft}
@@ -488,6 +496,9 @@ export function TaskDetailPanel({
             </div>
           </div>
         </div>
+
+        {/* 2.5. Dedicated AI Development Execution Plan module */}
+        <TaskPlanSection task={task} onUpdateTask={onUpdateTask} />
 
         {/* 3. Attachments strip (shown only when attachments exist) */}
         <TaskAttachmentStrip attachments={attachments} onRemove={handleRemoveAttachment} />

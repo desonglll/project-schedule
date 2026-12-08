@@ -176,6 +176,7 @@ function parsePlanInputs(
             deadline: typeof sObj.deadline === 'string' ? sObj.deadline : undefined,
             status: sObj.status as ActiveTaskStatus | undefined,
             details: typeof sObj.details === 'string' ? sObj.details : undefined,
+            plan: typeof sObj.plan === 'string' ? sObj.plan : undefined,
           });
         } else {
           throw new ServiceError(
@@ -196,6 +197,7 @@ function parsePlanInputs(
     const deadline = typeof obj.deadline === 'string' ? obj.deadline : undefined;
     const jumpToFront = typeof obj.jumpToFront === 'boolean' ? obj.jumpToFront : undefined;
     const details = typeof obj.details === 'string' ? obj.details : undefined;
+    const plan = typeof obj.plan === 'string' ? obj.plan : undefined;
     const skills = Array.isArray(obj.skills) ? normalizeSkillRefList(obj.skills) : undefined;
     const skillRules =
       typeof obj.skillRules === 'string' ? normalizeSkillRules(obj.skillRules) : undefined;
@@ -210,6 +212,7 @@ function parsePlanInputs(
       project,
       workItem,
       details,
+      plan,
       childTasks,
       skills,
       skillRules,
@@ -225,6 +228,7 @@ function parsePlanInputs(
       ...(project !== undefined ? { project } : {}),
       ...(workItem !== undefined ? { workItem } : {}),
       ...(details !== undefined ? { details } : {}),
+      ...(plan !== undefined ? { plan } : {}),
       ...(childTasks && childTasks.length > 0 ? { subtasks: childTasks } : {}),
       ...(skills && skills.length > 0 ? { skills } : {}),
       ...(skillRules !== undefined ? { skillRules } : {}),
@@ -296,6 +300,7 @@ export async function handleAiCliCommand(ctx: AiCliContext): Promise<boolean> {
         ? [
             `Next: ${formatTaskLine(res.task)}`,
             ...(skillsBlock ? [skillsBlock] : []),
+            ...(res.task.plan ? [`Plan:\n${res.task.plan}`] : []),
             `Cursor: seq=${res.cursor.revisionSeq ?? 'local'} updatedAt=${res.cursor.updatedAt ?? ''}`,
           ].join('\n')
         : `No actionable tasks (blocked: ${res.counts.blocked}, in_review: ${res.counts.inReview}).`;
@@ -319,6 +324,7 @@ export async function handleAiCliCommand(ctx: AiCliContext): Promise<boolean> {
       ? [
           `Next: ${formatTaskLine(res.task)}`,
           ...(skillsBlock ? [skillsBlock] : []),
+          ...(res.task.plan ? [`Plan:\n${res.task.plan}`] : []),
           `Updated: ${res.task.updatedAt}`,
         ].join('\n')
       : `No actionable tasks (blocked: ${res.counts.blocked}, in_review: ${res.counts.inReview}).`;
@@ -584,6 +590,10 @@ export async function handleAiCliCommand(ctx: AiCliContext): Promise<boolean> {
         : typeof values.desc === 'string'
           ? values.desc
           : undefined;
+    let rawPlan = typeof values.plan === 'string' ? values.plan : undefined;
+    if (typeof values['plan-file'] === 'string' && values['plan-file'].trim()) {
+      rawPlan = await readFile(path.resolve(values['plan-file'].trim()), 'utf8');
+    }
     const deadline = typeof values.deadline === 'string' ? values.deadline : undefined;
     const rawStatus =
       typeof values.status === 'string' && isActiveTaskStatus(values.status)
@@ -595,6 +605,7 @@ export async function handleAiCliCommand(ctx: AiCliContext): Promise<boolean> {
             op,
             title: arg,
             ...(rawDetails !== undefined ? { details: rawDetails } : {}),
+            ...(rawPlan !== undefined ? { plan: rawPlan } : {}),
             ...(deadline !== undefined ? { deadline } : {}),
             ...(rawStatus !== undefined ? { status: rawStatus } : {}),
             ifUnmodifiedSince,

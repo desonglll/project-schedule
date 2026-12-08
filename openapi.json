@@ -7,7 +7,7 @@
   },
   "servers": [
     {
-      "url": "http://127.0.0.1:3456",
+      "url": "https://todo.sd-machine.online",
       "description": "Local Schedule API Server"
     }
   ],
@@ -412,6 +412,14 @@
                     "type": "string",
                     "description": "milestone 字段兼容别名"
                   },
+                  "details": {
+                    "type": "string",
+                    "description": "可选任务背景说明/验收标准（Markdown）"
+                  },
+                  "plan": {
+                    "type": "string",
+                    "description": "可选面向 AI 开发的详细执行计划（Markdown）"
+                  },
                   "jumpToFront": {
                     "type": "boolean",
                     "default": false,
@@ -564,6 +572,13 @@
                   },
                   "workItem": {
                     "type": ["string", "null"]
+                  },
+                  "details": {
+                    "type": "string"
+                  },
+                  "plan": {
+                    "type": "string",
+                    "description": "详细执行计划（传空字符串清空）"
                   }
                 }
               }
@@ -848,7 +863,11 @@
           },
           "details": {
             "type": "string",
-            "description": "任务 Markdown 详情（支持 WYSIWYG 编辑、图片与子待办）"
+            "description": "任务背景说明、验收标准与进展备注（Markdown）"
+          },
+          "plan": {
+            "type": "string",
+            "description": "面向 AI 开发的详细执行计划（架构决策、改动文件、实施步骤与验证清单，Markdown）"
           },
           "subtasks": {
             "type": "array",

@@ -93,6 +93,10 @@ export function formatTaskAsMarkdown(
   if (task.details?.trim()) {
     lines.push(indentLines(task.details, '  '));
   }
+  if (task.plan?.trim()) {
+    lines.push('  **Plan:**');
+    lines.push(indentLines(task.plan, '  '));
+  }
 
   const children = getChildTasks(allTasks, task.id);
   for (const child of children) {

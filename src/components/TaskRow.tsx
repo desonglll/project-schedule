@@ -2,7 +2,7 @@ import { type DraggableAttributes, useDraggable, useDroppable } from '@dnd-kit/c
 import type { SyntheticListenerMap } from '@dnd-kit/core/dist/hooks/utilities';
 import { useSortable } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
-import { CheckSquare, FileText, GripVertical, Paperclip } from 'lucide-react';
+import { CheckSquare, ClipboardList, FileText, GripVertical, Paperclip } from 'lucide-react';
 import {
   type CSSProperties,
   type KeyboardEvent,
@@ -171,9 +171,10 @@ function TaskRowBody({
   const inProgress = task.status === 'in_progress';
   const isDragging = drag?.isDragging ?? false;
   const hasDetails = Boolean(task.details?.trim());
+  const hasPlan = Boolean(task.plan?.trim());
   const attachmentCount = task.attachments?.length ?? 0;
   const subtaskProgress = getSubtaskProgress(task, allTasks);
-  const hasRichContent = hasDetails || attachmentCount > 0 || subtaskProgress.total > 0;
+  const hasRichContent = hasDetails || hasPlan || attachmentCount > 0 || subtaskProgress.total > 0;
 
   const setCombinedRef = useCallback(
     (node: HTMLLIElement | null) => {
@@ -505,6 +506,14 @@ function TaskRowBody({
                         </span>
                       )}
                       {hasDetails && <FileText className="h-3 w-3" />}
+                      {hasPlan && (
+                        <span
+                          title={t.details.hasPlanTitle}
+                          className="inline-flex items-center text-accent"
+                        >
+                          <ClipboardList className="h-3 w-3" />
+                        </span>
+                      )}
                       {attachmentCount > 0 && (
                         <span className="inline-flex items-center gap-0.5 tabular-nums">
                           <Paperclip className="h-3 w-3" />

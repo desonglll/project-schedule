@@ -110,6 +110,10 @@ handle_remote_task_command :: (
             append(*body_sb, ",\"details\":");
             json_append_escaped_string(*body_sb, trim(opts.details));
         }
+        if opts.has_plan && trim(opts.plan).count > 0 {
+            append(*body_sb, ",\"plan\":");
+            json_append_escaped_string(*body_sb, trim(opts.plan));
+        }
         if opts.has_skills && opts.skills.count > 0 {
             append(*body_sb, ",\"skills\":");
             append_skill_list_json(*body_sb, opts.skills);
@@ -142,14 +146,15 @@ handle_remote_task_command :: (
             print("%\n", format_task_line(task, now_ms, tz_offset_min));
             print_effective_skills_from_envelope(resp);
             if task.details.count > 0 print("Details:\n%\n", task.details);
+            if task.plan.count > 0 print("Plan:\n%\n", task.plan);
         } else print("%\n", resp);
         return true;
     }
 
     if cmd == "edit" {
         if opts.positionals.count < 2 emit_error_and_exit("MISSING_ARGUMENT", "Missing required argument: id", opts.json);
-        if opts.title.count == 0 && !opts.has_deadline && opts.status.count == 0 && !opts.has_parent && !opts.has_project && !opts.has_work_item && !opts.has_details && trim(opts.note).count == 0 && !opts.has_skills && !opts.has_skill_rules && !opts.has_skill_mode {
-            emit_error_and_exit("MISSING_ARGUMENT", "Specify at least one of --title, --deadline, --status, --parent, --project, --milestone, --details, --note, --skill/--skills, --skill-rules, or --skill-mode", opts.json);
+        if opts.title.count == 0 && !opts.has_deadline && opts.status.count == 0 && !opts.has_parent && !opts.has_project && !opts.has_work_item && !opts.has_details && !opts.has_plan && trim(opts.note).count == 0 && !opts.has_skills && !opts.has_skill_rules && !opts.has_skill_mode {
+            emit_error_and_exit("MISSING_ARGUMENT", "Specify at least one of --title, --deadline, --status, --parent, --project, --milestone, --details, --plan/--plan-file, --note, --skill/--skills, --skill-rules, or --skill-mode", opts.json);
         }
         body_sb: String_Builder;
         append(*body_sb, "{");
@@ -196,6 +201,12 @@ handle_remote_task_command :: (
             if !first append(*body_sb, ",");
             append(*body_sb, "\"details\":");
             json_append_escaped_string(*body_sb, trim(opts.details));
+            first = false;
+        }
+        if opts.has_plan {
+            if !first append(*body_sb, ",");
+            append(*body_sb, "\"plan\":");
+            json_append_escaped_string(*body_sb, trim(opts.plan));
             first = false;
         }
         if trim(opts.note).count > 0 {

@@ -71,6 +71,7 @@ handle_remote_ai_command :: (
         if ok {
             print("Next: %\n", format_task_line(task, now_ms, tz_offset_min));
             print_effective_skills_from_envelope(resp);
+            if task.plan.count > 0 print("Plan:\n%\n", task.plan);
             print("Updated: %\n", task.updated_at);
         } else print("No actionable tasks.\n");
         return true;
@@ -157,6 +158,10 @@ handle_remote_ai_command :: (
             if opts.has_details && trim(opts.details).count > 0 {
                 append(*body_sb, ",\"details\":");
                 json_append_escaped_string(*body_sb, trim(opts.details));
+            }
+            if opts.has_plan && trim(opts.plan).count > 0 {
+                append(*body_sb, ",\"plan\":");
+                json_append_escaped_string(*body_sb, trim(opts.plan));
             }
             if opts.has_deadline && trim(opts.deadline).count > 0 {
                 append(*body_sb, ",\"deadline\":");

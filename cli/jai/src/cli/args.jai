@@ -37,6 +37,8 @@ Cli_Options :: struct {
     work_item:      string;
     has_details:    bool;
     details:        string;
+    has_plan:       bool;
+    plan:           string;
     note:           string;
     has_skills:     bool;
     skills:         [..] string;
@@ -145,6 +147,18 @@ parse_cli_args :: (raw_args: [] string) -> Cli_Options {
             i += 1;
             opts.has_details = true;
             opts.details = raw_args[i];
+        } else if arg == "--plan" && i + 1 < raw_args.count {
+            i += 1;
+            opts.has_plan = true;
+            opts.plan = raw_args[i];
+        } else if arg == "--plan-file" && i + 1 < raw_args.count {
+            i += 1;
+            file_text, ok := read_entire_file(raw_args[i]);
+            if !ok {
+                emit_error_and_exit("IO_ERROR", sprint("Failed to read plan file: %", raw_args[i]), opts.json);
+            }
+            opts.has_plan = true;
+            opts.plan = file_text;
         } else if arg == "--note" && i + 1 < raw_args.count {
             i += 1; opts.note = raw_args[i];
         } else if arg == "--skill" && i + 1 < raw_args.count {

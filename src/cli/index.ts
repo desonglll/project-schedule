@@ -95,6 +95,8 @@ export async function runCli(
         title: { type: 'string', short: 't' },
         details: { type: 'string' },
         desc: { type: 'string' },
+        plan: { type: 'string' },
+        'plan-file': { type: 'string' },
         note: { type: 'string' },
         skill: { type: 'string', multiple: true },
         skills: { type: 'string' },
@@ -429,6 +431,10 @@ export async function runCli(
             : typeof values.desc === 'string'
               ? values.desc
               : undefined;
+        let plan = typeof values.plan === 'string' ? values.plan : undefined;
+        if (typeof values['plan-file'] === 'string' && values['plan-file'].trim()) {
+          plan = await readFile(path.resolve(values['plan-file'].trim()), 'utf8');
+        }
         const jumpToFront = Boolean(values.jump);
 
         const { hasSkillsFlag, skills } = extractSkillFlags(values);
@@ -449,6 +455,7 @@ export async function runCli(
                   project,
                   workItem,
                   details,
+                  ...(plan !== undefined ? { plan } : {}),
                   jumpToFront,
                   ...(hasSkillsFlag ? { skills } : {}),
                   ...(skillRules !== undefined ? { skillRules } : {}),
@@ -464,6 +471,7 @@ export async function runCli(
               project,
               workItem,
               details,
+              plan,
               jumpToFront,
               ...(hasSkillsFlag ? { skills } : {}),
               ...(skillRules !== undefined ? { skillRules } : {}),
@@ -494,6 +502,7 @@ export async function runCli(
         const lines = [formatTaskLine(task)];
         if (skillsBlock) lines.push(skillsBlock);
         if (task.details) lines.push(`Details:\n${task.details}`);
+        if (task.plan) lines.push(`Plan:\n${task.plan}`);
         emit({ task, effectiveSkills }, lines.join('\n'));
         return 0;
       }
@@ -579,6 +588,11 @@ export async function runCli(
               ? values.desc
               : undefined;
         const hasDetailsFlag = rawDetails !== undefined;
+        let rawPlan = typeof values.plan === 'string' ? values.plan : undefined;
+        if (typeof values['plan-file'] === 'string' && values['plan-file'].trim()) {
+          rawPlan = await readFile(path.resolve(values['plan-file'].trim()), 'utf8');
+        }
+        const hasPlanFlag = rawPlan !== undefined;
         const appendNote =
           typeof values.note === 'string' ? values.note.trim() || undefined : undefined;
         const ifUnmodifiedSince =
@@ -602,6 +616,7 @@ export async function runCli(
           project: hasProjectFlag ? (values.project as string).trim() || null : undefined,
           workItem: hasWorkItemFlag ? rawWorkItem.trim() || null : undefined,
           details: hasDetailsFlag ? rawDetails : undefined,
+          plan: hasPlanFlag ? rawPlan : undefined,
           appendNote,
           skills: hasSkillsFlag ? (parsedSkills.length > 0 ? parsedSkills : null) : undefined,
           skillRules: hasSkillRulesFlag
@@ -618,6 +633,7 @@ export async function runCli(
           !hasProjectFlag &&
           !hasWorkItemFlag &&
           !hasDetailsFlag &&
+          !hasPlanFlag &&
           !appendNote &&
           !hasSkillsFlag &&
           !hasSkillRulesFlag &&
@@ -625,7 +641,7 @@ export async function runCli(
         ) {
           throw new ServiceError(
             'MISSING_ARGUMENT',
-            'Specify at least one of --title, --deadline, --status, --parent, --project, --milestone, --details, --note, --skill/--skills, --skill-rules, or --skill-mode',
+            'Specify at least one of --title, --deadline, --status, --parent, --project, --milestone, --details, --plan/--plan-file, --note, --skill/--skills, --skill-rules, or --skill-mode',
             400,
           );
         }
