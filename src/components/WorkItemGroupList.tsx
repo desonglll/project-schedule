@@ -17,6 +17,7 @@ import {
   type UpdateTaskPatch,
 } from '@/domain/task';
 import { useI18n } from '@/i18n/useI18n';
+import { loadStoredUiViewState, saveStoredUiViewState } from '@/storage/uiViewState';
 import { useProjectStore } from '@/store/useProjectStore';
 import { TaskRow } from './TaskRow';
 import { WorkItemCard } from './WorkItemCard';
@@ -115,7 +116,9 @@ export function WorkItemGroupList({
   const renameSavedWorkItem = useProjectStore((s) => s.renameSavedWorkItem);
   const removeSavedWorkItem = useProjectStore((s) => s.removeSavedWorkItem);
 
-  const [collapsedKeys, setCollapsedKeys] = useState<Record<string, boolean>>({});
+  const [collapsedKeys, setCollapsedKeys] = useState<Record<string, boolean>>(
+    () => loadStoredUiViewState().collapsedWorkItems,
+  );
   const [quickAddTarget, setQuickAddTarget] = useState<string | null>(null);
   const [quickAddDraft, setQuickAddDraft] = useState('');
 
@@ -232,7 +235,16 @@ export function WorkItemGroupList({
   }, [effectiveProject, filter, normalizedQuery, savedWorkItems, selectedProject, tasks]);
 
   const toggleCollapsed = useCallback((key: string) => {
-    setCollapsedKeys((prev) => ({ ...prev, [key]: !prev[key] }));
+    setCollapsedKeys((prev) => {
+      const next = { ...prev };
+      if (next[key]) {
+        delete next[key];
+      } else {
+        next[key] = true;
+      }
+      saveStoredUiViewState({ collapsedWorkItems: next });
+      return next;
+    });
   }, []);
 
   const handleCreateWorkItem = (event: FormEvent) => {

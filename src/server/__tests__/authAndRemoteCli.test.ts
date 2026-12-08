@@ -461,6 +461,48 @@ describe('SQLite multi-user auth server and CLI --url remote workflow', () => {
       expect(nextAfterReview.task?.title).toBe('Document webhook retries');
       expect(nextAfterReview.counts.inReview).toBe(1);
 
+      // 4d. Real-time SSE stream (`GET /api/v1/events`) pushes immediate notification on mutation
+      const sseController = new AbortController();
+      const sseRes = await fetch(`${baseUrl}/api/v1/events`, {
+        headers: { Authorization: `Bearer ${bobSession.token}`, Accept: 'text/event-stream' },
+        signal: sseController.signal,
+      });
+      expect(sseRes.status).toBe(200);
+      expect(sseRes.headers.get('content-type')).toContain('text/event-stream');
+      const sseReader = sseRes.body?.getReader();
+      expect(sseReader).toBeTruthy();
+
+      const decoder = new TextDecoder();
+      let sseBuffer = '';
+      const readUntil = async (needle: string): Promise<string> => {
+        const deadline = Date.now() + 3000;
+        while (!sseBuffer.includes(needle) && Date.now() < deadline) {
+          const chunk = await sseReader?.read();
+          if (!chunk || chunk.done) break;
+          sseBuffer += decoder.decode(chunk.value, { stream: true });
+        }
+        return sseBuffer;
+      };
+
+      const connectedBuf = await readUntil('event: connected');
+      expect(connectedBuf).toContain('event: connected');
+
+      // Trigger mutation as Bob and confirm SSE receives `tasks_changed`
+      const ssePatchRes = await fetch(`${baseUrl}/api/v1/tasks/${taskId}/note`, {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${bobSession.token}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ note: 'SSE realtime check' }),
+      });
+      expect(ssePatchRes.status).toBe(200);
+
+      const changedBuf = await readUntil('event: tasks_changed');
+      expect(changedBuf).toContain('event: tasks_changed');
+      sseController.abort();
+      await sseReader?.cancel().catch(() => {});
+
       // 5. Logout revokes Alice's token and clears defaultUrl
       expect(await runCli(['logout', '--url', baseUrl, '--json'], io)).toBe(0);
       const logoutRes = JSON.parse(out.pop() ?? '{}') as { removed: boolean };

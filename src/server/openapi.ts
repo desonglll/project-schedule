@@ -243,6 +243,22 @@ export function buildOpenApiSpec(serverUrl: string = 'http://127.0.0.1:3456') {
           },
         },
       },
+      '/api/v1/events': {
+        get: {
+          operationId: 'streamTaskEvents',
+          summary: '订阅实时变更事件流（Server-Sent Events），任一端修改任务时即时推送',
+          responses: {
+            '200': {
+              description: 'SSE 事件流（event: connected / tasks_changed）',
+              content: {
+                'text/event-stream': {
+                  schema: { type: 'string' },
+                },
+              },
+            },
+          },
+        },
+      },
       '/api/v1/attachments': {
         post: {
           operationId: 'uploadAttachment',

@@ -15,8 +15,16 @@ import { normalizeProjectName, UNASSIGNED_PROJECT_FILTER } from '@/domain/projec
 import { partitionScheduleTasks } from '@/domain/scheduleSort';
 import { isTaskCompleted, type ScheduleTask, type UpdateTaskPatch } from '@/domain/task';
 import { computeTaskDiff } from '@/domain/taskHistory';
+import { useRealtimeSync } from '@/hooks/useRealtimeSync';
 import { useTaskKeyboardNav } from '@/hooks/useTaskKeyboardNav';
 import { useI18n } from '@/i18n/useI18n';
+import {
+  loadInitialUiViewState,
+  loadStoredUiViewState,
+  parseUiViewStateFromSearch,
+  saveStoredUiViewState,
+  syncUiViewStateToUrl,
+} from '@/storage/uiViewState';
 import { useAppearanceStore } from '@/store/useAppearanceStore';
 import { useAuthStore } from '@/store/useAuthStore';
 import { useProjectStore } from '@/store/useProjectStore';
@@ -30,6 +38,8 @@ export function App() {
   const syncMode = useTaskStore((state) => state.syncMode);
   const autoSync = useTaskStore((state) => state.autoSync);
   const isSyncing = useTaskStore((state) => state.isSyncing);
+  const liveConnected = useTaskStore((state) => state.liveConnected);
+  const hasHydratedOnce = useTaskStore((state) => state.hasHydratedOnce);
   const lastSyncedTasks = useTaskStore((state) => state.lastSyncedTasks);
   const storagePath = useTaskStore((state) => state.storagePath);
   const storageSource = useTaskStore((state) => state.storageSource);
@@ -64,6 +74,7 @@ export function App() {
   const clearWorkItemFromTasks = useTaskStore((state) => state.clearWorkItemFromTasks);
   const resetToStarterTasks = useTaskStore((state) => state.resetToStarterTasks);
   const selectedProject = useProjectStore((state) => state.selectedProject);
+  const setSelectedProject = useProjectStore((state) => state.setSelectedProject);
   const viewMode = useProjectStore((state) => state.viewMode);
   const setViewMode = useProjectStore((state) => state.setViewMode);
   const undoLastAction = useTaskStore((state) => state.undoLastAction);
@@ -83,9 +94,13 @@ export function App() {
   const composerInputRef = useRef<HTMLInputElement>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
   const [now, setNow] = useState(() => new Date());
-  const [completedExpanded, setCompletedExpanded] = useState(true);
+  const [completedExpanded, setCompletedExpanded] = useState(
+    () => loadInitialUiViewState().completedExpanded,
+  );
   const [selectedTaskId, setSelectedTaskId] = useState<string | null>(null);
-  const [expandedTaskId, setExpandedTaskId] = useState<string | null>(null);
+  const [expandedTaskId, setExpandedTaskId] = useState<string | null>(
+    () => loadInitialUiViewState().expandedTaskId,
+  );
   const [renameRequest, setRenameRequest] = useState<{ taskId: string; seq: number } | null>(null);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [syncModalOpen, setSyncModalOpen] = useState(false);
@@ -101,6 +116,13 @@ export function App() {
     return diff.added + diff.modified + diff.removed;
   }, [lastSyncedTasks, tasks]);
 
+  const realtimeEnabled = autoSync && (!authRequired || authenticated);
+  const realtimeConnectionKey = `${authBackendUrl}|${authUser?.id ?? 'anon'}|${authRequired ? 'auth' : 'open'}`;
+  useRealtimeSync({
+    enabled: realtimeEnabled,
+    connectionKey: realtimeConnectionKey,
+  });
+
   useEffect(() => {
     void refreshAuthStatus().then(() => hydrateFromApi());
     const handleFocus = () => {
@@ -108,22 +130,50 @@ export function App() {
       void refreshAuthStatus().then(() => hydrateFromApi());
     };
     const timer = window.setInterval(() => setNow(new Date()), 30_000);
-    const syncTimer = window.setInterval(() => {
-      if (document.visibilityState === 'visible') {
-        void hydrateFromApi();
-      }
-    }, 45_000);
     const mediaQuery = window.matchMedia('(prefers-color-scheme: dark)');
     const handleSchemeChange = () => syncSystemPreference();
     window.addEventListener('focus', handleFocus);
     mediaQuery.addEventListener('change', handleSchemeChange);
     return () => {
       window.clearInterval(timer);
-      window.clearInterval(syncTimer);
       window.removeEventListener('focus', handleFocus);
       mediaQuery.removeEventListener('change', handleSchemeChange);
     };
   }, [hydrateFromApi, refreshAuthStatus, syncSystemPreference]);
+
+  useEffect(() => {
+    syncUiViewStateToUrl({
+      selectedProject,
+      viewMode,
+      filter,
+      searchQuery,
+      expandedTaskId,
+    });
+  }, [selectedProject, viewMode, filter, searchQuery, expandedTaskId]);
+
+  useEffect(() => {
+    saveStoredUiViewState({ completedExpanded });
+  }, [completedExpanded]);
+
+  useEffect(() => {
+    saveStoredUiViewState({ expandedTaskId });
+  }, [expandedTaskId]);
+
+  useEffect(() => {
+    const handlePopState = () => {
+      const parsed = parseUiViewStateFromSearch(
+        window.location.search,
+        loadStoredUiViewState(useTaskStore.getState().filter),
+      );
+      setSelectedProject(parsed.state.selectedProject);
+      setViewMode(parsed.state.viewMode);
+      setFilter(parsed.state.filter);
+      setSearchQuery(parsed.state.searchQuery);
+      setExpandedTaskId(parsed.state.expandedTaskId);
+    };
+    window.addEventListener('popstate', handlePopState);
+    return () => window.removeEventListener('popstate', handlePopState);
+  }, [setFilter, setSearchQuery, setSelectedProject, setViewMode]);
 
   const projectScopedTasks = useMemo(() => {
     if (selectedProject === null) {
@@ -203,7 +253,7 @@ export function App() {
     if (selectedTaskId && !orderedVisibleTasks.some((item) => item.id === selectedTaskId)) {
       setSelectedTaskId(null);
     }
-    if (expandedTaskId && !tasks.some((item) => item.id === expandedTaskId)) {
+    if (hasHydratedOnce && expandedTaskId && !tasks.some((item) => item.id === expandedTaskId)) {
       setExpandedTaskId(null);
     }
     setMultiSelectedIds((prev) => {
@@ -220,7 +270,7 @@ export function App() {
       }
       return changed ? next : prev;
     });
-  }, [orderedVisibleTasks, selectedTaskId, expandedTaskId, tasks]);
+  }, [orderedVisibleTasks, selectedTaskId, expandedTaskId, tasks, hasHydratedOnce]);
 
   useEffect(() => {
     if (!selectionMode) return;
@@ -355,6 +405,7 @@ export function App() {
             isSyncing,
             pendingCount: pendingSyncCount,
             autoSync,
+            liveConnected,
           }}
           authSummary={{
             showHeaderButton: authRequired || Boolean(authBackendUrl),

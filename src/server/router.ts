@@ -1,4 +1,4 @@
-import { existsSync } from 'node:fs';
+import { existsSync, type FSWatcher, watch } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import path from 'node:path';
@@ -21,6 +21,7 @@ import {
   parseTaskSubtasks,
 } from '../domain/validators.ts';
 import { authenticateRequest, handleAuthRoute } from './authRoutes.ts';
+import { ScheduleEventHub } from './eventHub.ts';
 import { FileTaskStore, getDefaultDataDir, inspectDataFileLocation } from './fileStore.ts';
 import { buildOpenApiSpec, renderApiDocsHtml } from './openapi.ts';
 import { ScheduleService, ServiceError } from './service.ts';
@@ -495,6 +496,45 @@ export function createScheduleServer(
   const service = new ScheduleService(store);
   const sqliteStore = authEnabled ? new SqliteScheduleStore(options.dbFile) : null;
   const webDir = resolveWebDistDir(options.webDir);
+  const eventHub = new ScheduleEventHub();
+  const activeSseResponses = new Set<ServerResponse>();
+  let fileWatcher: FSWatcher | null = null;
+  let fileWatchDebounce: ReturnType<typeof setTimeout> | null = null;
+
+  const setupFileWatcher = () => {
+    if (sqliteStore) return;
+    if (fileWatcher) {
+      fileWatcher.close();
+      fileWatcher = null;
+    }
+    const targetDir = path.dirname(store.filePath);
+    const targetName = path.basename(store.filePath);
+    if (!existsSync(targetDir)) {
+      return;
+    }
+    try {
+      fileWatcher = watch(targetDir, (_eventType, filename) => {
+        if (filename && String(filename) !== targetName) {
+          return;
+        }
+        if (fileWatchDebounce) {
+          clearTimeout(fileWatchDebounce);
+        }
+        fileWatchDebounce = setTimeout(() => {
+          fileWatchDebounce = null;
+          eventHub.publish('file', {
+            seq: null,
+            source: 'file',
+            updatedAt: new Date().toISOString(),
+          });
+        }, 120);
+      });
+      fileWatcher.unref?.();
+    } catch {
+      fileWatcher = null;
+    }
+  };
+  setupFileWatcher();
 
   const server = createServer(async (req, res) => {
     const reply = (statusCode: number, data: unknown, extraHeaders?: Record<string, string>) =>
@@ -565,12 +605,66 @@ export function createScheduleServer(
         rawSource === 'web' || rawSource === 'cli' ? rawSource : 'api';
       let reqService = service;
       let reqFilePath = store.filePath;
-      const reqUserStore = sqliteStore
-        ? sqliteStore.forUser(authenticateRequest(req, sqliteStore).id, revisionSource)
-        : null;
+      const reqAuthUser = sqliteStore ? authenticateRequest(req, sqliteStore) : null;
+      const reqUserStore =
+        sqliteStore && reqAuthUser ? sqliteStore.forUser(reqAuthUser.id, revisionSource) : null;
       if (reqUserStore) {
         reqService = new ScheduleService(reqUserStore);
         reqFilePath = reqUserStore.filePath;
+      }
+      const reqChannel = reqAuthUser ? `user:${reqAuthUser.id}` : 'file';
+      const emitChange = (sourceOverride?: string) => {
+        const seq = reqUserStore ? reqUserStore.getLatestRevisionSeq() : null;
+        eventHub.publish(reqChannel, {
+          seq,
+          source: sourceOverride ?? revisionSource,
+          updatedAt: new Date().toISOString(),
+        });
+      };
+
+      if (method === 'GET' && pathname === '/api/v1/events') {
+        const latestSeq = reqUserStore ? reqUserStore.getLatestRevisionSeq() : null;
+        res.writeHead(200, {
+          'Content-Type': 'text/event-stream; charset=utf-8',
+          'Cache-Control': 'no-cache, no-transform',
+          Connection: 'keep-alive',
+          'X-Accel-Buffering': 'no',
+          ...buildCorsHeaders(req),
+        });
+        res.flushHeaders?.();
+        activeSseResponses.add(res);
+
+        const writeEvent = (eventName: string, payload: unknown) => {
+          if (res.writableEnded || res.destroyed) return;
+          res.write(`event: ${eventName}\ndata: ${JSON.stringify(payload)}\n\n`);
+        };
+
+        writeEvent('connected', {
+          seq: latestSeq,
+          timestamp: new Date().toISOString(),
+        });
+
+        const unsubscribe = eventHub.subscribe(reqChannel, (change) => {
+          writeEvent('tasks_changed', change);
+        });
+
+        const heartbeat = setInterval(() => {
+          if (res.writableEnded || res.destroyed) return;
+          res.write(': ping\n\n');
+        }, 25_000);
+        heartbeat.unref?.();
+
+        let cleaned = false;
+        const cleanup = () => {
+          if (cleaned) return;
+          cleaned = true;
+          clearInterval(heartbeat);
+          unsubscribe();
+          activeSseResponses.delete(res);
+        };
+        req.on('close', cleanup);
+        res.on('close', cleanup);
+        return;
       }
 
       if (method === 'GET' && pathname === '/api/v1/history') {
@@ -643,6 +737,7 @@ export function createScheduleServer(
         }
         if (action === 'restore' && method === 'POST') {
           const restored = reqUserStore.restoreRevision(seq);
+          emitChange('rollback');
           reply(200, {
             tasks: restored.tasks,
             count: restored.tasks.length,
@@ -698,6 +793,8 @@ export function createScheduleServer(
             migrate: body.migrate ?? true,
             persistConfig: !options.dataFile,
           });
+          setupFileWatcher();
+          emitChange();
           reply(200, {
             ...switched,
             count: switched.tasks.length,
@@ -767,13 +864,15 @@ export function createScheduleServer(
             workItem,
             q,
           });
-          reply(200, { tasks, count: tasks.length, dataFile: reqFilePath });
+          const latestSeq = reqUserStore ? reqUserStore.getLatestRevisionSeq() : null;
+          reply(200, { tasks, count: tasks.length, dataFile: reqFilePath, latestSeq });
           return;
         }
 
         if (method === 'POST') {
           const body = parseCreateTaskBody(await readJsonBody(req));
           const task = await reqService.createTask(body);
+          emitChange();
           reply(201, { task });
           return;
         }
@@ -802,12 +901,14 @@ export function createScheduleServer(
       if (method === 'POST' && pathname === '/api/v1/tasks/batch') {
         const inputs = parseBatchCreateBody(await readJsonBody(req));
         const created = await reqService.createBatchTasks(inputs);
+        emitChange();
         reply(201, { created, count: created.length });
         return;
       }
 
       if (method === 'POST' && pathname === '/api/v1/tasks/clear-completed') {
         const result = await reqService.clearCompleted();
+        emitChange();
         reply(200, result);
         return;
       }
@@ -815,7 +916,9 @@ export function createScheduleServer(
       if (method === 'PUT' && pathname === '/api/v1/tasks/sync') {
         const body = parseSyncTasksBody(await readJsonBody(req));
         const tasks = await reqService.replaceAllTasks(body.tasks);
-        reply(200, { tasks, count: tasks.length, dataFile: reqFilePath });
+        const latestSeq = reqUserStore ? reqUserStore.getLatestRevisionSeq() : null;
+        emitChange();
+        reply(200, { tasks, count: tasks.length, dataFile: reqFilePath, latestSeq });
         return;
       }
 
@@ -838,11 +941,13 @@ export function createScheduleServer(
           if (method === 'PATCH') {
             const body = parseUpdateTaskBody(await readJsonBody(req), headerIfUnmodified);
             const task = await reqService.updateTask(taskId, body);
+            emitChange();
             reply(200, { task });
             return;
           }
           if (method === 'DELETE') {
             const deleted = await reqService.deleteTask(taskId);
+            emitChange();
             reply(200, { deleted });
             return;
           }
@@ -854,6 +959,7 @@ export function createScheduleServer(
             note: body.note,
             ifUnmodifiedSince: body.ifUnmodifiedSince,
           });
+          emitChange();
           reply(200, { task });
           return;
         }
@@ -863,6 +969,7 @@ export function createScheduleServer(
           const task = await reqService.appendNote(taskId, body.note, {
             ifUnmodifiedSince: body.ifUnmodifiedSince,
           });
+          emitChange();
           reply(200, { task });
           return;
         }
@@ -870,12 +977,14 @@ export function createScheduleServer(
         if (method === 'POST' && action === 'subtasks') {
           const body = parseSubtaskMutationBody(await readJsonBody(req), headerIfUnmodified);
           const task = await reqService.mutateSubtask(taskId, body);
+          emitChange();
           reply(200, { task });
           return;
         }
 
         if (method === 'POST' && action === 'toggle') {
           const task = await reqService.toggleTask(taskId);
+          emitChange();
           reply(200, { task });
           return;
         }
@@ -883,12 +992,14 @@ export function createScheduleServer(
         if (method === 'POST' && action === 'jump') {
           const body = parseJumpBody(await readJsonBody(req));
           const task = await reqService.jumpTask(taskId, body.position ?? 0);
+          emitChange();
           reply(200, { task });
           return;
         }
 
         if (method === 'POST' && action === 'release') {
           const task = await reqService.releaseTask(taskId);
+          emitChange();
           reply(200, { task });
           return;
         }
@@ -896,6 +1007,7 @@ export function createScheduleServer(
         if (method === 'POST' && action === 'move') {
           const body = parseMoveBody(await readJsonBody(req));
           const task = await reqService.moveTask(taskId, body.delta);
+          emitChange();
           reply(200, { task });
           return;
         }
@@ -926,11 +1038,28 @@ export function createScheduleServer(
     }
   });
 
-  if (sqliteStore) {
-    server.once('close', () => {
+  server.once('close', () => {
+    if (fileWatchDebounce) {
+      clearTimeout(fileWatchDebounce);
+      fileWatchDebounce = null;
+    }
+    if (fileWatcher) {
+      fileWatcher.close();
+      fileWatcher = null;
+    }
+    for (const sseRes of activeSseResponses) {
+      try {
+        sseRes.end();
+      } catch {
+        // Ignore already-closed SSE sockets
+      }
+    }
+    activeSseResponses.clear();
+    eventHub.clear();
+    if (sqliteStore) {
       sqliteStore.close();
-    });
-  }
+    }
+  });
 
   return { server, service, sqliteStore, authEnabled, webDir };
 }

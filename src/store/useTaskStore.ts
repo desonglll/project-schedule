@@ -46,6 +46,7 @@ import {
   saveLastSyncedTasks,
 } from '@/storage/localSyncMeta';
 import { loadScheduleState, parseImportedTasks, saveScheduleState } from '@/storage/taskStorage';
+import { loadInitialUiViewState, saveStoredUiViewState } from '@/storage/uiViewState';
 import { useLocaleStore } from '@/store/useLocaleStore';
 
 function tToast() {
@@ -82,6 +83,9 @@ interface TaskStoreState {
   syncMode: StorageSyncMode;
   autoSync: boolean;
   isSyncing: boolean;
+  liveConnected: boolean;
+  lastServerSeq: number | null;
+  hasHydratedOnce: boolean;
   lastSyncedAt: string | null;
   lastSyncedTasks: ScheduleTask[] | null;
   revisions: TaskRevision[];
@@ -94,6 +98,8 @@ interface TaskStoreState {
   toast: ToastNotice | null;
   undoSnapshot: ScheduleTask[] | null;
   hydrateFromApi: (options?: { force?: boolean; manual?: boolean }) => Promise<void>;
+  setLiveConnected: (connected: boolean) => void;
+  reloadFromLocalStorage: () => void;
   syncNow: () => Promise<void>;
   setAutoSync: (enabled: boolean) => void;
   loadHistory: () => Promise<void>;
@@ -128,8 +134,11 @@ interface TaskStoreState {
 }
 
 const initialPersisted = loadScheduleState();
+const initialUiView = loadInitialUiViewState(initialPersisted.filter);
 let nextToastId = 1;
 let latestMutationSeq = 0;
+let inFlightOutboundSyncs = 0;
+let deferredHydratePending = false;
 let activeFileHandle: LocalFileHandle | null = null;
 
 function persistAndStamp(
@@ -153,31 +162,46 @@ function persistAndStamp(
       return saved ? new Date().toISOString() : null;
     }
     const seq = ++latestMutationSeq;
-    void syncRemoteTasks(tasks).then((ok) => {
-      if (ok) {
-        const current = useTaskStore.getState();
-        const stillLatest = seq === latestMutationSeq;
-        if (stillLatest) {
-          const syncedAt = new Date().toISOString();
-          saveScheduleState({
-            tasks: current.tasks,
-            filter: current.filter,
-            dirtySinceApiSync: false,
-          });
-          saveLastSyncedTasks(current.tasks);
-          useTaskStore.setState({
-            syncMode: 'api',
-            dirtySinceApiSync: false,
-            lastSyncedAt: syncedAt,
-            lastSyncedTasks: current.tasks,
-          });
-        } else if (current.syncMode !== 'api') {
-          useTaskStore.setState({ syncMode: 'api' });
+    inFlightOutboundSyncs += 1;
+    void syncRemoteTasks(tasks)
+      .then((result) => {
+        if (result.ok) {
+          const current = useTaskStore.getState();
+          const stillLatest = seq === latestMutationSeq;
+          const nextServerSeq =
+            result.latestSeq !== null ? result.latestSeq : current.lastServerSeq;
+          if (stillLatest) {
+            const syncedAt = new Date().toISOString();
+            saveScheduleState({
+              tasks: current.tasks,
+              filter: current.filter,
+              dirtySinceApiSync: false,
+            });
+            saveLastSyncedTasks(current.tasks);
+            useTaskStore.setState({
+              syncMode: 'api',
+              dirtySinceApiSync: false,
+              lastSyncedAt: syncedAt,
+              lastSyncedTasks: current.tasks,
+              lastServerSeq: nextServerSeq,
+            });
+          } else {
+            useTaskStore.setState({
+              syncMode: 'api',
+              lastServerSeq: nextServerSeq,
+            });
+          }
+        } else {
+          useTaskStore.setState({ dirtySinceApiSync: true });
         }
-      } else {
-        useTaskStore.setState({ dirtySinceApiSync: true });
-      }
-    });
+      })
+      .finally(() => {
+        inFlightOutboundSyncs = Math.max(0, inFlightOutboundSyncs - 1);
+        if (inFlightOutboundSyncs === 0 && deferredHydratePending) {
+          deferredHydratePending = false;
+          void useTaskStore.getState().hydrateFromApi();
+        }
+      });
   }
   return saved ? new Date().toISOString() : null;
 }
@@ -196,12 +220,15 @@ function makeToast(
 
 export const useTaskStore = create<TaskStoreState>((set, get) => ({
   tasks: initialPersisted.tasks,
-  filter: initialPersisted.filter,
-  searchQuery: '',
+  filter: initialUiView.filter,
+  searchQuery: initialUiView.searchQuery,
   lastSavedAt: null,
   syncMode: 'local',
   autoSync: loadAutoSyncPreference(),
   isSyncing: false,
+  liveConnected: false,
+  lastServerSeq: null,
+  hasHydratedOnce: false,
   lastSyncedAt: null,
   lastSyncedTasks: loadLastSyncedTasks(),
   revisions: loadLocalRevisions(),
@@ -213,6 +240,24 @@ export const useTaskStore = create<TaskStoreState>((set, get) => ({
   highlightSeq: 0,
   toast: null,
   undoSnapshot: null,
+
+  setLiveConnected: (liveConnected) => {
+    if (get().liveConnected !== liveConnected) {
+      set({ liveConnected });
+    }
+  },
+
+  reloadFromLocalStorage: () => {
+    if (inFlightOutboundSyncs > 0 || get().isSyncing) {
+      return;
+    }
+    const loaded = loadScheduleState();
+    set({
+      tasks: loaded.tasks,
+      dirtySinceApiSync: loaded.dirtySinceApiSync ?? false,
+      lastSavedAt: new Date().toISOString(),
+    });
+  },
 
   setAutoSync: (enabled) => {
     saveAutoSyncPreference(enabled);
@@ -238,9 +283,15 @@ export const useTaskStore = create<TaskStoreState>((set, get) => ({
   hydrateFromApi: async (options = {}) => {
     const { force = false, manual = false } = options;
     if (!force && !get().autoSync) {
+      set({ hasHydratedOnce: true });
+      return;
+    }
+    if (inFlightOutboundSyncs > 0 && !manual) {
+      deferredHydratePending = true;
       return;
     }
     if (get().isSyncing) {
+      deferredHydratePending = true;
       return;
     }
     set({ isSyncing: true });
@@ -253,6 +304,7 @@ export const useTaskStore = create<TaskStoreState>((set, get) => ({
         if (manual) {
           set({ toast: makeToast(tSync().syncFailedToast, { tone: 'warning' }) });
         }
+        set({ hasHydratedOnce: true });
         return;
       }
 
@@ -266,12 +318,16 @@ export const useTaskStore = create<TaskStoreState>((set, get) => ({
 
       const finalTasks = merged.tasks;
       let nextDirty = false;
+      let nextServerSeq = snapshot.latestSeq;
       let notice: ToastNotice | null = null;
 
       if (merged.needsPush) {
-        const pushed = await syncRemoteTasks(finalTasks);
-        nextDirty = !pushed;
-        if (pushed) {
+        const pushRes = await syncRemoteTasks(finalTasks);
+        nextDirty = !pushRes.ok;
+        if (pushRes.ok) {
+          if (pushRes.latestSeq !== null) {
+            nextServerSeq = pushRes.latestSeq;
+          }
           if (manual) {
             notice = makeToast(tSync().syncedToast, { tone: 'success' });
           } else if (merged.action === 'push_local') {
@@ -300,6 +356,8 @@ export const useTaskStore = create<TaskStoreState>((set, get) => ({
       set((state) => ({
         tasks: finalTasks,
         syncMode: 'api',
+        hasHydratedOnce: true,
+        lastServerSeq: nextServerSeq !== null ? nextServerSeq : state.lastServerSeq,
         storagePath: storageInfo?.dataFile ?? snapshot.dataFile ?? state.storagePath,
         storageSource: storageInfo?.source ?? state.storageSource,
         dirtySinceApiSync: nextDirty,
@@ -312,6 +370,10 @@ export const useTaskStore = create<TaskStoreState>((set, get) => ({
       void get().loadHistory();
     } finally {
       set({ isSyncing: false });
+      if (deferredHydratePending && inFlightOutboundSyncs === 0) {
+        deferredHydratePending = false;
+        void get().hydrateFromApi();
+      }
     }
   },
 
@@ -641,11 +703,13 @@ export const useTaskStore = create<TaskStoreState>((set, get) => ({
   },
 
   setFilter: (filter) => {
+    saveStoredUiViewState({ filter });
     const lastSavedAt = persistAndStamp(get().tasks, filter, false);
     set({ filter, lastSavedAt });
   },
 
   setSearchQuery: (searchQuery) => {
+    saveStoredUiViewState({ searchQuery });
     set({ searchQuery });
   },
 
@@ -769,6 +833,7 @@ export const useTaskStore = create<TaskStoreState>((set, get) => ({
   resetToStarterTasks: () => {
     const prevTasks = get().tasks;
     const starter = createStarterTasks(new Date(), useLocaleStore.getState().locale);
+    saveStoredUiViewState({ filter: 'all', searchQuery: '' });
     const lastSavedAt = persistAndStamp(starter, 'all');
     set({
       tasks: starter,
