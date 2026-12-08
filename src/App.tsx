@@ -433,7 +433,7 @@ function ScheduleWorkspace() {
   });
 
   return (
-    <div className="min-h-dvh bg-canvas text-ink-primary">
+    <div className="min-h-dvh overflow-x-clip bg-canvas text-ink-primary">
       <main
         className={`mx-auto flex w-full flex-col gap-5 px-4 pb-[calc(5.5rem+env(safe-area-inset-bottom))] pt-[max(1.5rem,env(safe-area-inset-top))] transition-[max-width] duration-200 sm:gap-6 sm:px-7 sm:pb-24 sm:pt-12 ${
           viewMode === 'board' ? 'max-w-[1260px]' : 'max-w-[820px]'

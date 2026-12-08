@@ -136,7 +136,7 @@ export function MilestoneSkillsModal({ project, workItem, onClose }: MilestoneSk
   const hasContent = skills.length > 0 || Boolean(rules.trim()) || Boolean(existing);
 
   return createPortal(
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4">
       <button
         type="button"
         aria-label={t.skills.cancel}
@@ -147,9 +147,9 @@ export function MilestoneSkillsModal({ project, workItem, onClose }: MilestoneSk
         role="dialog"
         aria-modal="true"
         aria-label={t.skills.modalTitle(workItem)}
-        className="surface-floating relative z-10 flex max-h-[85vh] w-full max-w-[520px] flex-col overflow-hidden rounded-[var(--radius-card)] border border-line shadow-[var(--shadow-floating)]"
+        className="surface-floating relative z-10 flex max-h-[92dvh] w-full max-w-[520px] flex-col overflow-hidden rounded-[var(--radius-card)] border border-line shadow-[var(--shadow-floating)] sm:max-h-[85vh]"
       >
-        <header className="flex items-start justify-between gap-3 border-b border-line/80 px-5 py-4">
+        <header className="flex items-start justify-between gap-3 border-b border-line/80 px-4 py-3.5 sm:px-5 sm:py-4">
           <div className="min-w-0 space-y-1">
             <div className="flex items-center gap-2">
               <Sparkles className="h-4 w-4 shrink-0 text-accent" />
@@ -174,7 +174,7 @@ export function MilestoneSkillsModal({ project, workItem, onClose }: MilestoneSk
           </button>
         </header>
 
-        <div className="flex-1 space-y-4 overflow-y-auto px-5 py-4">
+        <div className="flex-1 space-y-4 overflow-y-auto px-4 py-3.5 sm:px-5 sm:py-4">
           {/* Bound skills list + quick add */}
           <div className="space-y-2.5">
             <div className="flex items-center justify-between">

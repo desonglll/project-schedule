@@ -77,7 +77,7 @@ export function TaskDetailDrawer({
         className="relative z-10 flex h-full w-full max-w-[560px] flex-col border-l border-line bg-surface shadow-[var(--shadow-floating)]"
       >
         {/* Drawer Header */}
-        <header className="flex flex-col gap-3 border-b border-line/80 px-5 py-4">
+        <header className="flex flex-col gap-3 border-b border-line/80 px-4 py-3.5 sm:px-5 sm:py-4">
           <div className="flex items-start justify-between gap-3">
             <input
               type="text"
@@ -135,7 +135,7 @@ export function TaskDetailDrawer({
         </header>
 
         {/* Drawer Body */}
-        <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4">
+        <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4 pb-[max(1rem,env(safe-area-inset-bottom))] sm:px-5">
           <Suspense
             fallback={
               <div className="space-y-3">

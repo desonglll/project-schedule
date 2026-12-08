@@ -216,23 +216,23 @@ export function ScheduleHeader({
 
   return (
     <header className="flex flex-col gap-2">
-      <div className="flex items-center justify-between gap-3">
-        <h1 className="truncate text-[var(--text-heading)] font-semibold tracking-[-0.025em] text-ink-primary">
+      <div className="flex items-center justify-between gap-2 sm:gap-3">
+        <h1 className="min-w-0 truncate text-[1.1875rem] font-semibold tracking-[-0.025em] text-ink-primary sm:text-[var(--text-heading)]">
           {t.app.title}
         </h1>
 
-        <div className="flex shrink-0 items-center gap-1">
+        <div className="flex shrink-0 items-center gap-0.5 sm:gap-1">
           <button
             type="button"
             onClick={onOpenSync}
             title={t.sync.buttonTitle}
             aria-label={t.sync.buttonTitle}
-            className="relative inline-flex h-8 items-center gap-1 rounded-[var(--radius-control)] px-2 text-[var(--text-micro)] text-ink-muted transition-colors hover:bg-surface-hover hover:text-ink-primary active:scale-[0.97]"
+            className="relative inline-flex h-8 items-center gap-1 rounded-[var(--radius-control)] px-1.5 text-[var(--text-micro)] text-ink-muted transition-colors hover:bg-surface-hover hover:text-ink-primary active:scale-[0.97] sm:px-2"
           >
             <RefreshCw className={`h-3.5 w-3.5 ${syncSummary.isSyncing ? 'animate-spin' : ''}`} />
             {syncSummary.liveConnected && syncSummary.pendingCount === 0 && (
               <span
-                className="absolute right-1.5 top-1.5 h-1.5 w-1.5 rounded-full bg-done-fg"
+                className="absolute right-1 top-1.5 h-1.5 w-1.5 rounded-full bg-done-fg sm:right-1.5"
                 aria-hidden="true"
               />
             )}
@@ -246,12 +246,12 @@ export function ScheduleHeader({
             <button
               type="button"
               onClick={onOpenAuth}
-              className="inline-flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-[var(--radius-control)] border border-line bg-surface px-2.5 text-[var(--text-micro)] font-medium text-ink-secondary transition-colors hover:border-line-strong hover:text-ink-primary active:scale-[0.97]"
+              className="inline-flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-[var(--radius-control)] border border-line bg-surface px-2 text-[var(--text-micro)] font-medium text-ink-secondary transition-colors hover:border-line-strong hover:text-ink-primary active:scale-[0.97] sm:px-2.5"
             >
               <span
-                className={`h-1.5 w-1.5 rounded-full ${authSummary.authenticated ? 'bg-done-fg' : 'bg-ink-muted/60'}`}
+                className={`h-1.5 w-1.5 shrink-0 rounded-full ${authSummary.authenticated ? 'bg-done-fg' : 'bg-ink-muted/60'}`}
               />
-              <span className="max-w-[100px] truncate">
+              <span className="max-w-[76px] truncate sm:max-w-[104px]">
                 {authSummary.username ?? t.auth.signInButton}
               </span>
             </button>
@@ -287,7 +287,7 @@ export function ScheduleHeader({
             </button>
 
             {menuOpen && (
-              <div className="surface-floating animate-popover-enter absolute right-0 top-10 z-40 w-[268px] rounded-[var(--radius-card)] border border-line p-2 shadow-[var(--shadow-floating)]">
+              <div className="surface-floating animate-popover-enter absolute right-0 top-10 z-40 max-h-[75dvh] w-[268px] max-w-[calc(100vw-24px)] overflow-y-auto rounded-[var(--radius-card)] border border-line p-2 shadow-[var(--shadow-floating)]">
                 {/* Theme switcher */}
                 <div className="px-1.5 pb-2 pt-0.5">
                   <div className="mb-1.5 text-[var(--text-micro)] font-medium text-ink-muted">
@@ -519,7 +519,7 @@ export function ScheduleHeader({
         </div>
       </div>
 
-      <div className="flex items-center gap-2.5 text-[var(--text-caption)] text-ink-secondary">
+      <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[var(--text-caption)] text-ink-secondary">
         <span>{todayFormatted}</span>
         <span aria-hidden="true" className="text-line-strong">
           ·

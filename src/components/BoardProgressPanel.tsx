@@ -232,7 +232,7 @@ export function BoardProgressPanel({
   return (
     <section
       aria-label={t.board.progressOverviewAria}
-      className="space-y-3.5 rounded-[var(--radius-card)] border border-line bg-surface p-4 shadow-[var(--shadow-card)]"
+      className="space-y-3 rounded-[var(--radius-card)] border border-line bg-surface p-3 shadow-[var(--shadow-card)] sm:space-y-3.5 sm:p-4"
     >
       {/* Top row: Overall Circular Ring + 5-State Stacked Progress Bar */}
       <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
@@ -283,7 +283,7 @@ export function BoardProgressPanel({
           </div>
 
           {/* 5-state breakdown legend */}
-          <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[12px]">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[12px] sm:gap-x-4">
             {ORDERED_BAR_STATUSES.map(({ status, dotClass }) => {
               const count = stats.counts[status];
               return (

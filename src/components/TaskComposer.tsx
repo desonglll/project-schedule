@@ -109,8 +109,8 @@ export function TaskComposer({
           />
         </div>
 
-        <div className="flex flex-wrap items-center justify-between gap-1.5 border-t border-line/60 pt-2 sm:flex-nowrap sm:justify-end sm:border-t-0 sm:pt-0">
-          <div className="flex min-w-0 flex-wrap items-center gap-1 sm:flex-nowrap">
+        <div className="flex items-center justify-between gap-2 border-t border-line/60 pt-2 sm:justify-end sm:border-t-0 sm:pt-0">
+          <div className="no-scrollbar flex min-w-0 flex-1 touch-pan-x items-center gap-1 overflow-x-auto sm:flex-initial sm:overflow-visible">
             <ProjectPicker
               value={project}
               onChange={(nextProject) => {
@@ -144,7 +144,7 @@ export function TaskComposer({
               onClick={() => setJumpToFront((prev) => !prev)}
               aria-pressed={jumpToFront}
               title={jumpToFront ? t.composer.jumpTitleOn : t.composer.jumpTitleOff}
-              className={`inline-flex h-8 shrink-0 items-center gap-1 whitespace-nowrap rounded-[var(--radius-control)] px-2.5 text-[var(--text-caption)] font-medium transition-colors active:scale-[0.97] ${
+              className={`inline-flex h-8 shrink-0 items-center gap-1 whitespace-nowrap rounded-[var(--radius-control)] px-2 text-[var(--text-caption)] font-medium transition-colors active:scale-[0.97] sm:px-2.5 ${
                 jumpToFront
                   ? 'bg-queue-bg text-queue-fg'
                   : 'text-ink-muted hover:bg-surface-hover hover:text-ink-primary'

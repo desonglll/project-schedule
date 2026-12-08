@@ -189,55 +189,63 @@ export function QuickShareMenu({ scopedTasks, scopeLabel }: QuickShareMenuProps)
       </button>
 
       {open && (
-        <div
-          role="menu"
-          className="surface-floating animate-popover-enter absolute right-0 top-10 z-50 w-[272px] max-w-[calc(100vw-24px)] rounded-[var(--radius-card)] border border-line p-2 shadow-[var(--shadow-floating)]"
-        >
-          <div className="mb-2 flex items-center justify-between gap-2 border-b border-line/70 px-1.5 pb-2">
-            <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-ink-secondary">
-              <Sparkles className="h-3 w-3 opacity-70" />
-              <span>{t.share.quickMenuTitle}</span>
-            </span>
-            <div className="inline-flex rounded-[6px] border border-line bg-surface-subtle p-0.5 text-[10.5px]">
-              <button
-                type="button"
-                aria-pressed={!titlesOnly}
-                onClick={() => setTitlesOnly(false)}
-                className={`rounded-[4px] px-1.5 py-0.5 font-medium transition-colors ${
-                  !titlesOnly
-                    ? 'bg-surface text-ink-primary shadow-[var(--shadow-card)]'
-                    : 'text-ink-muted hover:text-ink-primary'
-                }`}
-              >
-                {t.share.fullTextMode}
-              </button>
-              <button
-                type="button"
-                aria-pressed={titlesOnly}
-                onClick={() => setTitlesOnly(true)}
-                className={`rounded-[4px] px-1.5 py-0.5 font-medium transition-colors ${
-                  titlesOnly
-                    ? 'bg-surface text-ink-primary shadow-[var(--shadow-card)]'
-                    : 'text-ink-muted hover:text-ink-primary'
-                }`}
-              >
-                {t.share.titlesOnlyMode}
-              </button>
+        <>
+          <button
+            type="button"
+            aria-label={t.confirm.cancel}
+            onClick={() => setOpen(false)}
+            className="fixed inset-0 z-40 bg-black/25 backdrop-blur-[1px] sm:hidden"
+          />
+          <div
+            role="menu"
+            className="surface-floating animate-popover-enter fixed inset-x-3 bottom-[max(0.75rem,env(safe-area-inset-bottom))] z-50 rounded-[var(--radius-card)] border border-line p-2.5 shadow-[var(--shadow-floating)] sm:absolute sm:inset-x-auto sm:bottom-auto sm:right-0 sm:top-10 sm:w-[272px] sm:p-2"
+          >
+            <div className="mb-2 flex items-center justify-between gap-2 border-b border-line/70 px-1.5 pb-2">
+              <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-ink-secondary">
+                <Sparkles className="h-3 w-3 opacity-70" />
+                <span>{t.share.quickMenuTitle}</span>
+              </span>
+              <div className="inline-flex rounded-[6px] border border-line bg-surface-subtle p-0.5 text-[10.5px]">
+                <button
+                  type="button"
+                  aria-pressed={!titlesOnly}
+                  onClick={() => setTitlesOnly(false)}
+                  className={`rounded-[4px] px-1.5 py-0.5 font-medium transition-colors ${
+                    !titlesOnly
+                      ? 'bg-surface text-ink-primary shadow-[var(--shadow-card)]'
+                      : 'text-ink-muted hover:text-ink-primary'
+                  }`}
+                >
+                  {t.share.fullTextMode}
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={titlesOnly}
+                  onClick={() => setTitlesOnly(true)}
+                  className={`rounded-[4px] px-1.5 py-0.5 font-medium transition-colors ${
+                    titlesOnly
+                      ? 'bg-surface text-ink-primary shadow-[var(--shadow-card)]'
+                      : 'text-ink-muted hover:text-ink-primary'
+                  }`}
+                >
+                  {t.share.titlesOnlyMode}
+                </button>
+              </div>
             </div>
-          </div>
 
-          <div className="mb-1 px-2 text-[11px] font-semibold text-ink-muted">
-            {t.share.todaySection}
-          </div>
-          <div className="space-y-0.5">{todayRows.map(renderRow)}</div>
+            <div className="mb-1 px-2 text-[11px] font-semibold text-ink-muted">
+              {t.share.todaySection}
+            </div>
+            <div className="space-y-0.5">{todayRows.map(renderRow)}</div>
 
-          <div className="my-1.5 border-t border-line/70" />
+            <div className="my-1.5 border-t border-line/70" />
 
-          <div className="mb-1 px-2 text-[11px] font-semibold text-ink-muted">
-            {t.share.scheduleSection}
+            <div className="mb-1 px-2 text-[11px] font-semibold text-ink-muted">
+              {t.share.scheduleSection}
+            </div>
+            <div className="space-y-0.5">{scheduleRows.map(renderRow)}</div>
           </div>
-          <div className="space-y-0.5">{scheduleRows.map(renderRow)}</div>
-        </div>
+        </>
       )}
     </div>
   );

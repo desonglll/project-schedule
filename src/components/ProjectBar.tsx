@@ -164,18 +164,18 @@ export function ProjectBar({ tasks, onRenameProject, onClearProject }: ProjectBa
   const showUnassignedPill = groups.length > 0 && unassignedActive > 0;
 
   return (
-    <div>
+    <div className="-mx-4 px-4 sm:mx-0 sm:px-0">
       <div
         role="tablist"
         aria-label={t.projects.barAria}
-        className="flex items-center gap-1.5 overflow-x-auto pb-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+        className="flex touch-pan-x items-center gap-1.5 overflow-x-auto pb-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
       >
         <button
           type="button"
           role="tab"
           aria-selected={selectedProject === null}
           onClick={() => setSelectedProject(null)}
-          className={`inline-flex h-7 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-[var(--radius-pill)] px-2.5 text-[var(--text-micro)] font-medium transition-colors ${
+          className={`inline-flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-[var(--radius-pill)] px-3 text-[12px] font-medium transition-colors sm:h-7 sm:px-2.5 sm:text-[var(--text-micro)] ${
             selectedProject === null
               ? 'bg-ink-primary text-canvas shadow-[var(--shadow-card)]'
               : 'border border-line bg-surface text-ink-secondary hover:border-line-strong hover:text-ink-primary'
@@ -191,7 +191,7 @@ export function ProjectBar({ tasks, onRenameProject, onClearProject }: ProjectBa
           return active ? (
             <div
               key={group.name}
-              className="inline-flex h-7 shrink-0 items-center rounded-[var(--radius-pill)] bg-surface-hover ring-1 ring-inset ring-line-strong"
+              className="inline-flex h-8 shrink-0 items-center rounded-[var(--radius-pill)] bg-surface-hover ring-1 ring-inset ring-line-strong sm:h-7"
             >
               <button
                 type="button"
@@ -211,19 +211,19 @@ export function ProjectBar({ tasks, onRenameProject, onClearProject }: ProjectBa
                     },
                   });
                 }}
-                className="inline-flex h-full items-center gap-1.5 whitespace-nowrap pl-2.5 pr-1.5 text-[var(--text-micro)] font-medium text-ink-primary"
+                className="inline-flex h-full items-center gap-1.5 whitespace-nowrap pl-3 pr-2 text-[12px] font-medium text-ink-primary sm:pl-2.5 sm:pr-1.5 sm:text-[var(--text-micro)]"
               >
                 <span
                   className="h-2 w-2 shrink-0 rounded-full"
                   style={{ backgroundColor: color.dot }}
                   aria-hidden="true"
                 />
-                <span className="max-w-[120px] truncate">{group.name}</span>
+                <span className="max-w-[112px] truncate sm:max-w-[120px]">{group.name}</span>
                 {group.active > 0 && (
                   <span className="tabular-nums text-[11px] opacity-65">{group.active}</span>
                 )}
               </button>
-              <span className="h-3 w-px bg-line-strong/60" aria-hidden="true" />
+              <span className="h-3.5 w-px bg-line-strong/60 sm:h-3" aria-hidden="true" />
               <button
                 type="button"
                 onClick={(event) => {
@@ -239,9 +239,9 @@ export function ProjectBar({ tasks, onRenameProject, onClearProject }: ProjectBa
                 }}
                 title={t.projects.manageAria}
                 aria-label={t.projects.manageAria}
-                className="inline-flex h-full items-center justify-center pl-1.5 pr-2 text-ink-muted transition-colors hover:text-ink-primary"
+                className="inline-flex h-full items-center justify-center pl-2 pr-2.5 text-ink-muted transition-colors hover:text-ink-primary sm:pl-1.5 sm:pr-2"
               >
-                <Pencil className="h-2.5 w-2.5" />
+                <Pencil className="h-3 w-3 sm:h-2.5 sm:w-2.5" />
               </button>
             </div>
           ) : (
@@ -264,14 +264,14 @@ export function ProjectBar({ tasks, onRenameProject, onClearProject }: ProjectBa
                   },
                 });
               }}
-              className="inline-flex h-7 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-[var(--radius-pill)] border border-line bg-surface px-2.5 text-[var(--text-micro)] font-medium text-ink-secondary transition-colors hover:border-line-strong hover:text-ink-primary"
+              className="inline-flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-[var(--radius-pill)] border border-line bg-surface px-3 text-[12px] font-medium text-ink-secondary transition-colors hover:border-line-strong hover:text-ink-primary sm:h-7 sm:px-2.5 sm:text-[var(--text-micro)]"
             >
               <span
                 className="h-2 w-2 shrink-0 rounded-full"
                 style={{ backgroundColor: color.dot }}
                 aria-hidden="true"
               />
-              <span className="max-w-[120px] truncate">{group.name}</span>
+              <span className="max-w-[112px] truncate sm:max-w-[120px]">{group.name}</span>
               {group.active > 0 && (
                 <span className="tabular-nums text-[11px] opacity-65">{group.active}</span>
               )}

@@ -185,9 +185,9 @@ export function PublicShareView({ shareId }: PublicShareViewProps) {
   };
 
   return (
-    <div className="min-h-dvh bg-canvas text-ink-primary">
+    <div className="min-h-dvh overflow-x-clip bg-canvas text-ink-primary">
       <main className="mx-auto flex w-full max-w-[780px] flex-col gap-5 px-4 py-8 sm:px-7 sm:py-12">
-        <header className="space-y-3 rounded-[var(--radius-card)] border border-line bg-surface p-5 shadow-[var(--shadow-card)]">
+        <header className="space-y-3 rounded-[var(--radius-card)] border border-line bg-surface p-4 shadow-[var(--shadow-card)] sm:p-5">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="inline-flex items-center gap-1.5 rounded-full border border-line bg-surface-subtle px-2.5 py-0.5 text-[11px] font-medium text-ink-secondary">
               <Share2 className="h-3 w-3 text-accent" />
@@ -227,7 +227,7 @@ export function PublicShareView({ shareId }: PublicShareViewProps) {
           </div>
 
           <div className="space-y-1.5 pt-1">
-            <div className="flex items-center justify-between text-[12px] text-ink-secondary">
+            <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 text-[12px] text-ink-secondary">
               <span className="font-medium tabular-nums">
                 {t.share.publicTaskCount(doneCount, roots.length)} ({pct}%)
               </span>
