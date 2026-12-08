@@ -400,6 +400,10 @@ export interface MessageCatalog {
     quickOrganizeTitle: string;
     projectSectionLabel: string;
     workItemSectionLabel: string;
+    pendingApplyHint: string;
+    idleOrganizeHint: string;
+    confirmMove: string;
+    cancelMove: string;
   };
   bulk: {
     toggleSelect: string;

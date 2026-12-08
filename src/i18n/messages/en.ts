@@ -434,6 +434,10 @@ export const enMessages: MessageCatalog = {
     quickOrganizeTitle: 'Quick classify: Project / Milestone',
     projectSectionLabel: 'Project',
     workItemSectionLabel: 'Milestone (optional)',
+    pendingApplyHint: 'Pending · click outside or Confirm',
+    idleOrganizeHint: 'Changes apply when confirmed or clicking away',
+    confirmMove: 'Confirm',
+    cancelMove: 'Cancel',
   },
   bulk: {
     toggleSelect: 'Select',

@@ -429,6 +429,10 @@ export const zhCNMessages: MessageCatalog = {
     quickOrganizeTitle: '快速分类：项目 / 里程碑',
     projectSectionLabel: '项目',
     workItemSectionLabel: '里程碑（可选）',
+    pendingApplyHint: '待确认 · 点空白处或确认生效',
+    idleOrganizeHint: '点选暂存，确认或点击他处后生效',
+    confirmMove: '确认',
+    cancelMove: '取消',
   },
   bulk: {
     toggleSelect: '多选',

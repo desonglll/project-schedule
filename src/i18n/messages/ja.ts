@@ -430,6 +430,10 @@ export const jaMessages: MessageCatalog = {
     quickOrganizeTitle: 'プロジェクト / マイルストーンを素早く設定',
     projectSectionLabel: 'プロジェクト',
     workItemSectionLabel: 'マイルストーン（任意）',
+    pendingApplyHint: '保留中・外側クリックまたは確定で反映',
+    idleOrganizeHint: '選択は確定または外側クリックで反映されます',
+    confirmMove: '確定',
+    cancelMove: 'キャンセル',
   },
   bulk: {
     toggleSelect: '複数選択',
