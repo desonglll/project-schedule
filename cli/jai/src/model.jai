@@ -2,7 +2,7 @@
 
 APP_NAME    :: "project-schedule";
 CLI_NAME    :: "sch";
-APP_VERSION :: "1.7.0";
+APP_VERSION :: "1.7.1";
 
 Task_Status :: enum u8 {
     TODO;
