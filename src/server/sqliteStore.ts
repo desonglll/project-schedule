@@ -1,8 +1,8 @@
 import { createHash, randomBytes, randomUUID, scryptSync, timingSafeEqual } from 'node:crypto';
 import { mkdirSync } from 'node:fs';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { createRequire } from 'node:module';
 import path from 'node:path';
-import { DatabaseSync } from 'node:sqlite';
 import { normalizeQueueOrders } from '../domain/scheduleSort.ts';
 import {
   type ActiveTaskStatus,
@@ -15,6 +15,33 @@ import {
 } from '../domain/task.ts';
 import { expandUserPath, getDefaultDataDir } from './fileStore.ts';
 import { ServiceError, type TaskStore } from './service.ts';
+
+interface SqliteStatement {
+  get(...params: unknown[]): unknown;
+  all(...params: unknown[]): unknown[];
+  run(...params: unknown[]): { changes: number | bigint };
+}
+
+interface SqliteDatabase {
+  exec(sql: string): void;
+  prepare(sql: string): SqliteStatement;
+  close(): void;
+}
+
+const runtimeRequire = createRequire(import.meta.url);
+
+function openSqliteDatabase(dbPath: string): SqliteDatabase {
+  if (typeof (globalThis as { Bun?: unknown }).Bun !== 'undefined') {
+    const bunSqlite = runtimeRequire('bun:sqlite') as {
+      Database: new (filename: string) => SqliteDatabase;
+    };
+    return new bunSqlite.Database(dbPath);
+  }
+  const nodeSqlite = runtimeRequire('node:sqlite') as {
+    DatabaseSync: new (filename: string) => SqliteDatabase;
+  };
+  return new nodeSqlite.DatabaseSync(dbPath);
+}
 
 export const STANDARD_DB_FILE_NAME = 'schedule.db';
 const SESSION_TTL_MS = 90 * 24 * 60 * 60 * 1000;
@@ -127,12 +154,12 @@ function rowToScheduleTask(row: RawTaskRow): ScheduleTask {
 
 export class SqliteScheduleStore {
   readonly dbPath: string;
-  private readonly db: DatabaseSync;
+  private readonly db: SqliteDatabase;
 
   constructor(dbPath?: string) {
     this.dbPath = dbPath?.trim() ? expandUserPath(dbPath) : getDefaultDbFilePath();
     mkdirSync(path.dirname(this.dbPath), { recursive: true });
-    this.db = new DatabaseSync(this.dbPath);
+    this.db = openSqliteDatabase(this.dbPath);
     this.db.exec(`
       PRAGMA journal_mode = WAL;
       PRAGMA foreign_keys = ON;
