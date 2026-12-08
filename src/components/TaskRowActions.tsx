@@ -1,4 +1,4 @@
-import { ArrowUpToLine, Play } from 'lucide-react';
+import { ArrowUpToLine, Check, Play } from 'lucide-react';
 import { useState } from 'react';
 import {
   isTaskCompleted,
@@ -11,6 +11,7 @@ import { useI18n } from '@/i18n/useI18n';
 import { DeadlinePicker } from './DeadlinePicker';
 import { TaskQuickOrganizeButton } from './TaskQuickOrganizeButton';
 import { TaskRowMenu } from './TaskRowMenu';
+import { TaskStatusBadge } from './TaskStatusBadge';
 
 interface TaskRowActionsProps {
   task: ScheduleTask;
@@ -44,16 +45,21 @@ export function TaskRowActions({
   const { t } = useI18n();
   const [menuOpen, setMenuOpen] = useState(false);
   const [organizeOpen, setOrganizeOpen] = useState(false);
+  const [statusOpen, setStatusOpen] = useState(false);
   const completed = isTaskCompleted(task);
   const queued = isTaskQueued(task);
   const inProgress = task.status === 'in_progress';
-  const keepBarOpen = menuOpen || organizeOpen;
+  const inReview = task.status === 'in_review';
+  const showStatusBadge =
+    !completed &&
+    (task.status === 'in_progress' || task.status === 'blocked' || task.status === 'in_review');
+  const keepBarOpen = menuOpen || organizeOpen || statusOpen;
 
   const handleToggleInProgress = () => {
     onSetStatus(task.id, inProgress ? 'todo' : 'in_progress');
   };
 
-  // Inline in-flow hover toolbar on desktop so it NEVER overlaps project/workItem badges or shifts right-side status/deadline.
+  // Inline in-flow hover toolbar on desktop so it NEVER overlaps project/milestone badges or shifts right-side status/deadline.
   const actionBarVisibilityClass =
     editing || hideActions
       ? 'hidden'
@@ -72,7 +78,20 @@ export function TaskRowActions({
           onOpenChange={setOrganizeOpen}
         />
 
-        {!completed && !inProgress && (
+        {!completed && inReview && (
+          <button
+            type="button"
+            onClick={() => onSetStatus(task.id, 'done')}
+            aria-label={t.board.approveTitle}
+            title={t.board.approveTitle}
+            className="inline-flex h-7 shrink-0 items-center gap-1 whitespace-nowrap rounded-[var(--radius-control)] px-2 text-[var(--text-micro)] font-medium text-done-fg transition-colors hover:bg-done-bg active:scale-[0.96] md:h-6 md:px-1.5"
+          >
+            <Check className="h-3 w-3 shrink-0" />
+            <span>{t.board.approve}</span>
+          </button>
+        )}
+
+        {!completed && !inProgress && !inReview && (
           <button
             type="button"
             onClick={handleToggleInProgress}
@@ -103,6 +122,7 @@ export function TaskRowActions({
           expanded={expanded}
           onToggleExpand={onToggleExpand}
           onToggleInProgress={handleToggleInProgress}
+          onSetStatus={(nextStatus) => onSetStatus(task.id, nextStatus)}
           onEditTitle={onEditTitle}
           onJumpToFront={() => onJumpToFront(task.id)}
           onReleaseFromQueue={() => onReleaseFromQueue(task.id)}
@@ -113,16 +133,12 @@ export function TaskRowActions({
 
       {/* Status + Deadline: pinned stably to the right edge at all times */}
       <div className="order-1 flex shrink-0 items-center gap-1.5 md:order-2">
-        {!completed && inProgress && (
-          <button
-            type="button"
-            onClick={handleToggleInProgress}
-            title={`${t.row.switchToTodo} (S)`}
-            className="inline-flex h-6 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-[var(--radius-pill)] bg-progress-bg/90 px-2 text-[var(--text-micro)] font-medium text-progress-fg transition-colors hover:bg-progress-bg active:scale-[0.97]"
-          >
-            <span className="animate-live-pulse h-1.5 w-1.5 rounded-full bg-progress-fg" />
-            <span>{t.status[task.status]}</span>
-          </button>
+        {showStatusBadge && (
+          <TaskStatusBadge
+            status={task.status}
+            onChange={(nextStatus) => onSetStatus(task.id, nextStatus)}
+            onOpenChange={setStatusOpen}
+          />
         )}
 
         <DeadlinePicker

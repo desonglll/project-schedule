@@ -70,6 +70,33 @@ export function sortTasksForSchedule(tasks: readonly ScheduleTask[]): ScheduleTa
 }
 
 /**
+ * Selects the single highest-priority actionable task for AI or human execution.
+ * Priority: queued (`in_progress` or `todo`) -> non-queued `in_progress` -> earliest-deadline `todo`.
+ * Automatically skips `blocked`, `in_review`, and `done`.
+ */
+export function pickNextActionableTask(
+  tasks: readonly ScheduleTask[],
+  options: { includeInProgress?: boolean } = {},
+): ScheduleTask | null {
+  const includeInProgress = options.includeInProgress ?? true;
+  const { queued, scheduled } = partitionScheduleTasks(tasks);
+  const isActionable = (task: ScheduleTask) =>
+    task.status === 'todo' || (includeInProgress && task.status === 'in_progress');
+
+  const queuedPick = queued.find(isActionable);
+  if (queuedPick) {
+    return queuedPick;
+  }
+  if (includeInProgress) {
+    const inProgressPick = scheduled.find((task) => task.status === 'in_progress');
+    if (inProgressPick) {
+      return inProgressPick;
+    }
+  }
+  return scheduled.find((task) => task.status === 'todo') ?? null;
+}
+
+/**
  * Re-indexes active queued tasks to contiguous integers 0, 1, 2...
  * Completed tasks always have queueOrder = null.
  */

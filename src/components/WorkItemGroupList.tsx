@@ -75,6 +75,8 @@ function matchesTaskFilter(task: ScheduleTask, filter: TaskFilter, query: string
   }
   if (filter === 'active') return task.status !== 'done';
   if (filter === 'in_progress') return task.status === 'in_progress';
+  if (filter === 'blocked') return task.status === 'blocked';
+  if (filter === 'in_review') return task.status === 'in_review';
   if (filter === 'todo') return task.status === 'todo';
   if (filter === 'done') return task.status === 'done';
   return true;

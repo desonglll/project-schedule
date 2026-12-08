@@ -1,6 +1,8 @@
 import {
+  AlertTriangle,
   ArrowUpToLine,
   ChevronDown,
+  Eye,
   MoreHorizontal,
   Pause,
   Pencil,
@@ -10,7 +12,7 @@ import {
 } from 'lucide-react';
 import { type RefObject, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { isTaskCompleted, isTaskQueued, type ScheduleTask } from '@/domain/task';
+import { isTaskCompleted, isTaskQueued, type ScheduleTask, type TaskStatus } from '@/domain/task';
 import { useI18n } from '@/i18n/useI18n';
 
 interface TaskRowMenuProps {
@@ -18,6 +20,7 @@ interface TaskRowMenuProps {
   expanded: boolean;
   onToggleExpand: () => void;
   onToggleInProgress: () => void;
+  onSetStatus: (status: TaskStatus) => void;
   onEditTitle: () => void;
   onJumpToFront: () => void;
   onReleaseFromQueue: () => void;
@@ -34,6 +37,7 @@ export function TaskRowMenu({
   expanded,
   onToggleExpand,
   onToggleInProgress,
+  onSetStatus,
   onEditTitle,
   onJumpToFront,
   onReleaseFromQueue,
@@ -80,6 +84,7 @@ export function TaskRowMenu({
           triggerRef={triggerRef}
           onToggleExpand={onToggleExpand}
           onToggleInProgress={onToggleInProgress}
+          onSetStatus={onSetStatus}
           onEditTitle={onEditTitle}
           onJumpToFront={onJumpToFront}
           onReleaseFromQueue={onReleaseFromQueue}
@@ -97,6 +102,7 @@ interface TaskRowMenuPopoverProps {
   triggerRef: RefObject<HTMLButtonElement | null>;
   onToggleExpand: () => void;
   onToggleInProgress: () => void;
+  onSetStatus: (status: TaskStatus) => void;
   onEditTitle: () => void;
   onJumpToFront: () => void;
   onReleaseFromQueue: () => void;
@@ -110,6 +116,7 @@ function TaskRowMenuPopover({
   triggerRef,
   onToggleExpand,
   onToggleInProgress,
+  onSetStatus,
   onEditTitle,
   onJumpToFront,
   onReleaseFromQueue,
@@ -214,6 +221,40 @@ function TaskRowMenuPopover({
             S
           </kbd>
         </button>
+      )}
+
+      {!completed && (
+        <>
+          <button
+            type="button"
+            role="menuitem"
+            onClick={() => run(() => onSetStatus(task.status === 'blocked' ? 'todo' : 'blocked'))}
+            className={itemClass}
+          >
+            <span className="flex min-w-0 items-center gap-2">
+              <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-blocked-fg" />
+              <span className="truncate">
+                {task.status === 'blocked' ? t.status.todo : t.status.blocked}
+              </span>
+            </span>
+          </button>
+
+          <button
+            type="button"
+            role="menuitem"
+            onClick={() =>
+              run(() => onSetStatus(task.status === 'in_review' ? 'todo' : 'in_review'))
+            }
+            className={itemClass}
+          >
+            <span className="flex min-w-0 items-center gap-2">
+              <Eye className="h-3.5 w-3.5 shrink-0 text-review-fg" />
+              <span className="truncate">
+                {task.status === 'in_review' ? t.status.todo : t.status.in_review}
+              </span>
+            </span>
+          </button>
+        </>
       )}
 
       {!completed && (

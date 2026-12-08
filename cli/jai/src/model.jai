@@ -7,6 +7,8 @@ APP_VERSION :: "1.7.1";
 Task_Status :: enum u8 {
     TODO;
     IN_PROGRESS;
+    BLOCKED;
+    IN_REVIEW;
     DONE;
 }
 
@@ -56,6 +58,8 @@ Schedule_Stats :: struct {
     total:       s64;
     active:      s64;
     in_progress: s64;
+    blocked:     s64;
+    in_review:   s64;
     todo:        s64;
     done:        s64;
     queued:      s64;
@@ -67,6 +71,8 @@ status_to_string :: (s: Task_Status) -> string {
     if s == {
         case .TODO;        return "todo";
         case .IN_PROGRESS; return "in_progress";
+        case .BLOCKED;     return "blocked";
+        case .IN_REVIEW;   return "in_review";
         case .DONE;        return "done";
     }
     return "todo";
@@ -76,6 +82,8 @@ status_to_label :: (s: Task_Status) -> string {
     if s == {
         case .TODO;        return "To Do";
         case .IN_PROGRESS; return "In Progress";
+        case .BLOCKED;     return "Blocked";
+        case .IN_REVIEW;   return "In Review";
         case .DONE;        return "Done";
     }
     return "To Do";
@@ -84,6 +92,8 @@ status_to_label :: (s: Task_Status) -> string {
 parse_task_status :: (s: string) -> Task_Status, bool {
     if s == "todo"        return .TODO, true;
     if s == "in_progress" return .IN_PROGRESS, true;
+    if s == "blocked"     return .BLOCKED, true;
+    if s == "in_review"   return .IN_REVIEW, true;
     if s == "done"        return .DONE, true;
     return .TODO, false;
 }
@@ -92,10 +102,17 @@ is_task_queued :: (t: Schedule_Task) -> bool {
     return t.status != .DONE && t.has_queue_order;
 }
 
+g_id_seeded:  bool = false;
+g_id_counter: u64  = 0;
+
 generate_task_id :: () -> string {
-    now_at := current_time_consensus();
-    random_seed(now_at.low ^ cast(u64) now_at.high);
-    r1 := random_get();
+    g_id_counter += 1;
+    if !g_id_seeded {
+        now_at := current_time_consensus();
+        random_seed(now_at.low ^ cast(u64) now_at.high ^ 0x9E37_79B9_7F4A_7C15);
+        g_id_seeded = true;
+    }
+    r1 := random_get() ^ (g_id_counter * 0xBF58_476D_1CE4_E5B9);
     r2 := random_get();
     // Standard 36-char UUID v4 layout
     p1 := (r1 >> 32) & 0xFFFF_FFFF;
@@ -180,7 +197,7 @@ add_task_with_queue_handling :: (tasks: *[..] Schedule_Task, new_task: Schedule_
 transition_task_status :: (task: *Schedule_Task, next_status: Task_Status, now_iso: string) {
     if task.status == next_status return;
     if next_status == .DONE {
-        task.previous_active_status = ifx task.status == .IN_PROGRESS then .IN_PROGRESS else .TODO;
+        if task.status != .DONE task.previous_active_status = task.status;
         task.status = .DONE;
         task.has_queue_order = false;
         task.queue_order = 0;
@@ -194,6 +211,45 @@ transition_task_status :: (task: *Schedule_Task, next_status: Task_Status, now_i
     task.has_completed_at = false;
     task.completed_at = "";
     task.updated_at = now_iso;
+}
+
+append_task_note :: (task: *Schedule_Task, raw_note: string, now_ms: s64, tz_offset_min: s64, now_iso: string) {
+    cleaned := trim(raw_note);
+    if cleaned.count == 0 return;
+    local_secs := now_ms / 1000 + tz_offset_min * 60;
+    day_secs := local_secs % 86400;
+    if day_secs < 0 day_secs += 86400;
+    hh := day_secs / 3600;
+    mm := (day_secs % 3600) / 60;
+    date_part := format_local_iso_date_from_ms(now_ms, tz_offset_min);
+    entry := sprint("- [% %:%] %", date_part, formatInt(hh, minimum_digits = 2), formatInt(mm, minimum_digits = 2), cleaned);
+    if task.has_details && trim(task.details).count > 0 {
+        task.details = sprint("%\n%", trim(task.details), entry);
+    } else {
+        task.details = entry;
+    }
+    task.has_details = true;
+    task.updated_at = now_iso;
+}
+
+pick_next_actionable_index :: (tasks: [] Schedule_Task, include_in_progress: bool) -> s64 {
+    // 1. Queued active (in_progress or todo)
+    for tasks {
+        if is_task_queued(it) && (it.status == .TODO || (include_in_progress && it.status == .IN_PROGRESS)) {
+            return it_index;
+        }
+    }
+    // 2. Non-queued in_progress
+    if include_in_progress {
+        for tasks {
+            if it.status == .IN_PROGRESS return it_index;
+        }
+    }
+    // 3. Earliest deadline todo
+    for tasks {
+        if it.status == .TODO return it_index;
+    }
+    return -1;
 }
 
 toggle_task_completion :: (task: *Schedule_Task, now_iso: string) {
@@ -300,6 +356,8 @@ compute_stats :: (tasks: [] Schedule_Task, now_ms: s64, tz_offset_min: s64) -> S
         }
         stats.active += 1;
         if it.status == .IN_PROGRESS stats.in_progress += 1;
+        else if it.status == .BLOCKED stats.blocked += 1;
+        else if it.status == .IN_REVIEW stats.in_review += 1;
         else stats.todo += 1;
         if it.has_queue_order stats.queued += 1;
         meta := describe_deadline(it.deadline, now_ms, tz_offset_min);

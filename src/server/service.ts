@@ -11,13 +11,16 @@ import {
   moveQueuedTaskByOffset,
   normalizeQueueOrders,
   partitionScheduleTasks,
+  pickNextActionableTask,
   releaseTaskFromQueue,
   sortTasksForSchedule,
 } from '../domain/scheduleSort.ts';
 import {
+  appendTaskNote,
   applyTaskPatch,
   type CreateTaskInput,
   createScheduleTask,
+  createSubtask,
   isTaskCompleted,
   isTaskQueued,
   type ScheduleTask,
@@ -54,11 +57,45 @@ export interface ScheduleStats {
   total: number;
   active: number;
   inProgress: number;
+  blocked: number;
+  inReview: number;
   todo: number;
   done: number;
   queued: number;
   overdue: number;
   dueToday: number;
+}
+
+export interface SubtaskMutationInput {
+  op: 'add' | 'done' | 'undone' | 'toggle' | 'rm';
+  title?: string;
+  target?: string;
+  ifUnmodifiedSince?: string;
+}
+
+function assertUnmodifiedSince(task: ScheduleTask, expectedUpdatedAt?: string): void {
+  const expected = expectedUpdatedAt?.trim();
+  if (!expected) {
+    return;
+  }
+  const actualMs = Date.parse(task.updatedAt);
+  const expectedMs = Date.parse(expected);
+  const modified =
+    !Number.isNaN(actualMs) && !Number.isNaN(expectedMs)
+      ? actualMs > expectedMs
+      : task.updatedAt !== expected;
+  if (modified) {
+    throw new ServiceError(
+      'CONFLICT_MODIFIED',
+      `Task "${task.title}" was modified at ${task.updatedAt} (expected ${expected}). Inspect latestTask and adapt before retrying.`,
+      409,
+      {
+        latestTask: task,
+        expectedUpdatedAt: expected,
+        actualUpdatedAt: task.updatedAt,
+      },
+    );
+  }
 }
 
 function resolveTaskOrThrow(tasks: readonly ScheduleTask[], idOrPrefix: string): ScheduleTask {
@@ -120,6 +157,12 @@ export class ScheduleService {
       if (options.filter === 'in_progress' && task.status !== 'in_progress') {
         return false;
       }
+      if (options.filter === 'blocked' && task.status !== 'blocked') {
+        return false;
+      }
+      if (options.filter === 'in_review' && task.status !== 'in_review') {
+        return false;
+      }
       if (options.filter === 'todo' && task.status !== 'todo') {
         return false;
       }
@@ -170,6 +213,58 @@ export class ScheduleService {
     return resolveTaskOrThrow(saved, created.id);
   }
 
+  async createBatchTasks(inputs: readonly CreateTaskInput[]): Promise<ScheduleTask[]> {
+    if (inputs.length === 0) {
+      return [];
+    }
+    let tasks = await this.store.readTasks();
+    const createdIds: string[] = [];
+    const now = new Date();
+    for (const input of inputs) {
+      let created: ScheduleTask;
+      try {
+        created = createScheduleTask(input, now);
+      } catch (error) {
+        throw new ServiceError(
+          'VALIDATION_ERROR',
+          error instanceof Error ? error.message : 'Invalid task parameters',
+          400,
+        );
+      }
+      tasks = addTaskWithQueueHandling(tasks, created);
+      createdIds.push(created.id);
+    }
+    const saved = await this.store.writeTasks(tasks);
+    const idSet = new Set(createdIds);
+    return sortTasksForSchedule(saved.filter((t) => idSet.has(t.id)));
+  }
+
+  async getNextTask(
+    options: { project?: string; workItem?: string; includeInProgress?: boolean } = {},
+  ): Promise<{
+    task: ScheduleTask | null;
+    counts: { todo: number; inProgress: number; blocked: number; inReview: number };
+  }> {
+    const scoped = await this.listTasks({
+      project: options.project,
+      workItem: options.workItem,
+    });
+    const next = pickNextActionableTask(scoped, {
+      includeInProgress: options.includeInProgress ?? true,
+    });
+    let todo = 0;
+    let inProgress = 0;
+    let blocked = 0;
+    let inReview = 0;
+    for (const task of scoped) {
+      if (task.status === 'todo') todo += 1;
+      else if (task.status === 'in_progress') inProgress += 1;
+      else if (task.status === 'blocked') blocked += 1;
+      else if (task.status === 'in_review') inReview += 1;
+    }
+    return { task: next, counts: { todo, inProgress, blocked, inReview } };
+  }
+
   async updateTask(
     idOrPrefix: string,
     patch: {
@@ -179,12 +274,15 @@ export class ScheduleService {
       project?: string | null;
       workItem?: string | null;
       details?: string;
+      appendNote?: string;
       subtasks?: ScheduleTask['subtasks'];
       attachments?: ScheduleTask['attachments'];
+      ifUnmodifiedSince?: string;
     },
   ): Promise<ScheduleTask> {
     const tasks = await this.store.readTasks();
     const target = resolveTaskOrThrow(tasks, idOrPrefix);
+    assertUnmodifiedSince(target, patch.ifUnmodifiedSince);
     const now = new Date();
     const nowIso = now.toISOString();
 
@@ -203,6 +301,9 @@ export class ScheduleService {
         },
         now,
       );
+      if (patch.appendNote?.trim()) {
+        updatedTarget = appendTaskNote(updatedTarget, patch.appendNote, now);
+      }
       if (patch.status !== undefined) {
         updatedTarget = transitionTaskStatus(updatedTarget, patch.status, nowIso);
       }
@@ -221,8 +322,77 @@ export class ScheduleService {
     return resolveTaskOrThrow(saved, target.id);
   }
 
-  async setTaskStatus(idOrPrefix: string, status: TaskStatus): Promise<ScheduleTask> {
-    return this.updateTask(idOrPrefix, { status });
+  async setTaskStatus(
+    idOrPrefix: string,
+    status: TaskStatus,
+    options: { note?: string; ifUnmodifiedSince?: string } = {},
+  ): Promise<ScheduleTask> {
+    return this.updateTask(idOrPrefix, {
+      status,
+      appendNote: options.note,
+      ifUnmodifiedSince: options.ifUnmodifiedSince,
+    });
+  }
+
+  async appendNote(
+    idOrPrefix: string,
+    note: string,
+    options: { ifUnmodifiedSince?: string } = {},
+  ): Promise<ScheduleTask> {
+    return this.updateTask(idOrPrefix, {
+      appendNote: note,
+      ifUnmodifiedSince: options.ifUnmodifiedSince,
+    });
+  }
+
+  async mutateSubtask(idOrPrefix: string, input: SubtaskMutationInput): Promise<ScheduleTask> {
+    const tasks = await this.store.readTasks();
+    const target = resolveTaskOrThrow(tasks, idOrPrefix);
+    assertUnmodifiedSince(target, input.ifUnmodifiedSince);
+
+    const current = [...(target.subtasks ?? [])];
+    const now = new Date();
+    const nowIso = now.toISOString();
+
+    if (input.op === 'add') {
+      const title = input.title?.trim();
+      if (!title) {
+        throw new ServiceError('VALIDATION_ERROR', 'Subtask title cannot be empty', 400);
+      }
+      current.push(createSubtask(title, nowIso));
+    } else {
+      const key = input.target?.trim();
+      if (!key) {
+        throw new ServiceError('MISSING_ARGUMENT', 'Missing subtask index or ID', 400);
+      }
+      let idx = -1;
+      if (/^\d+$/.test(key)) {
+        const oneBased = Number(key);
+        if (oneBased >= 1 && oneBased <= current.length) {
+          idx = oneBased - 1;
+        }
+      } else {
+        idx = current.findIndex((s) => s.id === key || s.id.startsWith(key));
+      }
+      if (idx < 0 || !current[idx]) {
+        throw new ServiceError('SUBTASK_NOT_FOUND', `Subtask not found: ${key}`, 404);
+      }
+      if (input.op === 'rm') {
+        current.splice(idx, 1);
+      } else {
+        const prev = current[idx];
+        const nextCompleted =
+          input.op === 'done' ? true : input.op === 'undone' ? false : !prev.completed;
+        current[idx] = { ...prev, completed: nextCompleted };
+      }
+    }
+
+    const updatedTarget = applyTaskPatch(target, { subtasks: current }, now);
+    const nextTasks = normalizeQueueOrders(
+      tasks.map((task) => (task.id === target.id ? updatedTarget : task)),
+    );
+    const saved = await this.store.writeTasks(nextTasks);
+    return resolveTaskOrThrow(saved, target.id);
   }
 
   async toggleTask(idOrPrefix: string): Promise<ScheduleTask> {
@@ -293,6 +463,8 @@ export class ScheduleService {
     const { queued, scheduled, completed } = partitionScheduleTasks(tasks);
     const active = [...queued, ...scheduled];
     let inProgress = 0;
+    let blocked = 0;
+    let inReview = 0;
     let todo = 0;
     let overdue = 0;
     let dueToday = 0;
@@ -300,6 +472,10 @@ export class ScheduleService {
     for (const task of active) {
       if (task.status === 'in_progress') {
         inProgress += 1;
+      } else if (task.status === 'blocked') {
+        blocked += 1;
+      } else if (task.status === 'in_review') {
+        inReview += 1;
       } else {
         todo += 1;
       }
@@ -315,6 +491,8 @@ export class ScheduleService {
       total: tasks.length,
       active: active.length,
       inProgress,
+      blocked,
+      inReview,
       todo,
       done: completed.length,
       queued: queued.length,

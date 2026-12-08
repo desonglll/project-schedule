@@ -5,7 +5,7 @@ const PROJECTS_STORAGE_KEY = 'project-schedule:projects:v1';
 const WORK_ITEMS_STORAGE_KEY = 'project-schedule:work-items:v1';
 const VIEW_MODE_STORAGE_KEY = 'project-schedule:view-mode:v1';
 
-export type TaskViewMode = 'schedule' | 'grouped';
+export type TaskViewMode = 'schedule' | 'grouped' | 'board';
 
 export interface SavedProjectMeta {
   name: string;
@@ -95,7 +95,10 @@ function loadViewMode(): TaskViewMode {
   }
   try {
     const raw = window.localStorage.getItem(VIEW_MODE_STORAGE_KEY);
-    return raw === 'grouped' ? 'grouped' : 'schedule';
+    if (raw === 'grouped' || raw === 'board') {
+      return raw;
+    }
+    return 'schedule';
   } catch {
     return 'schedule';
   }

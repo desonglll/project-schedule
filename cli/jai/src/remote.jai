@@ -235,6 +235,10 @@ remote_http_request :: (
             if parsed_ok && root && root.kind == .OBJECT {
                 err_obj := json_get(root, "error");
                 if err_obj && err_obj.kind == .OBJECT {
+                    if json_mode {
+                        write_string(sprint("%\n", trim(resp_body)), to_standard_error = true);
+                        exit(1);
+                    }
                     c, c_ok := json_get_string(err_obj, "code");
                     m, m_ok := json_get_string(err_obj, "message");
                     if c_ok && c.count > 0 err_code = c;
@@ -707,8 +711,8 @@ handle_remote_task_command :: (
 
     if cmd == "edit" {
         if opts.positionals.count < 2 emit_error_and_exit("MISSING_ARGUMENT", "Missing required argument: id", opts.json);
-        if opts.title.count == 0 && !opts.has_deadline && opts.status.count == 0 && !opts.has_project && !opts.has_work_item && !opts.has_details {
-            emit_error_and_exit("MISSING_ARGUMENT", "Specify at least one of --title, --deadline, --status, --project, --milestone, or --details", opts.json);
+        if opts.title.count == 0 && !opts.has_deadline && opts.status.count == 0 && !opts.has_project && !opts.has_work_item && !opts.has_details && trim(opts.note).count == 0 {
+            emit_error_and_exit("MISSING_ARGUMENT", "Specify at least one of --title, --deadline, --status, --project, --milestone, --details, or --note", opts.json);
         }
         body_sb: String_Builder;
         append(*body_sb, "{");
@@ -748,6 +752,18 @@ handle_remote_task_command :: (
             json_append_escaped_string(*body_sb, trim(opts.details));
             first = false;
         }
+        if trim(opts.note).count > 0 {
+            if !first append(*body_sb, ",");
+            append(*body_sb, "\"note\":");
+            json_append_escaped_string(*body_sb, trim(opts.note));
+            first = false;
+        }
+        if trim(opts.if_unmodified_since).count > 0 {
+            if !first append(*body_sb, ",");
+            append(*body_sb, "\"ifUnmodifiedSince\":");
+            json_append_escaped_string(*body_sb, trim(opts.if_unmodified_since));
+            first = false;
+        }
         append(*body_sb, "}");
         resp, _, _ := remote_http_request(conn.api_url, "PATCH", sprint("/api/v1/tasks/%", url_encode_component(opts.positionals[1])), builder_to_string(*body_sb), conn.token, opts.json);
         if opts.json { print("%\n", resp); return true; }
@@ -758,10 +774,18 @@ handle_remote_task_command :: (
     }
 
     if cmd == "status" {
-        if opts.positionals.count < 3 emit_error_and_exit("MISSING_ARGUMENT", "Usage: sch status <id> <todo|in_progress|done>", opts.json);
+        if opts.positionals.count < 3 emit_error_and_exit("MISSING_ARGUMENT", "Usage: sch status <id> <todo|in_progress|blocked|in_review|done>", opts.json);
         body_sb: String_Builder;
         append(*body_sb, "{\"status\":");
         json_append_escaped_string(*body_sb, opts.positionals[2]);
+        if trim(opts.note).count > 0 {
+            append(*body_sb, ",\"note\":");
+            json_append_escaped_string(*body_sb, trim(opts.note));
+        }
+        if trim(opts.if_unmodified_since).count > 0 {
+            append(*body_sb, ",\"ifUnmodifiedSince\":");
+            json_append_escaped_string(*body_sb, trim(opts.if_unmodified_since));
+        }
         append(*body_sb, "}");
         resp, _, _ := remote_http_request(conn.api_url, "POST", sprint("/api/v1/tasks/%/status", url_encode_component(opts.positionals[1])), builder_to_string(*body_sb), conn.token, opts.json);
         if opts.json { print("%\n", resp); return true; }
@@ -776,7 +800,18 @@ handle_remote_task_command :: (
         enc_id := url_encode_component(opts.positionals[1]);
         resp: string;
         if cmd == "done" {
-            resp, _, _ = remote_http_request(conn.api_url, "POST", sprint("/api/v1/tasks/%/status", enc_id), "{\"status\":\"done\"}", conn.token, opts.json);
+            body_sb: String_Builder;
+            append(*body_sb, "{\"status\":\"done\"");
+            if trim(opts.note).count > 0 {
+                append(*body_sb, ",\"note\":");
+                json_append_escaped_string(*body_sb, trim(opts.note));
+            }
+            if trim(opts.if_unmodified_since).count > 0 {
+                append(*body_sb, ",\"ifUnmodifiedSince\":");
+                json_append_escaped_string(*body_sb, trim(opts.if_unmodified_since));
+            }
+            append(*body_sb, "}");
+            resp, _, _ = remote_http_request(conn.api_url, "POST", sprint("/api/v1/tasks/%/status", enc_id), builder_to_string(*body_sb), conn.token, opts.json);
         } else {
             resp, _, _ = remote_http_request(conn.api_url, "POST", sprint("/api/v1/tasks/%/toggle", enc_id), "{}", conn.token, opts.json);
         }

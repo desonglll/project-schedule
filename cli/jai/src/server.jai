@@ -639,6 +639,8 @@ handle_http_request :: (client: Socket.Socket, rt: *Server_Runtime, req: Http_Re
                 }
                 if filter_val == "active" && it.status == .DONE continue;
                 if filter_val == "in_progress" && it.status != .IN_PROGRESS continue;
+                if filter_val == "blocked" && it.status != .BLOCKED continue;
+                if filter_val == "in_review" && it.status != .IN_REVIEW continue;
                 if filter_val == "todo" && it.status != .TODO continue;
                 if filter_val == "done" && it.status != .DONE continue;
                 if has_queued {

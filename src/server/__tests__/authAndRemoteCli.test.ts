@@ -279,6 +279,188 @@ describe('SQLite multi-user auth server and CLI --url remote workflow', () => {
       const ungrouped = JSON.parse(out.pop() ?? '{}') as { task: { workItem?: string } };
       expect(ungrouped.task.workItem).toBeUndefined();
 
+      // 4c. AI Execution Loop: batch plan -> next -> start -> subtask -> note -> conflict guard -> changes -> review -> done
+      const planFile = path.join(dir, 'plan.json');
+      await (await import('node:fs/promises')).writeFile(
+        planFile,
+        JSON.stringify({
+          tasks: [
+            {
+              title: 'Build webhook handler',
+              details: 'Verify signature & idempotency',
+              subtasks: ['Parse payload', 'Add retry test'],
+              jumpToFront: true,
+            },
+            {
+              title: 'Document webhook retries',
+              deadline: '+2d',
+            },
+          ],
+        }),
+        'utf8',
+      );
+      expect(
+        await runCli(
+          [
+            'plan',
+            planFile,
+            '-P',
+            'Payments',
+            '-M',
+            'M1 Webhooks',
+            '--url',
+            baseUrl,
+            '--token',
+            bobSession.token,
+            '--json',
+          ],
+          io,
+        ),
+      ).toBe(0);
+      const planRes = JSON.parse(out.pop() ?? '{}') as {
+        count: number;
+        created: Array<{ id: string; project?: string; workItem?: string; subtasks?: unknown[] }>;
+      };
+      expect(planRes.count).toBe(2);
+      expect(planRes.created[0]?.project).toBe('Payments');
+      expect(planRes.created[0]?.workItem).toBe('M1 Webhooks');
+
+      // Pick highest-priority actionable task via `sch next`
+      expect(
+        await runCli(
+          ['next', '-P', 'Payments', '--url', baseUrl, '--token', bobSession.token, '--json'],
+          io,
+        ),
+      ).toBe(0);
+      const nextRes = JSON.parse(out.pop() ?? '{}') as {
+        task: { id: string; title: string; updatedAt: string };
+        cursor: { revisionSeq: number };
+      };
+      expect(nextRes.task.title).toBe('Build webhook handler');
+      const taskId = nextRes.task.id;
+      const startSeq = nextRes.cursor.revisionSeq;
+      const staleUpdatedAt = nextRes.task.updatedAt;
+
+      // Start task with optimistic lock & note
+      expect(
+        await runCli(
+          [
+            'start',
+            taskId,
+            '--note',
+            'Starting webhook implementation',
+            '--if-unmodified-since',
+            staleUpdatedAt,
+            '--url',
+            baseUrl,
+            '--token',
+            bobSession.token,
+            '--json',
+          ],
+          io,
+        ),
+      ).toBe(0);
+      const started = JSON.parse(out.pop() ?? '{}') as {
+        task: { status: string; details?: string; updatedAt: string };
+      };
+      expect(started.task.status).toBe('in_progress');
+      expect(started.task.details).toContain('Starting webhook implementation');
+
+      // Stale optimistic lock must fail with 409 CONFLICT_MODIFIED and return latestTask!
+      err.length = 0;
+      expect(
+        await runCli(
+          [
+            'note',
+            taskId,
+            'Should fail on stale lock',
+            '--if-unmodified-since',
+            staleUpdatedAt,
+            '--url',
+            baseUrl,
+            '--token',
+            bobSession.token,
+            '--json',
+          ],
+          io,
+        ),
+      ).toBe(1);
+      const conflictErr = JSON.parse(err.pop() ?? '{}') as {
+        error: { code: string; details?: { latestTask?: { id: string; status: string } } };
+      };
+      expect(conflictErr.error.code).toBe('CONFLICT_MODIFIED');
+      expect(conflictErr.error.details?.latestTask?.id).toBe(taskId);
+      expect(conflictErr.error.details?.latestTask?.status).toBe('in_progress');
+
+      // Check off subtask #1, then move to `in_review`, then inspect `sch changes --since`
+      expect(
+        await runCli(
+          ['subtask', 'done', taskId, '1', '--url', baseUrl, '--token', bobSession.token, '--json'],
+          io,
+        ),
+      ).toBe(0);
+      const subUpdated = JSON.parse(out.pop() ?? '{}') as {
+        task: { subtasks?: Array<{ completed: boolean }> };
+      };
+      expect(subUpdated.task.subtasks?.[0]?.completed).toBe(true);
+
+      expect(
+        await runCli(
+          [
+            'review',
+            taskId,
+            '--note',
+            'All webhook tests green',
+            '--url',
+            baseUrl,
+            '--token',
+            bobSession.token,
+            '--json',
+          ],
+          io,
+        ),
+      ).toBe(0);
+      const reviewed = JSON.parse(out.pop() ?? '{}') as { task: { status: string } };
+      expect(reviewed.task.status).toBe('in_review');
+
+      expect(
+        await runCli(
+          [
+            'changes',
+            '--since',
+            String(startSeq),
+            '--url',
+            baseUrl,
+            '--token',
+            bobSession.token,
+            '--json',
+          ],
+          io,
+        ),
+      ).toBe(0);
+      const changesRes = JSON.parse(out.pop() ?? '{}') as {
+        hasChanges: boolean;
+        revisions: Array<{ seq: number }>;
+        changedTasks: Array<{ id: string }>;
+      };
+      expect(changesRes.hasChanges).toBe(true);
+      expect(changesRes.revisions.length).toBeGreaterThanOrEqual(3);
+      expect(changesRes.changedTasks.some((t) => t.id === taskId)).toBe(true);
+
+      // Next actionable task skips `in_review` and picks the remaining todo!
+      expect(
+        await runCli(
+          ['next', '-P', 'Payments', '--url', baseUrl, '--token', bobSession.token, '--json'],
+          io,
+        ),
+      ).toBe(0);
+      const nextAfterReview = JSON.parse(out.pop() ?? '{}') as {
+        task: { title: string } | null;
+        counts: { inReview: number; todo: number };
+      };
+      expect(nextAfterReview.task?.title).toBe('Document webhook retries');
+      expect(nextAfterReview.counts.inReview).toBe(1);
+
       // 5. Logout revokes Alice's token and clears defaultUrl
       expect(await runCli(['logout', '--url', baseUrl, '--json'], io)).toBe(0);
       const logoutRes = JSON.parse(out.pop() ?? '{}') as { removed: boolean };

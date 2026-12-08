@@ -60,6 +60,8 @@ export const enMessages: MessageCatalog = {
       all: 'All',
       active: 'Active',
       in_progress: 'In Progress',
+      blocked: 'Blocked',
+      in_review: 'In Review',
       todo: 'To Do',
       done: 'Done',
     },
@@ -71,6 +73,8 @@ export const enMessages: MessageCatalog = {
   status: {
     todo: 'To Do',
     in_progress: 'In Progress',
+    blocked: 'Blocked',
+    in_review: 'In Review',
     done: 'Done',
   },
   list: {
@@ -404,6 +408,7 @@ export const enMessages: MessageCatalog = {
     viewToggleAria: 'Switch list layout',
     viewSchedule: 'Schedule',
     viewGrouped: 'Milestones',
+    viewBoard: 'Board',
     pickerTitle: 'Assign milestone (optional)',
     noWorkItem: 'No milestone (direct under project)',
     noWorkItemShort: 'Milestone',
@@ -443,5 +448,16 @@ export const enMessages: MessageCatalog = {
     applyMove: (count) => `Move ${count}`,
     movedToast: (count) => `Moved ${count} ${count === 1 ? 'task' : 'tasks'}`,
     doneButton: 'Done',
+  },
+  board: {
+    ariaLabel: 'Kanban status board',
+    columnEmpty: 'Drop a task here',
+    addInColumn: 'Add task',
+    addPlaceholder: 'Short task title, press Enter…',
+    statusMenuAria: 'Change task status',
+    approve: 'Approve',
+    approveTitle: 'Approve and mark done',
+    openDetails: 'Expand details',
+    collapseDetails: 'Collapse details',
   },
 };

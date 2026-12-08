@@ -72,6 +72,8 @@ export interface UserTaskStore extends TaskStore {
   readonly userId: string;
   readonly filePath: string;
   countTasks(): number;
+  getLatestRevisionSeq(): number;
+  listRevisionsSince(sinceSeqOrIso: string, limit?: number): TaskRevision[];
   listRevisions(limit?: number): TaskRevision[];
   getRevision(seq: number): TaskRevision | null;
   restoreRevision(seq: number): { tasks: ScheduleTask[]; revision: TaskRevision | null };
@@ -585,6 +587,70 @@ export class SqliteScheduleStore {
     return Number(row?.cnt ?? 0);
   }
 
+  getLatestUserRevisionSeq(userId: string): number {
+    const row = this.db
+      .prepare('SELECT MAX(seq) AS max_seq FROM task_revisions WHERE user_id = ?')
+      .get(userId) as { max_seq: number | null } | undefined;
+    return Number(row?.max_seq ?? 0);
+  }
+
+  listUserRevisionsSince(
+    userId: string,
+    sinceSeqOrIso: string,
+    limit: number = 50,
+  ): TaskRevision[] {
+    const safeLimit = Math.max(1, Math.min(MAX_REVISIONS_PER_USER, Math.trunc(limit)));
+    const trimmed = sinceSeqOrIso.trim();
+    const isSeq = /^\d+$/.test(trimmed);
+    const rows = (
+      isSeq
+        ? this.db
+            .prepare(
+              `SELECT seq, source, message, added_count, modified_count, removed_count,
+                      changes_json, task_count, created_at
+               FROM task_revisions
+               WHERE user_id = ? AND seq > ?
+               ORDER BY seq ASC
+               LIMIT ?`,
+            )
+            .all(userId, Number(trimmed), safeLimit)
+        : this.db
+            .prepare(
+              `SELECT seq, source, message, added_count, modified_count, removed_count,
+                      changes_json, task_count, created_at
+               FROM task_revisions
+               WHERE user_id = ? AND created_at > ?
+               ORDER BY seq ASC
+               LIMIT ?`,
+            )
+            .all(userId, trimmed, safeLimit)
+    ) as Array<{
+      seq: number;
+      source: string;
+      message: string;
+      added_count: number;
+      modified_count: number;
+      removed_count: number;
+      changes_json: string;
+      task_count: number;
+      created_at: string;
+    }>;
+
+    return rows.map((row) => ({
+      seq: Number(row.seq),
+      createdAt: row.created_at,
+      source: row.source as RevisionSource,
+      message: row.message,
+      summary: {
+        added: Number(row.added_count),
+        modified: Number(row.modified_count),
+        removed: Number(row.removed_count),
+      },
+      changes: parseJsonColumn<TaskDiffEntry[]>(row.changes_json) ?? [],
+      taskCount: Number(row.task_count),
+    }));
+  }
+
   private getUserAttachmentsDir(userId: string): string {
     return path.join(path.dirname(this.dbPath), 'attachments', userId);
   }
@@ -596,6 +662,8 @@ export class SqliteScheduleStore {
       readTasks: async () => this.readUserTasks(userId),
       writeTasks: async (tasks) => this.writeUserTasks(userId, tasks, { source }),
       countTasks: () => this.countUserTasks(userId),
+      getLatestRevisionSeq: () => this.getLatestUserRevisionSeq(userId),
+      listRevisionsSince: (since, limit) => this.listUserRevisionsSince(userId, since, limit),
       listRevisions: (limit) => this.listUserRevisions(userId, limit),
       getRevision: (seq) => this.getUserRevision(userId, seq),
       restoreRevision: (seq) => this.restoreUserRevision(userId, seq),

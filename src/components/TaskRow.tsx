@@ -26,6 +26,7 @@ import { useI18n } from '@/i18n/useI18n';
 import { QueueRankBadge } from './QueueRankBadge';
 import { TaskRowActions } from './TaskRowActions';
 import { TaskScopePrefixBadge } from './TaskScopePrefixBadge';
+import { getStatusVisual } from './TaskStatusBadge';
 
 const LazyTaskDetailPanel = lazy(() =>
   import('./TaskDetailPanel').then((mod) => ({ default: mod.TaskDetailPanel })),
@@ -213,7 +214,10 @@ function TaskRowBody({
     }
   };
 
-  const showProgressBar = !completed && inProgress;
+  const showStatusBar =
+    !completed &&
+    (task.status === 'in_progress' || task.status === 'blocked' || task.status === 'in_review');
+  const statusBarClass = getStatusVisual(task.status).barClass;
 
   return (
     <li
@@ -266,10 +270,10 @@ function TaskRowBody({
           aria-hidden="true"
           className="pointer-events-none absolute left-0 top-[15px] h-5 w-[3px] rounded-r-full bg-accent"
         />
-      ) : showProgressBar ? (
+      ) : showStatusBar ? (
         <span
           aria-hidden="true"
-          className="pointer-events-none absolute left-0 top-[15px] h-5 w-[2.5px] rounded-r-full bg-progress-fg/85"
+          className={`pointer-events-none absolute left-0 top-[15px] h-5 w-[2.5px] rounded-r-full ${statusBarClass}`}
         />
       ) : (
         isSelected && (

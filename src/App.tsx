@@ -6,6 +6,7 @@ import { ProjectBar } from '@/components/ProjectBar';
 import { ScheduleHeader } from '@/components/ScheduleHeader';
 import { ShortcutHelpModal } from '@/components/ShortcutHelpModal';
 import { SyncHistoryModal } from '@/components/SyncHistoryModal';
+import { TaskBoardView } from '@/components/TaskBoardView';
 import { TaskComposer } from '@/components/TaskComposer';
 import { TaskList } from '@/components/TaskList';
 import { ToastBar } from '@/components/ToastBar';
@@ -138,12 +139,18 @@ export function App() {
   const filterCounts = useMemo<FilterCounts>(() => {
     let done = 0;
     let inProgress = 0;
+    let blocked = 0;
+    let inReview = 0;
     let todo = 0;
     for (const task of projectScopedTasks) {
       if (isTaskCompleted(task)) {
         done += 1;
       } else if (task.status === 'in_progress') {
         inProgress += 1;
+      } else if (task.status === 'blocked') {
+        blocked += 1;
+      } else if (task.status === 'in_review') {
+        inReview += 1;
       } else {
         todo += 1;
       }
@@ -152,6 +159,8 @@ export function App() {
       all: projectScopedTasks.length,
       active: projectScopedTasks.length - done,
       in_progress: inProgress,
+      blocked,
+      in_review: inReview,
       todo,
       done,
     };
@@ -163,11 +172,20 @@ export function App() {
       if (normalizedQuery && !task.title.toLowerCase().includes(normalizedQuery)) {
         return false;
       }
+      if (viewMode === 'board') {
+        return true;
+      }
       if (filter === 'active') {
         return task.status !== 'done';
       }
       if (filter === 'in_progress') {
         return task.status === 'in_progress';
+      }
+      if (filter === 'blocked') {
+        return task.status === 'blocked';
+      }
+      if (filter === 'in_review') {
+        return task.status === 'in_review';
       }
       if (filter === 'todo') {
         return task.status === 'todo';
@@ -179,7 +197,7 @@ export function App() {
     });
     const { queued, scheduled, completed } = partitionScheduleTasks(filtered);
     return completedExpanded ? [...queued, ...scheduled, ...completed] : [...queued, ...scheduled];
-  }, [projectScopedTasks, filter, searchQuery, completedExpanded]);
+  }, [projectScopedTasks, filter, searchQuery, completedExpanded, viewMode]);
 
   useEffect(() => {
     if (selectedTaskId && !orderedVisibleTasks.some((item) => item.id === selectedTaskId)) {
@@ -311,7 +329,11 @@ export function App() {
 
   return (
     <div className="min-h-dvh bg-canvas text-ink-primary">
-      <main className="mx-auto flex w-full max-w-[820px] flex-col gap-5 px-4 pb-[calc(5.5rem+env(safe-area-inset-bottom))] pt-[max(1.5rem,env(safe-area-inset-top))] sm:gap-6 sm:px-7 sm:pb-24 sm:pt-12">
+      <main
+        className={`mx-auto flex w-full flex-col gap-5 px-4 pb-[calc(5.5rem+env(safe-area-inset-bottom))] pt-[max(1.5rem,env(safe-area-inset-top))] transition-[max-width] duration-200 sm:gap-6 sm:px-7 sm:pb-24 sm:pt-12 ${
+          viewMode === 'board' ? 'max-w-[1260px]' : 'max-w-[820px]'
+        }`}
+      >
         <ScheduleHeader
           tasks={tasks}
           now={now}
@@ -374,7 +396,22 @@ export function App() {
           onSearchChange={setSearchQuery}
         />
 
-        {viewMode === 'grouped' ? (
+        {viewMode === 'board' ? (
+          <TaskBoardView
+            tasks={projectScopedTasks}
+            now={now}
+            searchQuery={searchQuery}
+            selectedProject={selectedProject}
+            expandedTaskId={expandedTaskId}
+            multiSelectMode={selectionMode}
+            multiSelectedIds={multiSelectedIds}
+            onToggleExpand={handleToggleExpand}
+            onToggleMultiSelect={handleToggleMultiSelect}
+            onSetStatus={setTaskStatus}
+            onUpdateTask={updateTask}
+            onAddTask={addTask}
+          />
+        ) : viewMode === 'grouped' ? (
           <WorkItemGroupList
             tasks={projectScopedTasks}
             now={now}

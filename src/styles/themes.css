@@ -9,6 +9,12 @@
 
 :root[data-mode="dark"] {
   color-scheme: dark;
+  --color-blocked-fg: #fb923c;
+  --color-blocked-bg: #2b1d14;
+  --color-blocked-line: #4f2f1c;
+  --color-review-fg: #a78bfa;
+  --color-review-bg: #221c33;
+  --color-review-line: #3b2e5e;
 }
 
 /* ── 1. NOTION ────────────────────────────────────────────────────────────── */

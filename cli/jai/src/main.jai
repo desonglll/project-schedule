@@ -20,6 +20,7 @@ Socket :: #import "Socket";
 #load "server.jai";
 #load "daemon.jai";
 #load "remote.jai";
+#load "ai_commands.jai";
 
 Cli_Options :: struct {
     help:           bool;
@@ -33,6 +34,7 @@ Cli_Options :: struct {
     stop_daemon:    bool;
     open_browser:   bool;
     set_default:    bool;
+    todo_only:      bool;
     has_position:   bool;
     position:       s64;
     has_port:       bool;
@@ -55,6 +57,9 @@ Cli_Options :: struct {
     work_item:      string;
     has_details:    bool;
     details:        string;
+    note:           string;
+    since:          string;
+    if_unmodified_since: string;
     has_deadline:   bool;
     deadline:       string;
     title:          string;
@@ -91,6 +96,8 @@ parse_cli_args :: (raw_args: [] string) -> Cli_Options {
             opts.open_browser = true;
         } else if arg == "--default" {
             opts.set_default = true;
+        } else if arg == "--todo-only" {
+            opts.todo_only = true;
         } else if arg == "--port" && i + 1 < raw_args.count {
             i += 1;
             pval, pok := string_to_int(raw_args[i]);
@@ -144,6 +151,12 @@ parse_cli_args :: (raw_args: [] string) -> Cli_Options {
             i += 1;
             opts.has_details = true;
             opts.details = raw_args[i];
+        } else if arg == "--note" && i + 1 < raw_args.count {
+            i += 1; opts.note = raw_args[i];
+        } else if arg == "--since" && i + 1 < raw_args.count {
+            i += 1; opts.since = raw_args[i];
+        } else if arg == "--if-unmodified-since" && i + 1 < raw_args.count {
+            i += 1; opts.if_unmodified_since = raw_args[i];
         } else if (arg == "-p" || arg == "--position") && i + 1 < raw_args.count {
             i += 1;
             val, ok := string_to_int(raw_args[i]);
@@ -237,11 +250,12 @@ handle_edit_task :: (
     now_ms: s64,
     tz_offset_min: s64,
 ) {
-    if opts.title.count == 0 && !opts.has_deadline && opts.status.count == 0 && !opts.has_project && !opts.has_work_item && !opts.has_details {
-        emit_error_and_exit("MISSING_ARGUMENT", "Specify at least one of --title, --deadline, --status, --project, --milestone, or --details", opts.json);
+    if opts.title.count == 0 && !opts.has_deadline && opts.status.count == 0 && !opts.has_project && !opts.has_work_item && !opts.has_details && trim(opts.note).count == 0 {
+        emit_error_and_exit("MISSING_ARGUMENT", "Specify at least one of --title, --deadline, --status, --project, --milestone, --details, or --note", opts.json);
     }
     tasks := read_tasks_from_file(loc.data_file, now_ms, tz_offset_min, loc.source, opts.json);
     idx := resolve_or_exit(tasks, id, opts.json);
+    assert_task_unmodified_or_exit(tasks[idx], opts.if_unmodified_since, opts.json);
     now_iso := format_utc_iso_from_ms(now_ms);
     target := *tasks[idx];
 
@@ -279,6 +293,9 @@ handle_edit_task :: (
         target.has_details = d.count > 0;
         target.details = d;
         target.updated_at = now_iso;
+    }
+    if trim(opts.note).count > 0 {
+        append_task_note(target, opts.note, now_ms, tz_offset_min, now_iso);
     }
 
     target_id := target.id;
@@ -331,7 +348,15 @@ main :: () {
         return;
     }
 
+    if conn.enabled && handle_remote_ai_command(cmd, opts, conn, now_ms, tz_offset_min) {
+        return;
+    }
+
     if conn.enabled && handle_remote_task_command(cmd, opts, conn, now_ms, tz_offset_min) {
+        return;
+    }
+
+    if !conn.enabled && handle_local_ai_command(cmd, opts, loc, now_ms, tz_offset_min) {
         return;
     }
 
@@ -467,6 +492,8 @@ main :: () {
             }
             if opts.filter == "active" && it.status == .DONE continue;
             if opts.filter == "in_progress" && it.status != .IN_PROGRESS continue;
+            if opts.filter == "blocked" && it.status != .BLOCKED continue;
+            if opts.filter == "in_review" && it.status != .IN_REVIEW continue;
             if opts.filter == "todo" && it.status != .TODO continue;
             if opts.filter == "done" && it.status != .DONE continue;
             if opts.queued && !is_task_queued(it) continue;
@@ -594,13 +621,15 @@ main :: () {
     }
 
     if cmd == "status" {
-        if opts.positionals.count < 3 emit_error_and_exit("MISSING_ARGUMENT", "Usage: sch status <id> <todo|in_progress|done>", opts.json);
+        if opts.positionals.count < 3 emit_error_and_exit("MISSING_ARGUMENT", "Usage: sch status <id> <todo|in_progress|blocked|in_review|done>", opts.json);
         st, ok := parse_task_status(opts.positionals[2]);
-        if !ok emit_error_and_exit("VALIDATION_ERROR", "status must be todo, in_progress, or done", opts.json);
+        if !ok emit_error_and_exit("VALIDATION_ERROR", "status must be todo, in_progress, blocked, in_review, or done", opts.json);
         tasks := read_tasks_from_file(data_file, now_ms, tz_offset_min, loc.source, opts.json);
         idx := resolve_or_exit(tasks, opts.positionals[1], opts.json);
+        assert_task_unmodified_or_exit(tasks[idx], opts.if_unmodified_since, opts.json);
         target_id := tasks[idx].id;
         transition_task_status(*tasks[idx], st, now_iso);
+        if trim(opts.note).count > 0 append_task_note(*tasks[idx], opts.note, now_ms, tz_offset_min, now_iso);
         write_tasks_to_file(data_file, tasks, now_ms, tz_offset_min);
         final_idx := resolve_or_exit(tasks, target_id, opts.json);
         if opts.json print("%\n", encode_single_task_envelope("task", tasks[final_idx]));
@@ -612,9 +641,14 @@ main :: () {
         if opts.positionals.count < 2 emit_error_and_exit("MISSING_ARGUMENT", "Missing required argument: id", opts.json);
         tasks := read_tasks_from_file(data_file, now_ms, tz_offset_min, loc.source, opts.json);
         idx := resolve_or_exit(tasks, opts.positionals[1], opts.json);
+        assert_task_unmodified_or_exit(tasks[idx], opts.if_unmodified_since, opts.json);
         target_id := tasks[idx].id;
-        if cmd == "done" transition_task_status(*tasks[idx], .DONE, now_iso);
-        else toggle_task_completion(*tasks[idx], now_iso);
+        if cmd == "done" {
+            transition_task_status(*tasks[idx], .DONE, now_iso);
+            if trim(opts.note).count > 0 append_task_note(*tasks[idx], opts.note, now_ms, tz_offset_min, now_iso);
+        } else {
+            toggle_task_completion(*tasks[idx], now_iso);
+        }
         write_tasks_to_file(data_file, tasks, now_ms, tz_offset_min);
         final_idx := resolve_or_exit(tasks, target_id, opts.json);
         if opts.json print("%\n", encode_single_task_envelope("task", tasks[final_idx]));
