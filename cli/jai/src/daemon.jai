@@ -88,10 +88,10 @@ write_daemon_record :: (rec: Daemon_Record) -> bool {
     return write_entire_file(pid_file, builder_to_string(*sb));
 }
 
-probe_http_health :: (host: string, port: s64) -> bool {
+probe_http_health_info :: (host: string, port: s64) -> (bool, s64, string) {
     Socket.socket_init();
     fd := Socket.socket(Socket.AF_INET, .STREAM, .TCP);
-    if fd == Socket.INVALID_SOCKET return false;
+    if fd == Socket.INVALID_SOCKET return false, 0, "";
     defer Socket.close_and_reset(*fd);
 
     addr: Socket.sockaddr_in;
@@ -100,22 +100,88 @@ probe_http_health :: (host: string, port: s64) -> bool {
     target_ip := ifx host == "localhost" || host == "0.0.0.0" then "127.0.0.1" else host;
     c_ip := to_c_string(target_ip);
     defer free(c_ip);
-    if Socket.inet_pton(Socket.AF_INET, c_ip, *addr.sin_addr) != 1 return false;
+    if Socket.inet_pton(Socket.AF_INET, c_ip, *addr.sin_addr) != 1 return false, 0, "";
 
     if Socket.connect(fd, cast(*Socket.sockaddr) *addr, size_of(Socket.sockaddr_in)) != 0 {
-        return false;
+        return false, 0, "";
     }
 
     req := sprint("GET /health HTTP/1.1\r\nHost: %:%\r\nConnection: close\r\n\r\n", host, port);
     socket_send_all(fd, req);
 
-    buf: [1024] u8;
+    buf: [4096] u8;
     n := Socket.recv(fd, buf.data, cast(u64) buf.count, 0);
-    if n <= 0 return false;
+    if n <= 0 return false, 0, "";
     resp := string.{ count = n, data = buf.data };
     ok_200, _ := contains(resp, " 200 ");
     ok_json, _ := contains(resp, "\"ok\":true");
-    return ok_200 && ok_json;
+    if !(ok_200 && ok_json) return false, 0, "";
+
+    reported_pid: s64 = 0;
+    reported_df := "";
+    sep_idx := find_index_from_left(resp, "\r\n\r\n");
+    if sep_idx >= 0 {
+        body := slice(resp, sep_idx + 4, resp.count - sep_idx - 4);
+        root, parsed_ok := json_parse(body);
+        if parsed_ok && root && root.kind == .OBJECT {
+            pv := json_get(root, "pid");
+            if pv && pv.kind == .NUMBER reported_pid = pv.number_value;
+            df, df_ok := json_get_string(root, "dataFile");
+            if df_ok reported_df = df;
+        }
+    }
+    return true, reported_pid, reported_df;
+}
+
+probe_http_health :: (host: string, port: s64) -> bool {
+    ok, _, _ := probe_http_health_info(host, port);
+    return ok;
+}
+
+find_listening_pid_by_port :: (port: s64) -> s64 {
+    #if OS != .WINDOWS {
+        arg := sprint("-tiTCP:%", port);
+        res, out, _ := Process.run_command("lsof", "-nP", arg, "-sTCP:LISTEN", capture_and_return_output = true);
+        if res.type == .EXITED && res.exit_code == 0 {
+            lines := split(trim(out), "\n");
+            for lines {
+                line := trim(it);
+                if line.count == 0 continue;
+                pid_val, ok := string_to_int(line);
+                if ok && pid_val > 0 && is_process_alive(pid_val) {
+                    return pid_val;
+                }
+            }
+        }
+    }
+    return 0;
+}
+
+resolve_orphaned_daemon_pid :: (host: string, port: s64) -> (bool, s64, string) {
+    healthy, reported_pid, reported_df := probe_http_health_info(host, port);
+    if !healthy return false, 0, "";
+    if reported_pid > 0 && is_process_alive(reported_pid) {
+        return true, reported_pid, reported_df;
+    }
+    lsof_pid := find_listening_pid_by_port(port);
+    return true, lsof_pid, reported_df;
+}
+
+terminate_pid_gracefully :: (pid: s64) -> bool {
+    if pid <= 0 || !is_process_alive(pid) return false;
+    #if OS != .WINDOWS {
+        POSIX.kill(cast(POSIX.pid_t) pid, POSIX.SIGTERM);
+        for 0..24 {
+            if !is_process_alive(pid) break;
+            sleep_milliseconds(80);
+        }
+        if is_process_alive(pid) {
+            POSIX.kill(cast(POSIX.pid_t) pid, POSIX.SIGKILL);
+        }
+        return true;
+    } else {
+        return false;
+    }
 }
 
 open_url_in_browser :: (url: string) {
@@ -126,26 +192,23 @@ open_url_in_browser :: (url: string) {
     }
 }
 
-stop_daemon_process :: () -> bool, bool, s64 {
+stop_daemon_process :: (host: string = "127.0.0.1", port: s64 = 3456) -> bool, bool, s64 {
     pid_file := get_daemon_pid_file_path();
     rec, has_rec := read_daemon_record();
-    if !has_rec || !is_process_alive(rec.pid) {
-        if has_rec file_delete(pid_file);
-        return false, false, 0;
+    if has_rec && is_process_alive(rec.pid) {
+        terminate_pid_gracefully(rec.pid);
+        file_delete(pid_file);
+        return true, true, rec.pid;
     }
+    if has_rec file_delete(pid_file);
 
-    #if OS != .WINDOWS {
-        POSIX.kill(cast(POSIX.pid_t) rec.pid, POSIX.SIGTERM);
-        for 0..24 {
-            if !is_process_alive(rec.pid) break;
-            sleep_milliseconds(80);
-        }
-        if is_process_alive(rec.pid) {
-            POSIX.kill(cast(POSIX.pid_t) rec.pid, POSIX.SIGKILL);
-        }
+    // Fallback: detect an orphaned sch server listening on host:port when server.pid is missing
+    healthy, orphan_pid, _ := resolve_orphaned_daemon_pid(host, port);
+    if healthy && orphan_pid > 0 {
+        terminate_pid_gracefully(orphan_pid);
+        return true, true, orphan_pid;
     }
-    file_delete(pid_file);
-    return true, true, rec.pid;
+    return false, false, 0;
 }
 
 start_daemon_process :: (rt: *Server_Runtime, open_browser: bool, json_mode: bool) {
@@ -153,25 +216,33 @@ start_daemon_process :: (rt: *Server_Runtime, open_browser: bool, json_mode: boo
     log_file := get_daemon_log_file_path();
 
     existing, has_ex := read_daemon_record();
-    if has_ex && is_process_alive(existing.pid) && probe_http_health(existing.host, existing.port) {
-        if open_browser open_url_in_browser(existing.url);
-        emit_daemon_start_result(existing, started = false, already_running = true, json_mode);
-        return;
+    if has_ex && is_process_alive(existing.pid) {
+        if probe_http_health(existing.host, existing.port) {
+            if open_browser open_url_in_browser(existing.url);
+            emit_daemon_start_result(existing, started = false, already_running = true, json_mode);
+            return;
+        }
+        // Keep server.pid intact while the recorded process is still alive; only remove stale PID files.
+    } else if has_ex {
+        file_delete(get_daemon_pid_file_path());
     }
-    if has_ex file_delete(get_daemon_pid_file_path());
 
-    if probe_http_health(rt.host, rt.port) {
+    already_healthy, orphan_pid, orphan_df := resolve_orphaned_daemon_pid(rt.host, rt.port);
+    if already_healthy {
         if open_browser open_url_in_browser(url);
         rec := Daemon_Record.{
-            pid = 0,
+            pid = orphan_pid,
             host = rt.host,
             port = rt.port,
             url = url,
-            data_file = rt.data_file,
+            data_file = ifx orphan_df.count > 0 then orphan_df else rt.data_file,
             web_dir = rt.web_dir,
             log_file = log_file,
             started_at = "",
         };
+        if orphan_pid > 0 {
+            write_daemon_record(rec);
+        }
         emit_daemon_start_result(rec, started = false, already_running = true, json_mode);
         return;
     }
@@ -275,12 +346,31 @@ emit_daemon_start_result :: (rec: Daemon_Record, started: bool, already_running:
     print("Stop:      sch serve stop\n");
 }
 
-emit_daemon_status :: (json_mode: bool) {
+emit_daemon_status :: (host: string, port: s64, json_mode: bool) {
     log_file := get_daemon_log_file_path();
     rec, has_rec := read_daemon_record();
     running := has_rec && is_process_alive(rec.pid) && probe_http_health(rec.host, rec.port);
     if has_rec && !is_process_alive(rec.pid) {
         file_delete(get_daemon_pid_file_path());
+    }
+    if !running {
+        orphan_healthy, orphan_pid, orphan_df := resolve_orphaned_daemon_pid(host, port);
+        if orphan_healthy {
+            running = true;
+            rec = Daemon_Record.{
+                pid = orphan_pid,
+                host = host,
+                port = port,
+                url = sprint("http://%:%", host, port),
+                data_file = orphan_df,
+                web_dir = "",
+                log_file = log_file,
+                started_at = "",
+            };
+            if orphan_pid > 0 {
+                write_daemon_record(rec);
+            }
+        }
     }
 
     if json_mode {

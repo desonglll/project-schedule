@@ -362,12 +362,28 @@ main :: () {
 
     if cmd == "serve" {
         sub := ifx opts.positionals.count > 1 then to_lower_copy(opts.positionals[1]) else "";
+        srv_host := trim(opts.host);
+        if srv_host.count == 0 {
+            eh, ok := get_env_string("HOST");
+            srv_host = ifx ok && trim(eh).count > 0 then trim(eh) else "127.0.0.1";
+        }
+        srv_port: s64 = 3456;
+        if opts.has_port {
+            srv_port = opts.port;
+        } else {
+            ep, ok := get_env_string("PORT");
+            if ok {
+                pv, pok := string_to_int(trim(ep));
+                if pok && pv > 0 && pv <= 65535 srv_port = pv;
+            }
+        }
+
         if sub == "status" {
-            emit_daemon_status(opts.json);
+            emit_daemon_status(srv_host, srv_port, opts.json);
             return;
         }
         if sub == "stop" || opts.stop_daemon {
-            stopped, was_running, pid := stop_daemon_process();
+            stopped, was_running, pid := stop_daemon_process(srv_host, srv_port);
             if opts.json {
                 print("{\"stopped\":%,\"wasRunning\":%,\"pid\":%}\n",
                     ifx stopped then "true" else "false",
@@ -385,22 +401,6 @@ main :: () {
             return;
         }
 
-        srv_host := trim(opts.host);
-        if srv_host.count == 0 {
-            eh, ok := get_env_string("HOST");
-            srv_host = ifx ok && trim(eh).count > 0 then trim(eh) else "127.0.0.1";
-        }
-        srv_port: s64 = 3456;
-        if opts.has_port {
-            srv_port = opts.port;
-        } else {
-            ep, ok := get_env_string("PORT");
-            if ok {
-                pv, pok := string_to_int(trim(ep));
-                if pok && pv > 0 && pv <= 65535 srv_port = pv;
-            }
-        }
-
         rt := Server_Runtime.{
             host = srv_host,
             port = srv_port,
@@ -413,7 +413,7 @@ main :: () {
         };
 
         if sub == "restart" {
-            stop_daemon_process();
+            stop_daemon_process(srv_host, srv_port);
             start_daemon_process(*rt, opts.open_browser, opts.json);
             return;
         }

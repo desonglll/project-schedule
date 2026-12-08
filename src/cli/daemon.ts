@@ -1,4 +1,4 @@
-import { spawn } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 import { closeSync, existsSync, openSync } from 'node:fs';
 import { mkdir, readFile, unlink, writeFile } from 'node:fs/promises';
 import path from 'node:path';
@@ -79,7 +79,9 @@ async function readDaemonRecord(): Promise<DaemonRecord | null> {
   return null;
 }
 
-async function probeHealth(baseUrl: string): Promise<{ ok: boolean; dataFile?: string } | null> {
+async function probeHealth(
+  baseUrl: string,
+): Promise<{ ok: boolean; dataFile?: string; pid?: number } | null> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 800);
   try {
@@ -87,13 +89,79 @@ async function probeHealth(baseUrl: string): Promise<{ ok: boolean; dataFile?: s
     if (!res.ok) {
       return null;
     }
-    const body = (await res.json()) as { ok?: boolean; dataFile?: string };
-    return body.ok ? { ok: true, dataFile: body.dataFile } : null;
+    const body = (await res.json()) as { ok?: boolean; dataFile?: string; pid?: number };
+    return body.ok
+      ? {
+          ok: true,
+          dataFile: body.dataFile,
+          pid: typeof body.pid === 'number' && Number.isInteger(body.pid) ? body.pid : undefined,
+        }
+      : null;
   } catch {
     return null;
   } finally {
     clearTimeout(timer);
   }
+}
+
+function findListeningPidByPort(port: number): number | null {
+  if (process.platform === 'win32') {
+    return null;
+  }
+  try {
+    const out = execFileSync('lsof', ['-nP', `-tiTCP:${port}`, '-sTCP:LISTEN'], {
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'ignore'],
+    });
+    for (const line of out.split('\n')) {
+      const pid = Number(line.trim());
+      if (Number.isInteger(pid) && pid > 0 && isProcessAlive(pid)) {
+        return pid;
+      }
+    }
+  } catch {
+    // lsof unavailable or no listener
+  }
+  return null;
+}
+
+async function resolveOrphanedDaemon(
+  host: string,
+  port: number,
+): Promise<{ healthy: boolean; pid: number | null; dataFile?: string }> {
+  const health = await probeHealth(`http://${host}:${port}`);
+  if (!health?.ok) {
+    return { healthy: false, pid: null };
+  }
+  if (health.pid && isProcessAlive(health.pid)) {
+    return { healthy: true, pid: health.pid, dataFile: health.dataFile };
+  }
+  return { healthy: true, pid: findListeningPidByPort(port), dataFile: health.dataFile };
+}
+
+async function terminatePidGracefully(pid: number): Promise<boolean> {
+  if (!isProcessAlive(pid)) {
+    return false;
+  }
+  try {
+    process.kill(pid, 'SIGTERM');
+  } catch {
+    return false;
+  }
+  for (let i = 0; i < 25; i += 1) {
+    if (!isProcessAlive(pid)) {
+      break;
+    }
+    await delay(80);
+  }
+  if (isProcessAlive(pid)) {
+    try {
+      process.kill(pid, 'SIGKILL');
+    } catch {
+      // Ignore if already exited
+    }
+  }
+  return true;
 }
 
 function delay(ms: number): Promise<void> {
@@ -117,12 +185,49 @@ export function openUrlInBrowser(url: string): void {
   }
 }
 
-export async function getServerDaemonStatus(): Promise<DaemonStatus> {
+export async function getServerDaemonStatus(
+  options: { host?: string; port?: number } = {},
+): Promise<DaemonStatus> {
   const logFile = getDaemonLogFilePath();
+  const host = options.host ?? process.env.HOST ?? '127.0.0.1';
+  const port = options.port ?? Number(process.env.PORT ?? 3456);
   const record = await readDaemonRecord();
   if (!record || !isProcessAlive(record.pid)) {
     if (record) {
       await unlink(getDaemonPidFilePath()).catch(() => {});
+    }
+    const orphan = await resolveOrphanedDaemon(host, port);
+    if (orphan.healthy) {
+      const url = `http://${host}:${port}`;
+      if (orphan.pid) {
+        await writeFile(
+          getDaemonPidFilePath(),
+          `${JSON.stringify(
+            {
+              pid: orphan.pid,
+              host,
+              port,
+              url,
+              dataFile: orphan.dataFile ?? '',
+              webDir: null,
+              logFile,
+              startedAt: '',
+            },
+            null,
+            2,
+          )}\n`,
+          'utf8',
+        ).catch(() => {});
+      }
+      return {
+        running: true,
+        pid: orphan.pid,
+        url,
+        dataFile: orphan.dataFile ?? null,
+        webDir: null,
+        logFile,
+        startedAt: null,
+      };
     }
     return {
       running: false,
@@ -147,42 +252,28 @@ export async function getServerDaemonStatus(): Promise<DaemonStatus> {
   };
 }
 
-export async function stopServerDaemon(): Promise<{
+export async function stopServerDaemon(options: { host?: string; port?: number } = {}): Promise<{
   stopped: boolean;
   wasRunning: boolean;
   pid: number | null;
 }> {
   const pidFile = getDaemonPidFilePath();
   const record = await readDaemonRecord();
-  if (!record || !isProcessAlive(record.pid)) {
+  if (record && isProcessAlive(record.pid)) {
+    const killed = await terminatePidGracefully(record.pid);
     await unlink(pidFile).catch(() => {});
-    return { stopped: false, wasRunning: false, pid: null };
+    return { stopped: killed, wasRunning: killed, pid: record.pid };
   }
-
-  try {
-    process.kill(record.pid, 'SIGTERM');
-  } catch {
-    await unlink(pidFile).catch(() => {});
-    return { stopped: false, wasRunning: false, pid: record.pid };
-  }
-
-  for (let i = 0; i < 25; i += 1) {
-    if (!isProcessAlive(record.pid)) {
-      break;
-    }
-    await delay(80);
-  }
-
-  if (isProcessAlive(record.pid)) {
-    try {
-      process.kill(record.pid, 'SIGKILL');
-    } catch {
-      // Ignore if already exited
-    }
-  }
-
   await unlink(pidFile).catch(() => {});
-  return { stopped: true, wasRunning: true, pid: record.pid };
+
+  const host = options.host ?? process.env.HOST ?? '127.0.0.1';
+  const port = options.port ?? Number(process.env.PORT ?? 3456);
+  const orphan = await resolveOrphanedDaemon(host, port);
+  if (orphan.healthy && orphan.pid) {
+    const killed = await terminatePidGracefully(orphan.pid);
+    return { stopped: killed, wasRunning: killed, pid: orphan.pid };
+  }
+  return { stopped: false, wasRunning: false, pid: null };
 }
 
 function resolveCliScriptEntry(): string {
@@ -226,16 +317,17 @@ export async function startServerDaemon(options: {
         hasWebUi,
       };
     }
+  } else if (existing) {
     await unlink(getDaemonPidFilePath()).catch(() => {});
   }
 
-  const alreadyListening = await probeHealth(url);
-  if (alreadyListening?.ok) {
+  const alreadyListening = await resolveOrphanedDaemon(host, port);
+  if (alreadyListening.healthy) {
     if (options.open) {
       openUrlInBrowser(url);
     }
-    return {
-      pid: 0,
+    const recovered: DaemonRecord = {
+      pid: alreadyListening.pid ?? 0,
       host,
       port,
       url,
@@ -243,6 +335,16 @@ export async function startServerDaemon(options: {
       webDir: resolvedWebDir,
       logFile: getDaemonLogFilePath(),
       startedAt: '',
+    };
+    if (recovered.pid > 0) {
+      await writeFile(
+        getDaemonPidFilePath(),
+        `${JSON.stringify(recovered, null, 2)}\n`,
+        'utf8',
+      ).catch(() => {});
+    }
+    return {
+      ...recovered,
       started: false,
       alreadyRunning: true,
       hasWebUi,

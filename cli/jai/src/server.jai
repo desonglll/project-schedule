@@ -437,6 +437,9 @@ handle_http_request :: (client: Socket.Socket, rt: *Server_Runtime, req: Http_Re
         json_append_escaped_string(*sb, rt.default_file);
         append(*sb, ",\"storageSource\":");
         json_append_escaped_string(*sb, rt.storage_source);
+        #if OS != .WINDOWS {
+            print_to_builder(*sb, ",\"pid\":%", cast(s64) POSIX.getpid());
+        }
         append(*sb, ",\"runtime\":\"jai\"}");
         http_send_json(client, 200, builder_to_string(*sb));
         return;

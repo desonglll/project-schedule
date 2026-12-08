@@ -561,6 +561,7 @@ export function createScheduleServer(
           dataFile: sqliteStore ? sqliteStore.dbPath : store.filePath,
           defaultDataFile: sqliteStore ? sqliteStore.dbPath : store.defaultFilePath,
           storageSource: sqliteStore ? 'default' : store.source,
+          ...(authEnabled ? {} : { pid: process.pid }),
         });
         return;
       }

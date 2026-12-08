@@ -163,7 +163,7 @@ export async function runCli(
     const shouldOpen = Boolean(values.open);
 
     if (sub === 'status') {
-      const status = await getServerDaemonStatus();
+      const status = await getServerDaemonStatus({ host, port });
       stdout(
         runtime.json
           ? JSON.stringify(status, null, 2)
@@ -180,7 +180,7 @@ export async function runCli(
     }
 
     if (sub === 'stop' || values.stop) {
-      const res = await stopServerDaemon();
+      const res = await stopServerDaemon({ host, port });
       stdout(
         runtime.json
           ? JSON.stringify(res, null, 2)
@@ -202,7 +202,7 @@ export async function runCli(
     }
 
     if (sub === 'restart') {
-      await stopServerDaemon();
+      await stopServerDaemon({ host, port });
       const started = await startServerDaemon({
         port,
         host,
