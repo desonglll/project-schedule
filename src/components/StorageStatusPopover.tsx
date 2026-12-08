@@ -3,7 +3,6 @@ import {
   Copy,
   Download,
   FolderOpen,
-  HardDrive,
   PencilLine,
   RotateCcw,
   Save,
@@ -131,17 +130,24 @@ export function StorageStatusPopover({
     }
   };
 
+  const syncDotClass =
+    syncMode === 'api' ? 'bg-progress-fg' : syncMode === 'file' ? 'bg-done-fg' : 'bg-ink-muted/70';
+
   return (
-    <div className="relative" ref={containerRef}>
+    <div className="relative shrink-0" ref={containerRef}>
       <button
         type="button"
         onClick={() => setOpen((prev) => !prev)}
         title={t.storage.badgeTitle}
         aria-expanded={open}
         aria-haspopup="dialog"
-        className="inline-flex items-center gap-1 rounded-[var(--radius-pill)] border border-line bg-surface px-2 py-0.5 text-[var(--text-micro)] text-ink-muted transition-colors hover:border-line-strong hover:bg-surface-hover hover:text-ink-primary"
+        className={`inline-flex h-6 items-center gap-1.5 rounded-[var(--radius-pill)] px-2 text-[var(--text-micro)] transition-colors ${
+          open
+            ? 'bg-surface-hover text-ink-primary'
+            : 'text-ink-muted hover:bg-surface-hover hover:text-ink-secondary'
+        }`}
       >
-        <HardDrive className="h-3 w-3 shrink-0" />
+        <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${syncDotClass}`} aria-hidden="true" />
         <span className="sm:hidden">{badgeLabelShort}</span>
         <span className="hidden sm:inline">{badgeLabelFull}</span>
       </button>
@@ -150,7 +156,7 @@ export function StorageStatusPopover({
         <div
           role="dialog"
           aria-label={t.storage.panelTitle}
-          className="animate-popover-enter fixed inset-x-3 bottom-3 z-40 rounded-[var(--radius-card)] border border-line bg-surface p-3.5 shadow-[var(--shadow-floating)] sm:absolute sm:inset-x-auto sm:bottom-auto sm:left-0 sm:top-8 sm:w-[344px]"
+          className="surface-floating animate-popover-enter fixed inset-x-3 bottom-3 z-40 rounded-[var(--radius-card)] border border-line p-3.5 shadow-[var(--shadow-floating)] sm:absolute sm:inset-x-auto sm:bottom-auto sm:left-0 sm:top-8 sm:w-[344px]"
         >
           <div className="mb-2 flex items-center justify-between gap-2">
             <span className="text-[var(--text-caption)] font-semibold text-ink-primary">

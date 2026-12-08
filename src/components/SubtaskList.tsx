@@ -62,7 +62,7 @@ export function SubtaskList({ subtasks, onChange }: SubtaskListProps) {
   return (
     <div className="space-y-1.5">
       {subtasks.length > 0 && (
-        <div className="flex items-center gap-2 text-[11px] text-ink-muted">
+        <div className="flex items-center gap-2 text-[var(--text-micro)] text-ink-muted">
           <span className="font-medium text-ink-secondary">{t.details.subtasksLabel}</span>
           <span className="tabular-nums">
             {completedCount}/{subtasks.length}
@@ -94,7 +94,7 @@ export function SubtaskList({ subtasks, onChange }: SubtaskListProps) {
                     className="peer sr-only"
                   />
                   <span
-                    className={`flex h-4 w-4 items-center justify-center rounded-[4px] border transition-colors peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-progress-fg ${
+                    className={`flex h-4 w-4 items-center justify-center rounded-[var(--radius-checkbox)] border transition-colors peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-progress-fg ${
                       item.completed
                         ? 'border-done-fg bg-done-fg text-white'
                         : 'border-line-strong bg-surface hover:border-ink-primary'
@@ -127,7 +127,7 @@ export function SubtaskList({ subtasks, onChange }: SubtaskListProps) {
                       onChange={(event) => setEditingDraft(event.target.value)}
                       onBlur={() => commitEdit(item.id)}
                       onKeyDown={(event) => handleEditKeyDown(event, item.id)}
-                      className="h-6 w-full rounded-[5px] border border-line-strong bg-surface px-1.5 text-[var(--text-caption)] text-ink-primary focus:outline-none"
+                      className="h-6 w-full rounded-[var(--radius-control)] border border-line-strong bg-surface px-1.5 text-[var(--text-caption)] text-ink-primary focus:outline-none"
                     />
                   ) : (
                     <button
@@ -173,7 +173,7 @@ export function SubtaskList({ subtasks, onChange }: SubtaskListProps) {
         {newTitle.trim().length > 0 && (
           <button
             type="submit"
-            className="inline-flex h-6 shrink-0 items-center rounded-[5px] bg-accent px-2 text-[11px] font-medium text-accent-fg transition-colors hover:bg-accent-hover"
+            className="inline-flex h-6 shrink-0 items-center rounded-[var(--radius-control)] bg-accent px-2 text-[var(--text-micro)] font-medium text-accent-fg transition-colors hover:bg-accent-hover"
           >
             {t.details.addSubtaskButton}
           </button>

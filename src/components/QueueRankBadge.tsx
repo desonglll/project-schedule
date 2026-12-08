@@ -1,4 +1,4 @@
-import { ArrowDown, ArrowUp, ArrowUpToLine, ChevronDown, RotateCcw, X } from 'lucide-react';
+import { ArrowDown, ArrowUp, ArrowUpToLine, RotateCcw } from 'lucide-react';
 import { type RefObject, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useI18n } from '@/i18n/useI18n';
@@ -29,7 +29,7 @@ export function QueueRankBadge({
   const triggerRef = useRef<HTMLButtonElement>(null);
 
   return (
-    <div className="inline-flex shrink-0 items-center overflow-hidden rounded-[var(--radius-pill)] border border-queue-line bg-queue-bg text-queue-fg">
+    <div className="inline-flex shrink-0 items-center">
       <button
         ref={triggerRef}
         type="button"
@@ -37,20 +37,13 @@ export function QueueRankBadge({
         aria-haspopup="menu"
         aria-expanded={open}
         title={t.queueMenu.badgeTitle}
-        className="inline-flex h-5 items-center gap-0.5 pl-2 pr-1 text-[var(--text-micro)] font-semibold tabular-nums transition-colors hover:bg-queue-line/35"
+        className={`inline-flex h-5 items-center rounded-[var(--radius-control)] px-1.5 text-[var(--text-micro)] font-semibold tabular-nums transition-colors ${
+          open
+            ? 'bg-queue-line/65 text-queue-fg'
+            : 'bg-queue-bg text-queue-fg hover:bg-queue-line/55'
+        }`}
       >
-        <span>#{rank + 1}</span>
-        <ChevronDown className="h-2.5 w-2.5 opacity-70" />
-      </button>
-
-      <button
-        type="button"
-        onClick={onRelease}
-        aria-label={t.queueMenu.releaseAria}
-        title={t.queueMenu.releaseTitle}
-        className="inline-flex h-5 items-center justify-center border-l border-queue-line/80 px-1 text-queue-fg/75 transition-colors hover:bg-queue-line/45 hover:text-queue-fg"
-      >
-        <X className="h-2.5 w-2.5" />
+        #{rank + 1}
       </button>
 
       {open && (
@@ -243,7 +236,7 @@ function QueueRankMenu({
       ref={menuRef}
       role="menu"
       style={{ top: coords.top, left: coords.left, width: MENU_WIDTH }}
-      className="animate-popover-enter fixed z-50 rounded-[var(--radius-card)] border border-line bg-surface p-1.5 shadow-[var(--shadow-floating)]"
+      className="surface-floating animate-popover-enter fixed z-50 rounded-[var(--radius-card)] border border-line p-1.5 shadow-[var(--shadow-floating)]"
     >
       {menuItems}
     </div>,

@@ -7,9 +7,7 @@ import StarterKit from '@tiptap/starter-kit';
 import {
   Bold,
   Code,
-  Download,
   FileCode2,
-  FileText,
   Heading2,
   ImagePlus,
   Italic,
@@ -17,7 +15,6 @@ import {
   ListTodo,
   Paperclip,
   Quote,
-  X,
 } from 'lucide-react';
 import { type ChangeEvent, useCallback, useEffect, useRef, useState } from 'react';
 import { editorHtmlToMarkdown, markdownToEditorHtml } from '@/domain/richMarkdown';
@@ -31,20 +28,11 @@ import { useI18n } from '@/i18n/useI18n';
 import { storeTaskAttachmentFile } from '@/storage/markdownExportClient';
 import { useTaskStore } from '@/store/useTaskStore';
 import { SubtaskList } from './SubtaskList';
+import { TaskAttachmentStrip } from './TaskAttachmentStrip';
 
 interface TaskDetailPanelProps {
   task: ScheduleTask;
   onUpdateTask: (taskId: string, patch: UpdateTaskPatch) => void;
-}
-
-function formatFileSize(bytes: number): string {
-  if (bytes < 1024) {
-    return `${bytes} B`;
-  }
-  if (bytes < 1024 * 1024) {
-    return `${(bytes / 1024).toFixed(1)} KB`;
-  }
-  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 
 export function TaskDetailPanel({ task, onUpdateTask }: TaskDetailPanelProps) {
@@ -253,9 +241,9 @@ export function TaskDetailPanel({ task, onUpdateTask }: TaskDetailPanelProps) {
   const attachments = task.attachments ?? [];
 
   const ghostToolBtn = (active: boolean) =>
-    `inline-flex h-6 w-6 items-center justify-center rounded-[5px] transition-colors ${
+    `inline-flex h-6 w-6 items-center justify-center rounded-[var(--radius-control)] transition-colors ${
       active
-        ? 'bg-surface-subtle text-ink-primary ring-1 ring-line-strong'
+        ? 'bg-surface-hover text-ink-primary'
         : 'text-ink-muted hover:bg-surface-hover hover:text-ink-primary'
     }`;
 
@@ -277,11 +265,11 @@ export function TaskDetailPanel({ task, onUpdateTask }: TaskDetailPanelProps) {
           void handleAttachFiles(files);
         }
       }}
-      className="mt-2.5 pl-6 sm:pl-[46px]"
+      className="mt-2.5 pl-6 md:pl-7"
     >
       <div
-        className={`space-y-3 border-l-2 py-0.5 pl-3.5 transition-colors ${
-          isDragOver ? 'border-accent bg-progress-bg/20 rounded-r-md pr-2' : 'border-line/80'
+        className={`space-y-3 border-l py-0.5 pl-3.5 transition-colors ${
+          isDragOver ? 'border-accent bg-progress-bg/20 rounded-r-md pr-2' : 'border-line'
         }`}
       >
         {/* 1. First-class Subtasks checklist */}
@@ -410,9 +398,9 @@ export function TaskDetailPanel({ task, onUpdateTask }: TaskDetailPanelProps) {
               onClick={handleToggleSourceMode}
               title={t.details.toggleMarkdownSource}
               aria-pressed={sourceMode}
-              className={`inline-flex h-5 items-center gap-1 rounded px-1.5 font-mono text-[10px] transition-colors ${
+              className={`inline-flex h-5 items-center gap-1 rounded-[var(--radius-control)] px-1.5 font-mono text-[var(--text-micro)] transition-colors ${
                 sourceMode
-                  ? 'bg-surface-subtle font-medium text-ink-primary ring-1 ring-line-strong'
+                  ? 'bg-surface-hover font-medium text-ink-primary'
                   : 'text-ink-muted hover:bg-surface-hover hover:text-ink-primary'
               }`}
             >
@@ -439,69 +427,7 @@ export function TaskDetailPanel({ task, onUpdateTask }: TaskDetailPanelProps) {
         </div>
 
         {/* 3. Attachments strip (shown only when attachments exist) */}
-        {attachments.length > 0 && (
-          <div className="flex flex-wrap gap-2 pt-0.5">
-            {attachments.map((att) => {
-              const isImg = isImageAttachment(att);
-              return (
-                <div
-                  key={att.id}
-                  className="flex max-w-[220px] items-center gap-2 rounded-[var(--radius-control)] border border-line bg-surface-subtle/70 px-2 py-1"
-                >
-                  {isImg ? (
-                    <a
-                      href={att.url}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="h-7 w-7 shrink-0 overflow-hidden rounded border border-line/80 bg-surface"
-                    >
-                      <img src={att.url} alt={att.name} className="h-full w-full object-cover" />
-                    </a>
-                  ) : (
-                    <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded border border-line/80 bg-surface text-ink-secondary">
-                      <FileText className="h-3.5 w-3.5" />
-                    </span>
-                  )}
-
-                  <div className="min-w-0 flex-1">
-                    <a
-                      href={att.url}
-                      download={att.name}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      aria-label={t.details.downloadAttachmentAria(att.name)}
-                      className="block truncate text-[11px] font-medium text-ink-primary hover:underline"
-                    >
-                      {att.name}
-                    </a>
-                    <div className="text-[10px] tabular-nums text-ink-muted">
-                      {formatFileSize(att.size)}
-                    </div>
-                  </div>
-
-                  <div className="flex shrink-0 items-center gap-0.5">
-                    <a
-                      href={att.url}
-                      download={att.name}
-                      aria-label={t.details.downloadAttachmentAria(att.name)}
-                      className="inline-flex h-5 w-5 items-center justify-center rounded text-ink-muted transition-colors hover:bg-surface-hover hover:text-ink-primary"
-                    >
-                      <Download className="h-3 w-3" />
-                    </a>
-                    <button
-                      type="button"
-                      onClick={() => handleRemoveAttachment(att.id)}
-                      aria-label={t.details.removeAttachmentAria(att.name)}
-                      className="inline-flex h-5 w-5 items-center justify-center rounded text-ink-muted transition-colors hover:bg-overdue-bg hover:text-overdue-fg"
-                    >
-                      <X className="h-3 w-3" />
-                    </button>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        )}
+        <TaskAttachmentStrip attachments={attachments} onRemove={handleRemoveAttachment} />
       </div>
     </section>
   );

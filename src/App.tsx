@@ -132,7 +132,7 @@ export function App() {
 
   return (
     <div className="min-h-dvh bg-canvas text-ink-primary">
-      <main className="mx-auto flex w-full max-w-[880px] flex-col gap-4 px-3.5 pb-[calc(5.5rem+env(safe-area-inset-bottom))] pt-[max(1.25rem,env(safe-area-inset-top))] sm:gap-5 sm:px-6 sm:pb-20 sm:pt-10">
+      <main className="mx-auto flex w-full max-w-[820px] flex-col gap-5 px-4 pb-[calc(5.5rem+env(safe-area-inset-bottom))] pt-[max(1.5rem,env(safe-area-inset-top))] sm:gap-6 sm:px-7 sm:pb-24 sm:pt-12">
         <ScheduleHeader
           tasks={tasks}
           now={now}

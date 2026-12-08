@@ -170,24 +170,16 @@ function TaskRowBody({
     }
   };
 
-  const accentBarClass = !completed
-    ? inProgress
-      ? 'bg-progress-fg/80'
-      : queued
-        ? 'bg-queue-fg/55'
-        : null
-    : null;
+  const showProgressBar = !completed && inProgress;
 
   return (
     <li
       ref={drag?.setRef}
       style={drag?.style}
-      className={`group relative flex flex-col px-3.5 py-3 ${
+      className={`group relative flex flex-col px-3.5 py-3 md:px-4 ${
         isDragging
           ? 'bg-surface-subtle/90 opacity-30'
-          : queued && !completed
-            ? 'bg-queue-bg/20 transition-colors hover:bg-queue-bg/40'
-            : 'transition-colors hover:bg-surface-hover/70'
+          : 'transition-colors hover:bg-surface-hover/55'
       }`}
     >
       {isHighlighted && (
@@ -198,15 +190,28 @@ function TaskRowBody({
         />
       )}
 
-      {accentBarClass && (
+      {showProgressBar && (
         <span
           aria-hidden="true"
-          className={`pointer-events-none absolute bottom-2 left-0 top-2 w-[3px] rounded-r-full ${accentBarClass}`}
+          className="pointer-events-none absolute bottom-2.5 left-0 top-2.5 w-[2.5px] rounded-r-full bg-progress-fg/80"
         />
       )}
 
-      <div className="relative flex flex-col gap-2.5 md:flex-row md:items-center md:justify-between">
-        <div className="relative flex min-w-0 flex-1 items-start gap-2.5 sm:items-center">
+      {drag && (
+        <button
+          type="button"
+          {...drag.attributes}
+          {...drag.listeners}
+          aria-label={t.row.dragAria}
+          title={t.row.dragTitle}
+          className="hidden cursor-grab touch-none rounded p-0.5 text-ink-muted opacity-0 transition-opacity hover:text-ink-primary focus:opacity-100 group-hover:opacity-60 active:cursor-grabbing md:absolute md:left-0.5 md:top-1/2 md:inline-flex md:-translate-y-1/2"
+        >
+          <GripVertical className="h-3 w-3" />
+        </button>
+      )}
+
+      <div className="relative flex flex-col gap-2 md:flex-row md:items-center md:justify-between md:gap-3">
+        <div className="relative flex min-w-0 flex-1 items-start gap-2.5 md:items-center">
           {drag && (
             <button
               type="button"
@@ -214,13 +219,13 @@ function TaskRowBody({
               {...drag.listeners}
               aria-label={t.row.dragAria}
               title={t.row.dragTitle}
-              className="mt-0.5 cursor-grab touch-none rounded p-0.5 text-ink-muted opacity-45 transition-opacity hover:text-ink-primary group-hover:opacity-100 active:cursor-grabbing sm:mt-0"
+              className="mt-0.5 cursor-grab touch-none rounded p-0.5 text-ink-muted/60 active:cursor-grabbing md:hidden"
             >
-              <GripVertical className="h-4 w-4" />
+              <GripVertical className="h-3.5 w-3.5" />
             </button>
           )}
 
-          <label className="relative -m-1 mt-0 inline-flex shrink-0 cursor-pointer items-center justify-center p-1 sm:m-0 sm:p-0">
+          <label className="relative -m-1 mt-0 inline-flex shrink-0 cursor-pointer items-center justify-center p-1 md:m-0 md:p-0">
             <input
               type="checkbox"
               checked={completed}
@@ -231,10 +236,12 @@ function TaskRowBody({
               className="peer sr-only"
             />
             <span
-              className={`flex h-5 w-5 items-center justify-center rounded-[6px] border transition-colors duration-150 peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-progress-fg active:scale-90 sm:h-[18px] sm:w-[18px] sm:rounded-[5px] ${
+              className={`flex h-[19px] w-[19px] items-center justify-center rounded-[var(--radius-checkbox)] border transition-all duration-150 peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-progress-fg active:scale-90 sm:h-[18px] sm:w-[18px] ${
                 completed
                   ? 'animate-check-pop border-done-fg bg-done-fg text-white'
-                  : 'border-line-strong bg-surface hover:border-ink-primary'
+                  : inProgress
+                    ? 'border-progress-fg/75 bg-progress-bg/50 hover:border-progress-fg'
+                    : 'border-line-strong bg-surface hover:border-ink-secondary'
               }`}
             >
               {completed && (
@@ -273,16 +280,16 @@ function TaskRowBody({
                 onBlur={commitTitle}
                 onKeyDown={handleTitleKeyDown}
                 aria-label={t.row.editTitleAria}
-                className="h-8 w-full rounded-[6px] border border-line-strong bg-surface px-2 text-base text-ink-primary focus:outline-none sm:h-7 sm:text-[var(--text-body)]"
+                className="h-7 w-full rounded-[var(--radius-control)] border border-line-strong bg-surface px-2 text-base text-ink-primary focus:outline-none sm:text-[var(--text-body)]"
               />
             ) : (
-              <div className="flex items-start gap-1.5 sm:items-center">
+              <div className="flex items-start gap-1.5 md:items-center">
                 <button
                   type="button"
                   onDoubleClick={() => setEditingTitle(true)}
                   title={t.row.doubleClickToEdit}
-                  className={`line-clamp-2 cursor-text break-words text-left text-[var(--text-body)] leading-snug transition-colors sm:line-clamp-none sm:truncate ${
-                    completed ? 'text-ink-muted line-through' : 'font-medium text-ink-primary'
+                  className={`line-clamp-2 cursor-text break-words text-left text-[var(--text-body)] leading-snug transition-colors md:line-clamp-none md:truncate ${
+                    completed ? 'text-ink-muted line-through' : 'font-[450] text-ink-primary'
                   }`}
                 >
                   {task.title}
@@ -292,23 +299,23 @@ function TaskRowBody({
                     type="button"
                     onClick={() => setExpanded((prev) => !prev)}
                     title={t.row.hasDetailsTitle}
-                    className={`inline-flex shrink-0 items-center gap-1.5 rounded-[var(--radius-pill)] border px-1.5 py-0.5 text-[10px] transition-colors ${
+                    className={`inline-flex shrink-0 items-center gap-1.5 rounded-[var(--radius-control)] px-1.5 py-0.5 text-[var(--text-micro)] transition-colors ${
                       subtaskProgress.total > 0 &&
                       subtaskProgress.completed === subtaskProgress.total
-                        ? 'border-done-fg/30 bg-done-fg/10 text-done-fg'
-                        : 'border-line bg-surface-subtle text-ink-muted hover:border-line-strong hover:text-ink-primary'
+                        ? 'text-done-fg hover:bg-done-bg/60'
+                        : 'text-ink-muted hover:bg-surface-hover hover:text-ink-primary'
                     }`}
                   >
                     {subtaskProgress.total > 0 && (
                       <span className="inline-flex items-center gap-0.5 tabular-nums">
-                        <CheckSquare className="h-2.5 w-2.5" />
+                        <CheckSquare className="h-3 w-3" />
                         {subtaskProgress.completed}/{subtaskProgress.total}
                       </span>
                     )}
-                    {hasDetails && <FileText className="h-2.5 w-2.5" />}
+                    {hasDetails && <FileText className="h-3 w-3" />}
                     {attachmentCount > 0 && (
                       <span className="inline-flex items-center gap-0.5 tabular-nums">
-                        <Paperclip className="h-2.5 w-2.5" />
+                        <Paperclip className="h-3 w-3" />
                         {attachmentCount}
                       </span>
                     )}
@@ -320,9 +327,9 @@ function TaskRowBody({
                     onClick={() => setEditingTitle(true)}
                     aria-label={t.row.editButtonAria(task.title)}
                     title={t.row.editTitleTooltip}
-                    className="shrink-0 rounded p-1 text-ink-muted opacity-70 transition-opacity hover:bg-surface hover:text-ink-primary focus:opacity-100 sm:opacity-0 sm:group-hover:opacity-100"
+                    className="shrink-0 rounded-[var(--radius-control)] p-1 text-ink-muted opacity-0 transition-opacity hover:bg-surface-hover hover:text-ink-primary focus:opacity-100 group-hover:opacity-100"
                   >
-                    <Pencil className="h-3.5 w-3.5 sm:h-3 sm:w-3" />
+                    <Pencil className="h-3 w-3" />
                   </button>
                 )}
               </div>
@@ -330,7 +337,7 @@ function TaskRowBody({
           </div>
         </div>
 
-        <div className="relative shrink-0">
+        <div className="relative shrink-0 pl-7 md:pl-0">
           <TaskRowActions
             task={task}
             now={now}
@@ -348,8 +355,8 @@ function TaskRowBody({
       {expanded && (
         <Suspense
           fallback={
-            <div className="mt-2.5 pl-6 sm:pl-[46px]">
-              <div className="h-16 animate-pulse border-l-2 border-line/80 pl-3.5" />
+            <div className="mt-2.5 pl-6 md:pl-7">
+              <div className="h-16 animate-pulse border-l border-line pl-3.5" />
             </div>
           }
         >

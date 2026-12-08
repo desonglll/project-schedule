@@ -1,60 +1,62 @@
 @theme {
   /* Surface & Canvas Tokens */
-  --color-canvas: #f7f6f3;
+  --color-canvas: #f8f7f4;
   --color-surface: #ffffff;
-  --color-surface-subtle: #faf9f6;
-  --color-surface-hover: #f1f0ec;
+  --color-surface-subtle: #f4f3ef;
+  --color-surface-hover: #eeede8;
 
   /* Border Tokens */
-  --color-line: #e6e4dd;
-  --color-line-strong: #d3d0c7;
+  --color-line: #eae8e1;
+  --color-line-strong: #d5d2c9;
 
   /* Ink / Typography Tokens */
-  --color-ink-primary: #2f3437;
-  --color-ink-secondary: #5a5e62;
-  --color-ink-muted: #8b8f94;
+  --color-ink-primary: #1f2326;
+  --color-ink-secondary: #5c6166;
+  --color-ink-muted: #8e9399;
 
-  /* Brand & Semantic Tokens */
-  --color-accent: #2f3437;
-  --color-accent-hover: #1c1f21;
+  /* Brand & Semantic Tokens (restrained, low-saturation) */
+  --color-accent: #1f2326;
+  --color-accent-hover: #0f1214;
   --color-accent-fg: #ffffff;
 
-  --color-toast-bg: #1f2326;
-  --color-toast-fg: #f8f8f7;
+  --color-toast-bg: #1e2022;
+  --color-toast-fg: #f6f6f5;
 
-  --color-progress-fg: #1d4ed8;
-  --color-progress-bg: #eff4ff;
+  --color-progress-fg: #2563eb;
+  --color-progress-bg: #eef4ff;
   --color-progress-line: #d6e4ff;
 
-  --color-queue-fg: #9a5b13;
-  --color-queue-bg: #fef9ee;
-  --color-queue-line: #f2dcb4;
+  --color-queue-fg: #a16207;
+  --color-queue-bg: #fdf8ec;
+  --color-queue-line: #f0dfb6;
 
-  --color-overdue-fg: #b42336;
-  --color-overdue-bg: #fef2f3;
-  --color-overdue-line: #f7cfd5;
+  --color-overdue-fg: #c12a3d;
+  --color-overdue-bg: #fdf2f3;
+  --color-overdue-line: #f4cdd2;
 
-  --color-today-fg: #b54708;
-  --color-today-bg: #fff6ed;
-  --color-today-line: #f7d7b7;
+  --color-today-fg: #b45309;
+  --color-today-bg: #fdf6ee;
+  --color-today-line: #f3d7ba;
 
-  --color-done-fg: #1f6f43;
-  --color-done-bg: #f0f9f4;
-  --color-done-line: #c7e8d4;
+  --color-done-fg: #1f7a49;
+  --color-done-bg: #eef8f2;
+  --color-done-line: #c6e6d3;
 
   /* Four-tier Typography Scale */
-  --text-heading: 1.25rem;
+  --text-heading: 1.375rem;
   --text-body: 0.875rem;
-  --text-caption: 0.75rem;
+  --text-caption: 0.78125rem;
   --text-micro: 0.6875rem;
 
   /* Radius & Elevation */
   --radius-card: 12px;
   --radius-control: 8px;
+  --radius-checkbox: 5px;
   --radius-pill: 9999px;
-  --shadow-card: 0 1px 2px rgba(24, 24, 27, 0.04), 0 0 0 1px rgba(24, 24, 27, 0.01);
-  --shadow-floating: 0 10px 28px rgba(24, 24, 27, 0.12), 0 2px 6px rgba(24, 24, 27, 0.06);
-  --shadow-drag: 0 14px 32px rgba(24, 24, 27, 0.16), 0 4px 10px rgba(24, 24, 27, 0.08);
+  --shadow-card: 0 1px 2px rgba(15, 18, 22, 0.03), 0 0 0 1px rgba(15, 18, 22, 0.015);
+  --shadow-composer-focus: 0 6px 24px -8px rgba(15, 18, 22, 0.1), 0 1px 3px rgba(15, 18, 22, 0.05);
+  --shadow-floating: 0 12px 32px -4px rgba(15, 18, 22, 0.12), 0 2px 8px rgba(15, 18, 22, 0.05);
+  --shadow-drag: 0 18px 38px -6px rgba(15, 18, 22, 0.18), 0 4px 12px rgba(15, 18, 22, 0.08);
 
   /* Motion Curves */
   --ease-spring: cubic-bezier(0.22, 1, 0.36, 1);

@@ -23,10 +23,10 @@ export function LanguageMenu() {
         aria-expanded={open}
         aria-label={t.language.openAria}
         title={t.language.openAria}
-        className={`inline-flex h-9 items-center gap-1 rounded-[var(--radius-control)] border px-2 text-[var(--text-caption)] font-medium transition-colors active:scale-[0.97] sm:h-8 sm:px-2.5 ${
+        className={`inline-flex h-8 items-center gap-1 rounded-[var(--radius-control)] px-2 text-[var(--text-caption)] font-medium transition-colors active:scale-[0.97] ${
           open
-            ? 'border-ink-primary bg-surface text-ink-primary'
-            : 'border-line bg-surface text-ink-secondary hover:border-line-strong hover:bg-surface-hover hover:text-ink-primary'
+            ? 'bg-surface-hover text-ink-primary'
+            : 'text-ink-muted hover:bg-surface-hover hover:text-ink-primary'
         }`}
       >
         <Globe className="h-3.5 w-3.5 shrink-0" />
@@ -198,7 +198,7 @@ function LanguagePanel({
         width: 156,
         visibility: coords.ready ? 'visible' : 'hidden',
       }}
-      className={`fixed z-50 rounded-[var(--radius-card)] border border-line bg-surface p-1.5 shadow-[var(--shadow-floating)] ${
+      className={`surface-floating fixed z-50 rounded-[var(--radius-card)] border border-line p-1.5 shadow-[var(--shadow-floating)] ${
         coords.ready ? 'animate-popover-enter' : ''
       }`}
     >

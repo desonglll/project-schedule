@@ -58,6 +58,19 @@
   display: none;
 }
 
+/* Subtle glass surface for floating popovers & sheets (enhanced on Apple skin) */
+.surface-floating {
+  background-color: color-mix(in srgb, var(--color-surface) 94%, transparent);
+  backdrop-filter: blur(18px) saturate(160%);
+  -webkit-backdrop-filter: blur(18px) saturate(160%);
+}
+
+:root[data-theme="apple"] .surface-floating {
+  background-color: color-mix(in srgb, var(--color-surface) 84%, transparent);
+  backdrop-filter: blur(24px) saturate(180%);
+  -webkit-backdrop-filter: blur(24px) saturate(180%);
+}
+
 /* WYSIWYG Markdown editor (Tiptap / ProseMirror) */
 .task-wysiwyg-editor .ProseMirror {
   outline: none;

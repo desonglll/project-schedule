@@ -1,5 +1,4 @@
 import {
-  AlertCircle,
   ClipboardCopy,
   ClipboardPaste,
   Download,
@@ -170,40 +169,38 @@ export function ScheduleHeader({
   };
 
   return (
-    <header className="flex flex-col gap-3 border-b border-line pb-4 sm:gap-3.5 sm:pb-5">
-      <div className="flex items-start justify-between gap-2.5 sm:gap-4">
-        <div className="min-w-0 space-y-1">
-          <div className="flex flex-wrap items-center gap-2">
-            <h1 className="text-[var(--text-heading)] font-semibold tracking-tight text-ink-primary">
-              {t.app.title}
-            </h1>
-            <StorageStatusPopover
-              syncMode={syncMode}
-              storagePath={storagePath}
-              storageSource={storageSource}
-              lastSavedAt={lastSavedAt}
-              onSetApiStoragePath={onSetApiStoragePath}
-              onLinkSaveFile={onLinkSaveFile}
-              onLinkOpenFile={onLinkOpenFile}
-              onUnlinkFile={onUnlinkFile}
-              onExportJson={handleExport}
-              onNotify={onNotify}
-            />
-          </div>
-          <p className="text-[var(--text-caption)] text-ink-secondary">
-            {todayFormatted}
-            <span className="hidden sm:inline"> · {t.app.subtitle}</span>
-          </p>
+    <header className="relative flex flex-col gap-3 pb-4 sm:pb-5">
+      <div className="flex items-center justify-between gap-2 sm:gap-4">
+        <div className="flex min-w-0 items-center gap-2.5">
+          <h1 className="truncate text-[var(--text-heading)] font-semibold tracking-[-0.025em] text-ink-primary">
+            {t.app.title}
+          </h1>
+          <StorageStatusPopover
+            syncMode={syncMode}
+            storagePath={storagePath}
+            storageSource={storageSource}
+            lastSavedAt={lastSavedAt}
+            onSetApiStoragePath={onSetApiStoragePath}
+            onLinkSaveFile={onLinkSaveFile}
+            onLinkOpenFile={onLinkOpenFile}
+            onUnlinkFile={onUnlinkFile}
+            onExportJson={handleExport}
+            onNotify={onNotify}
+          />
         </div>
 
-        <div className="flex shrink-0 items-center gap-1.5">
+        <div className="flex shrink-0 items-center gap-0.5">
           <LanguageMenu />
           <AppearanceMenu />
           <div className="relative" ref={menuRef}>
             <button
               type="button"
               onClick={() => setMenuOpen((prev) => !prev)}
-              className="inline-flex h-9 w-9 items-center justify-center rounded-[var(--radius-control)] border border-line bg-surface text-ink-secondary transition-colors hover:border-line-strong hover:bg-surface-hover hover:text-ink-primary active:scale-[0.96] sm:h-8 sm:w-8"
+              className={`inline-flex h-8 w-8 items-center justify-center rounded-[var(--radius-control)] transition-colors active:scale-[0.96] ${
+                menuOpen
+                  ? 'bg-surface-hover text-ink-primary'
+                  : 'text-ink-muted hover:bg-surface-hover hover:text-ink-primary'
+              }`}
               aria-label={t.header.dataMenuAria}
               aria-expanded={menuOpen}
             >
@@ -211,7 +208,7 @@ export function ScheduleHeader({
             </button>
 
             {menuOpen && (
-              <div className="animate-popover-enter absolute right-0 top-11 z-30 w-60 rounded-[var(--radius-card)] border border-line bg-surface p-1.5 shadow-[var(--shadow-floating)] sm:top-10">
+              <div className="surface-floating animate-popover-enter absolute right-0 top-10 z-30 w-56 rounded-[var(--radius-card)] border border-line p-1.5 shadow-[var(--shadow-floating)]">
                 <button
                   type="button"
                   onClick={() => void handleExportMarkdown()}
@@ -289,42 +286,52 @@ export function ScheduleHeader({
         </div>
       </div>
 
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex min-w-[200px] flex-1 items-center gap-3 sm:max-w-xs">
-          <div className="h-1.5 flex-1 overflow-hidden rounded-[var(--radius-pill)] bg-line/80">
-            <div
-              className="h-full rounded-[var(--radius-pill)] bg-done-fg transition-[width] duration-500 ease-[var(--ease-spring)]"
-              style={{ width: `${completionPct}%` }}
-            />
-          </div>
-          <span className="shrink-0 text-[var(--text-caption)] tabular-nums text-ink-secondary">
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1.5 text-[var(--text-caption)] text-ink-secondary">
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+          <span>{todayFormatted}</span>
+          <span aria-hidden="true" className="text-ink-muted/60">
+            ·
+          </span>
+          <span className="tabular-nums text-ink-muted">
             {t.header.completedProgress(doneCount, totalCount)}
           </span>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          {queuedCount > 0 && (
-            <button
-              type="button"
-              onClick={() => onSelectFilter('active')}
-              className="inline-flex items-center gap-1 rounded-[var(--radius-pill)] border border-queue-line bg-queue-bg px-2.5 py-0.5 text-[var(--text-micro)] font-medium text-queue-fg transition-colors hover:brightness-97"
-            >
-              <span>{t.header.queuedPill}</span>
-              <span className="tabular-nums">{queuedCount}</span>
-            </button>
-          )}
-          {dueOrOverdueCount > 0 && (
-            <button
-              type="button"
-              onClick={() => onSelectFilter('active')}
-              className="inline-flex items-center gap-1 rounded-[var(--radius-pill)] border border-overdue-line bg-overdue-bg px-2.5 py-0.5 text-[var(--text-micro)] font-medium text-overdue-fg transition-colors hover:brightness-97"
-            >
-              <AlertCircle className="h-3 w-3" />
-              <span>{t.header.urgentPill}</span>
-              <span className="tabular-nums">{dueOrOverdueCount}</span>
-            </button>
-          )}
-        </div>
+        {(queuedCount > 0 || dueOrOverdueCount > 0) && (
+          <div className="flex items-center gap-3">
+            {queuedCount > 0 && (
+              <button
+                type="button"
+                onClick={() => onSelectFilter('active')}
+                className="inline-flex items-center gap-1.5 rounded-[var(--radius-control)] px-1.5 py-0.5 text-[var(--text-caption)] text-ink-secondary transition-colors hover:bg-surface-hover hover:text-ink-primary"
+              >
+                <span className="h-1.5 w-1.5 rounded-full bg-queue-fg" aria-hidden="true" />
+                <span>{t.header.queuedPill}</span>
+                <span className="font-medium tabular-nums text-ink-primary">{queuedCount}</span>
+              </button>
+            )}
+            {dueOrOverdueCount > 0 && (
+              <button
+                type="button"
+                onClick={() => onSelectFilter('active')}
+                className="inline-flex items-center gap-1.5 rounded-[var(--radius-control)] px-1.5 py-0.5 text-[var(--text-caption)] text-ink-secondary transition-colors hover:bg-surface-hover hover:text-overdue-fg"
+              >
+                <span className="h-1.5 w-1.5 rounded-full bg-overdue-fg" aria-hidden="true" />
+                <span>{t.header.urgentPill}</span>
+                <span className="font-medium tabular-nums text-overdue-fg">
+                  {dueOrOverdueCount}
+                </span>
+              </button>
+            )}
+          </div>
+        )}
+      </div>
+
+      <div className="absolute inset-x-0 bottom-0 h-[1.5px] overflow-hidden rounded-full bg-line/80">
+        <div
+          className="h-full rounded-full bg-done-fg/85 transition-[width] duration-500 ease-[var(--ease-spring)]"
+          style={{ width: `${completionPct}%` }}
+        />
       </div>
 
       {mdImportOpen && (

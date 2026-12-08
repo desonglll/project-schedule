@@ -32,7 +32,7 @@ export function FilterBar({
       <div
         role="tablist"
         aria-label={t.filters.ariaLabel}
-        className="flex w-full flex-wrap items-center gap-1 rounded-[var(--radius-control)] border border-line bg-surface-subtle p-1 sm:inline-flex sm:w-fit sm:flex-nowrap sm:gap-0.5 sm:p-0.5"
+        className="no-scrollbar flex w-full items-center gap-1 overflow-x-auto md:w-auto"
       >
         {FILTER_VALUES.map((value) => {
           const active = filter === value;
@@ -44,16 +44,16 @@ export function FilterBar({
               role="tab"
               aria-selected={active}
               onClick={() => onFilterChange(value)}
-              className={`inline-flex items-center justify-center gap-1 rounded-[6px] px-2.5 py-1.5 text-[var(--text-caption)] font-medium transition-all sm:gap-1.5 sm:py-1 ${
+              className={`inline-flex shrink-0 items-center justify-center gap-1.5 rounded-[var(--radius-control)] px-2.5 py-1.5 text-[var(--text-caption)] transition-all sm:py-1 ${
                 active
-                  ? 'bg-surface text-ink-primary shadow-[var(--shadow-card)]'
-                  : 'text-ink-secondary hover:text-ink-primary'
+                  ? 'bg-surface font-medium text-ink-primary shadow-[var(--shadow-card)] ring-1 ring-line/80'
+                  : 'text-ink-muted hover:bg-surface-hover/70 hover:text-ink-primary'
               }`}
             >
               <span className="whitespace-nowrap">{t.filters.labels[value]}</span>
               <span
                 className={`text-[var(--text-micro)] tabular-nums ${
-                  active ? 'text-ink-secondary' : 'text-ink-muted'
+                  active ? 'text-ink-secondary' : 'text-ink-muted/75'
                 }`}
               >
                 {count}
@@ -63,9 +63,9 @@ export function FilterBar({
         })}
       </div>
 
-      <div className="flex items-center gap-2">
-        <label className="relative flex min-w-0 flex-1 items-center md:w-52 md:flex-initial">
-          <Search className="pointer-events-none absolute left-2.5 h-3.5 w-3.5 text-ink-muted" />
+      <div className="flex items-center gap-1.5">
+        <label className="group/search relative flex min-w-0 flex-1 items-center md:w-48 md:flex-initial">
+          <Search className="pointer-events-none absolute left-2.5 h-3.5 w-3.5 text-ink-muted transition-colors group-focus-within/search:text-ink-secondary" />
           <input
             ref={searchInputRef}
             type="text"
@@ -79,9 +79,9 @@ export function FilterBar({
             }}
             placeholder={t.filters.searchPlaceholder}
             aria-label={t.filters.searchAria}
-            className="h-9 w-full rounded-[var(--radius-control)] border border-line bg-surface pl-8 pr-7 text-base text-ink-primary placeholder:text-ink-muted transition-colors focus:border-line-strong focus:outline-none sm:h-8 sm:text-[var(--text-caption)]"
+            className="h-8 w-full rounded-[var(--radius-control)] border border-transparent bg-surface-subtle/80 pl-8 pr-7 text-base text-ink-primary placeholder:text-ink-muted/85 transition-all hover:bg-surface-hover/75 focus:border-line-strong focus:bg-surface focus:outline-none sm:text-[var(--text-caption)]"
           />
-          {searchQuery && (
+          {searchQuery ? (
             <button
               type="button"
               onClick={() => onSearchChange('')}
@@ -90,6 +90,10 @@ export function FilterBar({
             >
               <X className="h-3.5 w-3.5" />
             </button>
+          ) : (
+            <kbd className="pointer-events-none absolute right-2 hidden rounded border border-line bg-surface/80 px-1 py-px font-mono text-[var(--text-micro)] leading-tight text-ink-muted group-focus-within/search:hidden md:inline-block">
+              /
+            </kbd>
           )}
         </label>
 
@@ -97,7 +101,7 @@ export function FilterBar({
           <button
             type="button"
             onClick={onClearCompleted}
-            className="inline-flex h-9 shrink-0 items-center gap-1 rounded-[var(--radius-control)] border border-line bg-surface px-2.5 text-[var(--text-caption)] text-ink-secondary transition-colors hover:border-overdue-line hover:bg-overdue-bg hover:text-overdue-fg active:scale-[0.98] sm:h-8"
+            className="inline-flex h-8 shrink-0 items-center gap-1 rounded-[var(--radius-control)] px-2 text-[var(--text-caption)] text-ink-muted transition-colors hover:bg-overdue-bg/80 hover:text-overdue-fg active:scale-[0.98]"
           >
             <Trash2 className="h-3.5 w-3.5" />
             <span className="whitespace-nowrap">{t.filters.clearCompleted}</span>

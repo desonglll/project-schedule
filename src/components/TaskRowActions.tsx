@@ -42,24 +42,16 @@ export function TaskRowActions({
   };
 
   return (
-    <div className="flex flex-wrap items-center justify-between gap-1.5 md:justify-end">
-      <div className="flex flex-wrap items-center gap-1.5">
-        {!completed && (
+    <div className="flex items-center justify-between gap-2 md:justify-end md:gap-0">
+      <div className="flex items-center gap-1.5">
+        {!completed && inProgress && (
           <button
             type="button"
             onClick={handleToggleInProgress}
-            title={inProgress ? t.row.switchToTodo : t.row.switchToInProgress}
-            className={`inline-flex h-7 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-[var(--radius-pill)] border px-2.5 text-[var(--text-micro)] font-medium transition-all active:scale-[0.97] ${
-              inProgress
-                ? 'border-progress-line bg-progress-bg text-progress-fg'
-                : 'border-line/70 bg-surface-subtle text-ink-secondary hover:border-line hover:bg-surface hover:text-ink-primary md:border-transparent'
-            }`}
+            title={t.row.switchToTodo}
+            className="inline-flex h-6 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-[var(--radius-pill)] bg-progress-bg/90 px-2 text-[var(--text-micro)] font-medium text-progress-fg transition-colors hover:bg-progress-bg active:scale-[0.97]"
           >
-            {inProgress ? (
-              <span className="animate-live-pulse h-1.5 w-1.5 rounded-full bg-progress-fg" />
-            ) : (
-              <Play className="h-2.5 w-2.5 text-ink-muted" />
-            )}
+            <span className="animate-live-pulse h-1.5 w-1.5 rounded-full bg-progress-fg" />
             {t.status[task.status]}
           </button>
         )}
@@ -74,47 +66,67 @@ export function TaskRowActions({
         />
       </div>
 
-      <div className="flex shrink-0 items-center gap-1">
-        {!completed && !queued && (
+      <div
+        className={`flex shrink-0 items-center md:grid md:transition-[grid-template-columns,opacity,margin] md:duration-150 md:ease-[var(--ease-spring)] ${
+          expanded
+            ? 'md:ml-1.5 md:grid-cols-[1fr] md:opacity-100'
+            : 'md:ml-0 md:grid-cols-[0fr] md:opacity-0 md:group-hover:ml-1.5 md:group-hover:grid-cols-[1fr] md:group-hover:opacity-100 md:focus-within:ml-1.5 md:focus-within:grid-cols-[1fr] md:focus-within:opacity-100'
+        }`}
+      >
+        <div className="flex items-center gap-0.5 md:overflow-hidden">
+          {!completed && !inProgress && (
+            <button
+              type="button"
+              onClick={handleToggleInProgress}
+              aria-label={t.row.switchToInProgress}
+              title={t.row.switchToInProgress}
+              className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-[var(--radius-control)] text-ink-muted transition-colors hover:bg-progress-bg/80 hover:text-progress-fg active:scale-[0.95] md:h-6 md:w-6"
+            >
+              <Play className="h-3 w-3" />
+            </button>
+          )}
+
+          {!completed && !queued && (
+            <button
+              type="button"
+              onClick={() => onJumpToFront(task.id)}
+              aria-label={t.row.jump}
+              title={t.row.jumpTitle}
+              className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-[var(--radius-control)] text-ink-muted transition-colors hover:bg-queue-bg hover:text-queue-fg active:scale-[0.95] md:h-6 md:w-6"
+            >
+              <ArrowUpToLine className="h-3.5 w-3.5" />
+            </button>
+          )}
+
           <button
             type="button"
-            onClick={() => onJumpToFront(task.id)}
-            title={t.row.jumpTitle}
-            className="inline-flex h-7 shrink-0 items-center gap-1 whitespace-nowrap rounded-[var(--radius-control)] border border-line/70 bg-surface-subtle px-2 text-[var(--text-micro)] font-medium text-ink-secondary transition-all hover:border-queue-line hover:bg-queue-bg hover:text-queue-fg active:scale-[0.97] md:border-transparent md:group-hover:border-line md:group-hover:bg-surface"
+            onClick={() => onDeleteTask(task.id)}
+            aria-label={t.row.deleteAria(task.title)}
+            title={t.row.deleteTitle}
+            className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-[var(--radius-control)] text-ink-muted transition-colors hover:bg-overdue-bg hover:text-overdue-fg active:scale-[0.95] md:h-6 md:w-6"
           >
-            <ArrowUpToLine className="h-3 w-3" />
-            {t.row.jump}
+            <Trash2 className="h-3.5 w-3.5" />
           </button>
-        )}
 
-        <button
-          type="button"
-          onClick={() => onDeleteTask(task.id)}
-          aria-label={t.row.deleteAria(task.title)}
-          title={t.row.deleteTitle}
-          className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-[var(--radius-control)] text-ink-muted opacity-75 transition-all hover:bg-overdue-bg hover:text-overdue-fg active:scale-[0.95] focus:opacity-100 md:opacity-50 md:group-hover:opacity-100"
-        >
-          <Trash2 className="h-3.5 w-3.5" />
-        </button>
-
-        <button
-          type="button"
-          onClick={onToggleExpand}
-          aria-expanded={expanded}
-          aria-label={expanded ? t.row.collapseDetailsAria : t.row.expandDetailsAria}
-          title={expanded ? t.row.collapseDetailsAria : t.row.expandDetailsAria}
-          className={`inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-[var(--radius-control)] border transition-all active:scale-[0.95] ${
-            expanded
-              ? 'border-line-strong bg-surface-subtle text-ink-primary'
-              : hasRichContent
-                ? 'border-line/70 bg-surface-subtle/60 text-ink-secondary hover:border-line-strong hover:bg-surface hover:text-ink-primary'
-                : 'border-transparent text-ink-muted opacity-75 hover:border-line hover:bg-surface hover:text-ink-primary md:opacity-55 md:group-hover:opacity-100'
-          }`}
-        >
-          <ChevronDown
-            className={`h-4 w-4 transition-transform duration-150 ${expanded ? 'rotate-180' : ''}`}
-          />
-        </button>
+          <button
+            type="button"
+            onClick={onToggleExpand}
+            aria-expanded={expanded}
+            aria-label={expanded ? t.row.collapseDetailsAria : t.row.expandDetailsAria}
+            title={expanded ? t.row.collapseDetailsAria : t.row.expandDetailsAria}
+            className={`inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-[var(--radius-control)] transition-colors active:scale-[0.95] md:h-6 md:w-6 ${
+              expanded
+                ? 'bg-surface-hover text-ink-primary'
+                : hasRichContent
+                  ? 'text-ink-secondary hover:bg-surface-hover hover:text-ink-primary'
+                  : 'text-ink-muted hover:bg-surface-hover hover:text-ink-primary'
+            }`}
+          >
+            <ChevronDown
+              className={`h-3.5 w-3.5 transition-transform duration-150 ${expanded ? 'rotate-180' : ''}`}
+            />
+          </button>
+        </div>
       </div>
     </div>
   );

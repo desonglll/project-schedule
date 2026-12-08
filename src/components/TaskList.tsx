@@ -171,8 +171,10 @@ export function TaskList({
 
   if (visibleTasks.length === 0) {
     return (
-      <div className="flex flex-col items-center justify-center rounded-[var(--radius-card)] border border-dashed border-line-strong bg-surface/70 px-6 py-14 text-center">
-        <Inbox className="mb-3 h-7 w-7 text-ink-muted" />
+      <div className="flex flex-col items-center justify-center rounded-[var(--radius-card)] border border-line bg-surface/65 px-6 py-16 text-center">
+        <span className="mb-3 inline-flex h-10 w-10 items-center justify-center rounded-full bg-surface-subtle text-ink-muted">
+          <Inbox className="h-5 w-5" />
+        </span>
         <p className="text-[var(--text-body)] font-medium text-ink-primary">
           {normalizedQuery ? t.list.emptySearchTitle : t.list.emptyTitle}
         </p>
@@ -201,18 +203,20 @@ export function TaskList({
           <section className="overflow-hidden rounded-[var(--radius-card)] border border-line bg-surface shadow-[var(--shadow-card)]">
             {queued.length > 0 && (
               <DroppableZone id={QUEUE_DROP_ZONE_ID} activeTone="queue">
-                <div className="flex h-9 items-center justify-between gap-3 border-b border-queue-line/70 bg-queue-bg/65 px-3.5">
-                  <div className="flex shrink-0 items-center gap-1.5 text-[var(--text-caption)] font-medium text-queue-fg">
-                    <ArrowUpToLine className="h-3.5 w-3.5 shrink-0" />
+                <div className="flex h-9 items-center justify-between gap-3 border-b border-line/70 bg-surface-subtle/50 px-4">
+                  <div className="flex shrink-0 items-center gap-1.5 text-[var(--text-micro)] font-semibold uppercase tracking-[0.04em] text-queue-fg">
+                    <ArrowUpToLine className="h-3 w-3 shrink-0" />
                     <span className="whitespace-nowrap">{t.list.priorityQueue}</span>
-                    <span className="tabular-nums opacity-75">· {queued.length}</span>
+                    <span className="font-normal tabular-nums opacity-70">{queued.length}</span>
                   </div>
-                  <span className="hidden min-w-0 truncate text-[var(--text-micro)] text-queue-fg/80 sm:inline">
-                    {dragEnabled ? t.list.priorityHintDrag : t.list.priorityHintStatic}
-                  </span>
+                  {draggingId && (
+                    <span className="hidden min-w-0 truncate text-[var(--text-micro)] text-queue-fg/80 sm:inline">
+                      {dragEnabled ? t.list.priorityHintDrag : t.list.priorityHintStatic}
+                    </span>
+                  )}
                 </div>
                 <SortableContext items={queuedIds} strategy={verticalListSortingStrategy}>
-                  <ul className="divide-y divide-line">
+                  <ul className="divide-y divide-line/65">
                     {queued.map((task, index) => (
                       <TaskRow
                         key={task.id}
@@ -241,7 +245,7 @@ export function TaskList({
               <DroppableZone
                 id={SCHEDULE_DROP_ZONE_ID}
                 activeTone="schedule"
-                className={queued.length > 0 ? 'border-t border-line' : ''}
+                className={queued.length > 0 ? 'border-t border-line/80' : ''}
               >
                 <ScheduleHeaderDropBar
                   count={scheduled.length}
@@ -250,7 +254,7 @@ export function TaskList({
                   isDraggingQueued={isDraggingQueued}
                   allowDropToQueue={dragEnabled && queued.length === 0}
                 />
-                <ul className="divide-y divide-line">
+                <ul className="divide-y divide-line/65">
                   {scheduled.map((task) => (
                     <TaskRow
                       key={task.id}
@@ -282,22 +286,22 @@ export function TaskList({
       )}
 
       {completed.length > 0 && (
-        <section className="overflow-hidden rounded-[var(--radius-card)] border border-line bg-surface/85 shadow-[var(--shadow-card)]">
+        <section className="overflow-hidden rounded-[var(--radius-card)] border border-line/85 bg-surface/75 shadow-[var(--shadow-card)]">
           <button
             type="button"
             onClick={() => setCompletedExpanded((prev) => !prev)}
             aria-expanded={completedExpanded}
-            className="flex h-9 w-full items-center justify-between bg-surface-subtle px-3.5 text-left transition-colors hover:bg-surface-hover"
+            className="flex h-9 w-full items-center justify-between px-4 text-left transition-colors hover:bg-surface-hover/55"
           >
-            <div className="flex items-center gap-1.5 text-[var(--text-caption)] font-medium text-ink-secondary">
+            <div className="flex items-center gap-1.5 text-[var(--text-micro)] font-semibold uppercase tracking-[0.04em] text-ink-muted">
               <ChevronRight
                 className={`h-3.5 w-3.5 text-ink-muted transition-transform duration-200 ease-[var(--ease-spring)] ${
                   completedExpanded ? 'rotate-90' : ''
                 }`}
               />
-              <CheckCircle2 className="h-3.5 w-3.5 text-done-fg" />
+              <CheckCircle2 className="h-3 w-3 text-done-fg/85" />
               <span>{t.list.completed}</span>
-              <span className="tabular-nums text-ink-muted">· {completed.length}</span>
+              <span className="font-normal tabular-nums opacity-80">{completed.length}</span>
             </div>
             <span className="text-[var(--text-micro)] text-ink-muted">
               {completedExpanded ? t.list.collapse : t.list.expand}
@@ -310,7 +314,7 @@ export function TaskList({
             }`}
           >
             <div className="overflow-hidden">
-              <ul className="divide-y divide-line border-t border-line">
+              <ul className="divide-y divide-line/60 border-t border-line/70">
                 {completed.map((task) => (
                   <TaskRow
                     key={task.id}

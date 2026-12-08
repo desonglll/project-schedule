@@ -124,20 +124,22 @@ export function ScheduleHeaderDropBar({
   return (
     <div
       ref={allowDropToQueue ? setNodeRef : undefined}
-      className="flex h-9 items-center justify-between gap-3 border-b border-line bg-surface-subtle px-3.5"
+      className="flex h-9 items-center justify-between gap-3 border-b border-line/70 bg-surface-subtle/50 px-4"
     >
-      <div className="flex shrink-0 items-center gap-1.5 text-[var(--text-caption)] font-medium text-ink-secondary">
-        <CalendarClock className="h-3.5 w-3.5 shrink-0" />
+      <div className="flex shrink-0 items-center gap-1.5 text-[var(--text-micro)] font-semibold uppercase tracking-[0.04em] text-ink-muted">
+        <CalendarClock className="h-3 w-3 shrink-0" />
         <span className="whitespace-nowrap">{t.list.scheduledByDeadline}</span>
-        <span className="tabular-nums text-ink-muted">· {count}</span>
+        <span className="font-normal tabular-nums opacity-80">{count}</span>
       </div>
-      <span className="hidden min-w-0 truncate text-[var(--text-micro)] text-ink-muted sm:inline">
-        {isDraggingQueued
-          ? t.list.scheduledHintRelease
-          : dragEnabled
-            ? t.list.scheduledHintDrag
-            : t.list.scheduledHintStatic}
-      </span>
+      {(isDraggingQueued || isDraggingScheduled) && (
+        <span className="hidden min-w-0 truncate text-[var(--text-micro)] text-ink-muted sm:inline">
+          {isDraggingQueued
+            ? t.list.scheduledHintRelease
+            : dragEnabled
+              ? t.list.scheduledHintDrag
+              : t.list.scheduledHintStatic}
+        </span>
+      )}
     </div>
   );
 }

@@ -459,7 +459,7 @@ export function DeadlinePickerPopover({
         left: coords.left,
         visibility: coords.ready ? 'visible' : 'hidden',
       }}
-      className={`fixed z-50 max-h-[calc(100vh-24px)] max-w-[calc(100vw-24px)] overflow-x-hidden overflow-y-auto rounded-[var(--radius-card)] border border-line bg-surface shadow-[var(--shadow-floating)] ${
+      className={`surface-floating fixed z-50 max-h-[calc(100vh-24px)] max-w-[calc(100vw-24px)] overflow-x-hidden overflow-y-auto rounded-[var(--radius-card)] border border-line shadow-[var(--shadow-floating)] ${
         coords.ready ? 'animate-popover-enter' : ''
       }`}
     >

@@ -14,10 +14,10 @@ interface DeadlinePickerProps {
 }
 
 const BADGE_URGENCY_STYLES: Record<DeadlineUrgency, string> = {
-  overdue: 'border-overdue-line bg-overdue-bg text-overdue-fg hover:border-overdue-fg/40',
-  today: 'border-today-line bg-today-bg text-today-fg hover:border-today-fg/40',
-  soon: 'border-line bg-surface-subtle text-ink-primary hover:border-line-strong',
-  upcoming: 'border-line bg-surface-subtle text-ink-secondary hover:border-line-strong',
+  overdue: 'bg-overdue-bg/85 text-overdue-fg hover:bg-overdue-bg',
+  today: 'bg-today-bg/80 text-today-fg hover:bg-today-bg',
+  soon: 'text-ink-secondary hover:bg-surface-hover hover:text-ink-primary',
+  upcoming: 'text-ink-muted hover:bg-surface-hover hover:text-ink-primary',
 };
 
 export function DeadlinePicker({
@@ -35,18 +35,21 @@ export function DeadlinePicker({
 
   const triggerClass =
     variant === 'composer'
-      ? `inline-flex h-9 w-full shrink-0 items-center justify-center gap-1.5 rounded-[var(--radius-control)] border px-2.5 text-[var(--text-caption)] tabular-nums transition-colors active:scale-[0.98] sm:w-auto sm:justify-start ${
+      ? `inline-flex h-8 shrink-0 items-center gap-1.5 rounded-[var(--radius-control)] px-2.5 text-[var(--text-caption)] tabular-nums transition-colors active:scale-[0.98] ${
           open
-            ? 'border-ink-primary bg-surface text-ink-primary'
-            : 'border-line bg-surface-subtle text-ink-primary hover:border-line-strong hover:bg-surface'
+            ? 'bg-surface-hover text-ink-primary'
+            : 'text-ink-secondary hover:bg-surface-hover hover:text-ink-primary'
         }`
-      : `inline-flex h-7 shrink-0 items-center gap-1 rounded-[var(--radius-pill)] border px-2.5 text-[var(--text-micro)] tabular-nums transition-colors active:scale-[0.97] ${
+      : `inline-flex h-6 shrink-0 items-center gap-1 rounded-[var(--radius-control)] px-2 text-[var(--text-micro)] tabular-nums transition-colors active:scale-[0.97] ${
           completed
-            ? 'border-line bg-surface-subtle text-ink-muted hover:border-line-strong'
+            ? 'text-ink-muted/75 hover:bg-surface-hover hover:text-ink-secondary'
             : open
-              ? 'border-ink-primary bg-surface text-ink-primary'
+              ? 'bg-surface-hover text-ink-primary'
               : BADGE_URGENCY_STYLES[deadlineMeta.urgency]
         }`;
+
+  const showClockIcon =
+    variant === 'composer' || (!completed && deadlineMeta.urgency === 'overdue');
 
   return (
     <>
@@ -56,15 +59,27 @@ export function DeadlinePicker({
         onClick={() => setOpen((prev) => !prev)}
         aria-haspopup="dialog"
         aria-expanded={open}
-        title={t.picker.triggerTitle(deadlineMeta.compactLabel)}
+        title={`${t.picker.triggerTitle(deadlineMeta.compactLabel)} (${deadlineMeta.relativeLabel})`}
         className={triggerClass}
       >
-        <Calendar className={variant === 'composer' ? 'h-3.5 w-3.5 text-ink-muted' : 'h-3 w-3'} />
-        <span className="font-medium">{deadlineMeta.compactLabel}</span>
-        {!completed &&
-          (deadlineMeta.hasTime || deadlineMeta.daysDiff < 0 || deadlineMeta.daysDiff > 1) && (
-            <span className="hidden opacity-80 md:inline">· {deadlineMeta.relativeLabel}</span>
-          )}
+        {showClockIcon && (
+          <Calendar
+            className={
+              variant === 'composer'
+                ? 'h-3.5 w-3.5 shrink-0 text-ink-muted'
+                : 'h-3 w-3 shrink-0 opacity-85'
+            }
+          />
+        )}
+        <span
+          className={
+            deadlineMeta.urgency === 'overdue' || deadlineMeta.urgency === 'today'
+              ? 'font-medium'
+              : ''
+          }
+        >
+          {deadlineMeta.compactLabel}
+        </span>
       </button>
 
       {open && (

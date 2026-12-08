@@ -33,7 +33,7 @@ export function AppearanceMenu() {
   const activeThemeLabel = t.appearance.themes[theme].name;
 
   return (
-    <div className="flex items-center gap-1.5">
+    <div className="flex items-center gap-0.5">
       <button
         type="button"
         onClick={toggleLightDark}
@@ -41,7 +41,7 @@ export function AppearanceMenu() {
           resolvedMode === 'dark' ? t.appearance.switchToLight : t.appearance.switchToDark
         }
         title={resolvedMode === 'dark' ? t.appearance.switchToLight : t.appearance.switchToDark}
-        className="inline-flex h-9 w-9 items-center justify-center rounded-[var(--radius-control)] border border-line bg-surface text-ink-secondary transition-colors hover:border-line-strong hover:bg-surface-hover hover:text-ink-primary active:scale-[0.96] sm:h-8 sm:w-8"
+        className="inline-flex h-8 w-8 items-center justify-center rounded-[var(--radius-control)] text-ink-muted transition-colors hover:bg-surface-hover hover:text-ink-primary active:scale-[0.96]"
       >
         {resolvedMode === 'dark' ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
       </button>
@@ -54,10 +54,10 @@ export function AppearanceMenu() {
         aria-expanded={open}
         aria-label={t.appearance.openAria}
         title={t.appearance.openTitle}
-        className={`inline-flex h-9 items-center gap-1.5 rounded-[var(--radius-control)] border px-2.5 text-[var(--text-caption)] font-medium transition-colors active:scale-[0.97] sm:h-8 ${
+        className={`inline-flex h-8 items-center gap-1.5 rounded-[var(--radius-control)] px-2 text-[var(--text-caption)] font-medium transition-colors active:scale-[0.97] ${
           open
-            ? 'border-ink-primary bg-surface text-ink-primary'
-            : 'border-line bg-surface text-ink-secondary hover:border-line-strong hover:bg-surface-hover hover:text-ink-primary'
+            ? 'bg-surface-hover text-ink-primary'
+            : 'text-ink-muted hover:bg-surface-hover hover:text-ink-primary'
         }`}
       >
         <Palette className="h-3.5 w-3.5 shrink-0" />
@@ -241,7 +241,7 @@ function AppearancePanel({
                 <div className="text-[var(--text-caption)] font-semibold text-ink-primary">
                   {copy.name}
                 </div>
-                <div className="mt-0.5 text-[10px] leading-tight text-ink-muted">
+                <div className="mt-0.5 text-[var(--text-micro)] leading-tight text-ink-muted">
                   {copy.tagline}
                 </div>
               </div>
@@ -286,7 +286,7 @@ function AppearancePanel({
         width: 288,
         visibility: coords.ready ? 'visible' : 'hidden',
       }}
-      className={`fixed z-50 rounded-[var(--radius-card)] border border-line bg-surface p-3 shadow-[var(--shadow-floating)] ${
+      className={`surface-floating fixed z-50 rounded-[var(--radius-card)] border border-line p-3 shadow-[var(--shadow-floating)] ${
         coords.ready ? 'animate-popover-enter' : ''
       }`}
     >
