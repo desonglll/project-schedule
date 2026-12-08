@@ -7,6 +7,7 @@ import { normalizeQueueOrders } from '../domain/scheduleSort.ts';
 import {
   type ActiveTaskStatus,
   createTaskId,
+  migrateLegacySubtasks,
   type ScheduleTask,
   sanitizeAttachmentFileName,
   type TaskAttachment,
@@ -88,6 +89,7 @@ interface RawTaskRow {
   status: string;
   previous_active_status: string;
   queue_order: number | null;
+  parent_id: string | null;
   project: string | null;
   work_item: string | null;
   details: string | null;
@@ -159,6 +161,7 @@ function rowToScheduleTask(row: RawTaskRow): ScheduleTask {
     status: row.status as TaskStatus,
     previousActiveStatus: row.previous_active_status as ActiveTaskStatus,
     queueOrder: row.queue_order,
+    ...(row.parent_id ? { parentId: row.parent_id } : {}),
     ...(row.project ? { project: row.project } : {}),
     ...(row.work_item ? { workItem: row.work_item } : {}),
     ...(row.details ? { details: row.details } : {}),
@@ -210,6 +213,7 @@ export class SqliteScheduleStore {
         status TEXT NOT NULL,
         previous_active_status TEXT NOT NULL,
         queue_order INTEGER,
+        parent_id TEXT,
         project TEXT,
         work_item TEXT,
         details TEXT,
@@ -248,6 +252,9 @@ export class SqliteScheduleStore {
     }
     if (!cols.some((c) => c.name === 'work_item')) {
       this.db.exec('ALTER TABLE tasks ADD COLUMN work_item TEXT');
+    }
+    if (!cols.some((c) => c.name === 'parent_id')) {
+      this.db.exec('ALTER TABLE tasks ADD COLUMN parent_id TEXT');
     }
   }
 
@@ -391,13 +398,14 @@ export class SqliteScheduleStore {
     const rows = this.db
       .prepare(
         `SELECT id, title, deadline, status, previous_active_status, queue_order,
-                project, work_item, details, subtasks_json, attachments_json, created_at, updated_at, completed_at
+                parent_id, project, work_item, details, subtasks_json, attachments_json, created_at, updated_at, completed_at
          FROM tasks
          WHERE user_id = ?`,
       )
       .all(userId) as unknown as RawTaskRow[];
 
-    return normalizeQueueOrders(rows.map(rowToScheduleTask));
+    const migrated = migrateLegacySubtasks(rows.map(rowToScheduleTask));
+    return normalizeQueueOrders(migrated.tasks);
   }
 
   writeUserTasks(
@@ -405,7 +413,7 @@ export class SqliteScheduleStore {
     tasks: readonly ScheduleTask[],
     meta: { source?: RevisionSource; message?: string } = {},
   ): ScheduleTask[] {
-    const normalized = normalizeQueueOrders(tasks);
+    const normalized = normalizeQueueOrders(migrateLegacySubtasks(tasks).tasks);
     this.db.exec('BEGIN IMMEDIATE');
     try {
       const prevTasks = this.readUserTasks(userId);
@@ -415,8 +423,8 @@ export class SqliteScheduleStore {
       const insert = this.db.prepare(
         `INSERT INTO tasks (
           id, user_id, title, deadline, status, previous_active_status, queue_order,
-          project, work_item, details, subtasks_json, attachments_json, created_at, updated_at, completed_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          parent_id, project, work_item, details, subtasks_json, attachments_json, created_at, updated_at, completed_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       );
       for (const task of normalized) {
         insert.run(
@@ -427,6 +435,7 @@ export class SqliteScheduleStore {
           task.status,
           task.previousActiveStatus,
           task.queueOrder,
+          task.parentId ?? null,
           task.project ?? null,
           task.workItem ?? null,
           task.details ?? null,

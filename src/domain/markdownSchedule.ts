@@ -9,6 +9,7 @@ import {
   type ActiveTaskStatus,
   createSubtask,
   createTaskId,
+  getChildTasks,
   isImageAttachment,
   type ScheduleTask,
   sanitizeAttachmentFileName,
@@ -56,20 +57,20 @@ function allocateUniqueFileName(rawName: string, usedNames: Set<string>): string
   return unique;
 }
 
+function statusCheckboxChar(status: TaskStatus): string {
+  if (status === 'done') return 'x';
+  if (status === 'in_progress') return '~';
+  if (status === 'blocked') return '!';
+  if (status === 'in_review') return '?';
+  return ' ';
+}
+
 function renderTaskMarkdownBlock(
   task: ScheduleTask,
   attachmentPathMap: Map<string, string>,
+  childTasks: readonly ScheduleTask[] = [],
 ): string {
-  const check =
-    task.status === 'done'
-      ? 'x'
-      : task.status === 'in_progress'
-        ? '~'
-        : task.status === 'blocked'
-          ? '!'
-          : task.status === 'in_review'
-            ? '?'
-            : ' ';
+  const check = statusCheckboxChar(task.status);
   const metaTags: string[] = [];
   if (task.status !== 'done' && task.queueOrder !== null) {
     metaTags.push(`\`#${task.queueOrder + 1}\``);
@@ -81,7 +82,21 @@ function renderTaskMarkdownBlock(
   const deadlineTag = `\`@${formatDeadlineToken(task.deadline)}\``;
   const lines: string[] = [`- [${check}] ${prefix}**${task.title}** ${deadlineTag}`];
 
-  if (task.subtasks && task.subtasks.length > 0) {
+  if (childTasks.length > 0) {
+    for (const child of childTasks) {
+      const childCheck = statusCheckboxChar(child.status);
+      const childStatusTag =
+        child.status === 'in_progress' || child.status === 'blocked' || child.status === 'in_review'
+          ? `\`${child.status}\` `
+          : '';
+      lines.push(`  - [${childCheck}] ${childStatusTag}${child.title}`);
+      if (child.details?.trim()) {
+        for (const dLine of child.details.trim().split('\n')) {
+          lines.push(dLine.length > 0 ? `    ${dLine}` : '');
+        }
+      }
+    }
+  } else if (task.subtasks && task.subtasks.length > 0) {
     for (const sub of task.subtasks) {
       lines.push(`  - [${sub.completed ? 'x' : ' '}] ${sub.title}`);
     }
@@ -135,12 +150,13 @@ export function buildMarkdownExportBundle(
   tasks: readonly ScheduleTask[],
   now: Date = new Date(),
 ): MarkdownExportBundle {
-  const { queued, scheduled, completed } = partitionScheduleTasks(tasks);
+  const topLevel = tasks.filter((t) => !t.parentId);
+  const { queued, scheduled, completed } = partitionScheduleTasks(topLevel);
   const usedNames = new Set<string>();
   const attachmentPathMap = new Map<string, string>();
   const exportedAttachments: ExportedAttachmentEntry[] = [];
 
-  for (const task of [...queued, ...scheduled, ...completed]) {
+  for (const task of tasks) {
     for (const att of task.attachments ?? []) {
       if (attachmentPathMap.has(att.id)) {
         continue;
@@ -155,7 +171,7 @@ export function buildMarkdownExportBundle(
   const sections: string[] = [
     '# Project Schedule',
     '',
-    `> Exported: ${formatLocalIsoDate(now)} · Total: ${tasks.length} tasks`,
+    `> Exported: ${formatLocalIsoDate(now)} · Total: ${topLevel.length} tasks`,
   ];
 
   const appendSection = (heading: string, group: ScheduleTask[]) => {
@@ -164,7 +180,8 @@ export function buildMarkdownExportBundle(
     }
     sections.push('', `## ${heading}`, '');
     for (const task of group) {
-      sections.push(renderTaskMarkdownBlock(task, attachmentPathMap));
+      const children = getChildTasks(tasks, task.id);
+      sections.push(renderTaskMarkdownBlock(task, attachmentPathMap, children));
     }
   };
 

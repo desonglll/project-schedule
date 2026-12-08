@@ -6,6 +6,7 @@ import { normalizeQueueOrders } from '../domain/scheduleSort.ts';
 import {
   createStarterTasks,
   createTaskId,
+  migrateLegacySubtasks,
   type ScheduleTask,
   sanitizeAttachmentFileName,
   type TaskAttachment,
@@ -260,7 +261,8 @@ export class FileTaskStore {
       }
       const result = parseScheduleDataFile(parsed, DATA_FILE_VERSION);
       if (result.ok) {
-        return normalizeQueueOrders(result.data.tasks);
+        const migrated = migrateLegacySubtasks(result.data.tasks);
+        return normalizeQueueOrders(migrated.tasks);
       }
       throw new Error(
         `Data file does not match Project Schedule v${DATA_FILE_VERSION} schema (refusing to overwrite): ${this.filePath}`,

@@ -55,6 +55,10 @@
           "type": ["integer", "null"],
           "minimum": 0
         },
+        "parentId": {
+          "type": "string",
+          "minLength": 1
+        },
         "project": {
           "type": "string",
           "minLength": 1,

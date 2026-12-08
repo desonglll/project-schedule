@@ -1,5 +1,5 @@
 import { describeDeadline } from '../domain/deadline.ts';
-import { isTaskQueued, type ScheduleTask, type TaskStatus } from '../domain/task.ts';
+import { getChildTasks, isTaskQueued, type ScheduleTask, type TaskStatus } from '../domain/task.ts';
 import type { ScheduleStats } from '../server/service.ts';
 
 const CLI_STATUS_LABELS: Record<TaskStatus, string> = {
@@ -34,7 +34,21 @@ export function formatTaskList(tasks: readonly ScheduleTask[], now: Date = new D
   if (tasks.length === 0) {
     return 'No matching tasks.';
   }
-  return tasks.map((task) => formatTaskLine(task, now)).join('\n');
+  const byId = new Set(tasks.map((t) => t.id));
+  const topLevel = tasks.filter((t) => !t.parentId || !byId.has(t.parentId));
+  const lines: string[] = [];
+  for (const task of topLevel) {
+    const children = getChildTasks(tasks, task.id);
+    const suffix =
+      children.length > 0
+        ? ` (${children.filter((c) => c.status === 'done').length}/${children.length} subtasks)`
+        : '';
+    lines.push(`${formatTaskLine(task, now)}${suffix}`);
+    for (const child of children) {
+      lines.push(`  ↳ ${formatTaskLine(child, now)}`);
+    }
+  }
+  return lines.join('\n');
 }
 
 export function formatStatsText(stats: ScheduleStats): string {
@@ -60,17 +74,18 @@ Global options:
   -h, --help                   Show this help message
 
 Core Task Commands:
-  list                         List tasks (priority queue first, then earliest deadline)
+  list                         List tasks (priority queue first, then earliest deadline; subtasks indented under parent)
                                Options: --filter all|active|todo|in_progress|blocked|in_review|done
-                                        --status <status>  --project, -P <name>  --milestone, -M <name>  --queued  --q <query>
+                                        --status <status>  --project, -P <name>  --milestone, -M <name>
+                                        --parent <id|__none__>  --queued  --q <query>
   projects                     List projects and active/done/total task counts
-  add <title>                  Create a task
-                               Options: --deadline <iso|+2h|+30m|+3d> (optional, default: today)
-                                        --project, -P <name>  --milestone, -M <name>  --details <markdown>
-                                        --status todo|in_progress|blocked|in_review  --jump
+  add <title>                  Create a task (or first-class subtask when --parent <id> is set)
+                               Options: --deadline <iso|+2h|+30m|+3d> (optional, default: today or parent's deadline)
+                                        --parent <parentTaskId>  --project, -P <name>  --milestone, -M <name>
+                                        --details <markdown>  --status todo|in_progress|blocked|in_review  --jump
   get <id>                     Show a single task (supports unique ID prefix)
   edit <id>                    Update a task (--title <text>  --deadline <when>  --status <status>
-                                              --project, -P <name|"">  --milestone, -M <name|"">
+                                              --parent <id|"">  --project, -P <name|"">  --milestone, -M <name|"">
                                               --details <md|"">  --note <log>  --if-unmodified-since <iso>)
   status <id> <status>         Set status (todo | in_progress | blocked | in_review | done) [--note <msg>] [--if-unmodified-since <iso>]
   start <id> [--note <msg>]    Shortcut: mark task in_progress (AI begins execution)
@@ -88,14 +103,15 @@ Core Task Commands:
 
 AI Autonomous Planning & Human-in-the-Loop Sync Commands:
   next                         Pick the single highest-priority actionable task + sync cursor
-                               (priority queue -> in_progress -> earliest todo; skips blocked/in_review/done)
-                               Options: --project, -P <name>  --milestone, -M <name>  --todo-only
-  plan [file.json]             Batch-create multiple tasks with details & subtasks atomically from JSON file or stdin
+                               (descends into actionable child subtasks automatically; skips blocked/in_review/done)
+                               Options: --project, -P <name>  --milestone, -M <name>  --parent <id>  --todo-only
+  plan [file.json]             Batch-create tasks + first-class subtasks atomically from JSON file or stdin
                                Options: --project, -P <defaultProject>  --milestone, -M <defaultMilestone>
-                               JSON shape: [{"title":"...","deadline":"+2d","details":"...","subtasks":["step 1","step 2"]}]
+                               JSON shape: [{"title":"...","deadline":"+2d","details":"...","subtasks":["step 1",{"title":"step 2","details":"..."}]}]
   note <id> "<text>"           Non-destructively append a timestamped progress note to task.details [--if-unmodified-since <iso>]
-  subtask <op> <id> <arg>      Manage checklist subtasks: op = add | done | undone | toggle | rm
-                               For done/undone/toggle/rm, <arg> accepts 1-based index (1, 2, ...) or subtask ID prefix
+  subtask <op> <parentId> <arg> Manage first-class child subtasks (max 1 level): op = add | done | undone | toggle | rm
+                               For add: accepts --details <md> --deadline <when> --status <status>.
+                               Subtasks are full tasks: you can also run start/block/review/done/note/edit directly on <subtaskId>!
   changes --since <seq|iso>    Detect human edits / new P0 tasks since last revisionSeq or ISO timestamp (returns revisions & changedTasks)
 
 Sync, Remote, Storage & Server Commands:

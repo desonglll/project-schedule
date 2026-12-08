@@ -1,16 +1,15 @@
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
-import {
-  type ActiveTaskStatus,
-  type CreateTaskInput,
-  createSubtask,
-  type ScheduleTask,
-  type TaskStatus,
-  type TaskSubtask,
-} from '../domain/task.ts';
+import type { ActiveTaskStatus, ScheduleTask, TaskStatus } from '../domain/task.ts';
 import type { TaskRevision } from '../domain/taskHistory.ts';
-import { isActiveTaskStatus, parseTaskSubtasks } from '../domain/validators.ts';
-import { type ScheduleService, ServiceError } from '../server/service.ts';
+import { isActiveTaskStatus } from '../domain/validators.ts';
+import {
+  type CreateSubtaskDraftInput,
+  type CreateTaskServiceInput,
+  type ScheduleService,
+  ServiceError,
+  type SubtaskMutationResult,
+} from '../server/service.ts';
 import { formatTaskLine } from './formatters.ts';
 
 export interface AiCliContext {
@@ -60,7 +59,7 @@ async function readStdinText(): Promise<string> {
 function parsePlanInputs(
   rawJson: string,
   defaults: { project?: string; workItem?: string },
-): CreateTaskInput[] {
+): { localInputs: CreateTaskServiceInput[]; remotePayload: Record<string, unknown>[] } {
   let parsed: unknown;
   try {
     parsed = JSON.parse(rawJson);
@@ -79,8 +78,11 @@ function parsePlanInputs(
       400,
     );
   }
-  const nowIso = new Date().toISOString();
-  return items.map((entry, index) => {
+
+  const localInputs: CreateTaskServiceInput[] = [];
+  const remotePayload: Record<string, unknown>[] = [];
+
+  items.forEach((entry, index) => {
     if (!entry || typeof entry !== 'object' || Array.isArray(entry)) {
       throw new ServiceError('VALIDATION_ERROR', `Plan item #${index + 1} must be an object`, 400);
     }
@@ -97,36 +99,83 @@ function parsePlanInputs(
         400,
       );
     }
-    let subtasks: TaskSubtask[] | undefined;
+
+    let childTasks: CreateSubtaskDraftInput[] | undefined;
     if (Array.isArray(obj.subtasks)) {
-      if (obj.subtasks.every((s) => typeof s === 'string')) {
-        subtasks = (obj.subtasks as string[])
-          .map((s) => s.trim())
-          .filter(Boolean)
-          .map((s) => createSubtask(s, nowIso));
-      } else {
-        const res = parseTaskSubtasks(obj.subtasks);
-        if (!res.ok) {
-          throw new ServiceError('VALIDATION_ERROR', res.error, 400);
+      childTasks = [];
+      for (const rawSub of obj.subtasks) {
+        if (typeof rawSub === 'string') {
+          const t = rawSub.trim();
+          if (t) childTasks.push({ title: t });
+        } else if (rawSub && typeof rawSub === 'object' && !Array.isArray(rawSub)) {
+          const sObj = rawSub as Record<string, unknown>;
+          const sTitle = typeof sObj.title === 'string' ? sObj.title.trim() : '';
+          if (!sTitle) {
+            throw new ServiceError(
+              'VALIDATION_ERROR',
+              `Plan item #${index + 1} subtask requires a non-empty title`,
+              400,
+            );
+          }
+          if (sObj.status !== undefined && !isActiveTaskStatus(sObj.status)) {
+            throw new ServiceError(
+              'VALIDATION_ERROR',
+              `Plan item #${index + 1} subtask has invalid status: ${String(sObj.status)}`,
+              400,
+            );
+          }
+          childTasks.push({
+            title: sTitle,
+            deadline: typeof sObj.deadline === 'string' ? sObj.deadline : undefined,
+            status: sObj.status as ActiveTaskStatus | undefined,
+            details: typeof sObj.details === 'string' ? sObj.details : undefined,
+          });
+        } else {
+          throw new ServiceError(
+            'VALIDATION_ERROR',
+            `Plan item #${index + 1} subtasks must be strings or objects`,
+            400,
+          );
         }
-        subtasks = res.data;
       }
     }
+
+    const parentId =
+      typeof obj.parentId === 'string' && obj.parentId.trim() ? obj.parentId.trim() : undefined;
     const project =
       typeof obj.project === 'string' && obj.project.trim() ? obj.project.trim() : defaults.project;
     const rawWi = obj.milestone ?? obj.workItem;
     const workItem = typeof rawWi === 'string' && rawWi.trim() ? rawWi.trim() : defaults.workItem;
-    return {
+    const deadline = typeof obj.deadline === 'string' ? obj.deadline : undefined;
+    const jumpToFront = typeof obj.jumpToFront === 'boolean' ? obj.jumpToFront : undefined;
+    const details = typeof obj.details === 'string' ? obj.details : undefined;
+
+    localInputs.push({
       title,
-      deadline: typeof obj.deadline === 'string' ? obj.deadline : undefined,
+      deadline,
       status: rawStatus as ActiveTaskStatus | undefined,
-      jumpToFront: typeof obj.jumpToFront === 'boolean' ? obj.jumpToFront : undefined,
+      jumpToFront,
+      parentId,
       project,
       workItem,
-      details: typeof obj.details === 'string' ? obj.details : undefined,
-      subtasks,
-    };
+      details,
+      childTasks,
+    });
+
+    remotePayload.push({
+      title,
+      ...(deadline !== undefined ? { deadline } : {}),
+      ...(rawStatus !== undefined ? { status: rawStatus } : {}),
+      ...(jumpToFront !== undefined ? { jumpToFront } : {}),
+      ...(parentId !== undefined ? { parentId } : {}),
+      ...(project !== undefined ? { project } : {}),
+      ...(workItem !== undefined ? { workItem } : {}),
+      ...(details !== undefined ? { details } : {}),
+      ...(childTasks && childTasks.length > 0 ? { subtasks: childTasks } : {}),
+    });
   });
+
+  return { localInputs, remotePayload };
 }
 
 export async function handleAiCliCommand(ctx: AiCliContext): Promise<boolean> {
@@ -135,12 +184,14 @@ export async function handleAiCliCommand(ctx: AiCliContext): Promise<boolean> {
   if (command === 'next') {
     const project = typeof values.project === 'string' ? values.project : undefined;
     const workItem = getWorkItemFlag(values);
+    const parentId = typeof values.parent === 'string' ? values.parent : undefined;
     const includeInProgress = !values['todo-only'];
 
     if (apiUrl) {
       const params = new URLSearchParams();
       if (project) params.set('project', project);
       if (workItem) params.set('milestone', workItem);
+      if (parentId) params.set('parentId', parentId);
       if (!includeInProgress) params.set('includeInProgress', 'false');
       const query = params.toString();
       const res = await callRemoteApi<{
@@ -155,7 +206,7 @@ export async function handleAiCliCommand(ctx: AiCliContext): Promise<boolean> {
       return true;
     }
 
-    const res = await service.getNextTask({ project, workItem, includeInProgress });
+    const res = await service.getNextTask({ project, workItem, parentId, includeInProgress });
     const payload = {
       task: res.task,
       counts: res.counts,
@@ -238,21 +289,40 @@ export async function handleAiCliCommand(ctx: AiCliContext): Promise<boolean> {
       op === 'add' ? 'subtask title' : 'subtask index (1-based) or id',
     );
     const ifUnmodifiedSince = getIfUnmodifiedFlag(values);
+    const rawDetails =
+      typeof values.details === 'string'
+        ? values.details
+        : typeof values.desc === 'string'
+          ? values.desc
+          : undefined;
+    const deadline = typeof values.deadline === 'string' ? values.deadline : undefined;
+    const rawStatus =
+      typeof values.status === 'string' && isActiveTaskStatus(values.status)
+        ? (values.status as ActiveTaskStatus)
+        : undefined;
     const payload =
-      op === 'add' ? { op, title: arg, ifUnmodifiedSince } : { op, target: arg, ifUnmodifiedSince };
+      op === 'add'
+        ? {
+            op,
+            title: arg,
+            ...(rawDetails !== undefined ? { details: rawDetails } : {}),
+            ...(deadline !== undefined ? { deadline } : {}),
+            ...(rawStatus !== undefined ? { status: rawStatus } : {}),
+            ifUnmodifiedSince,
+          }
+        : { op, target: arg, ifUnmodifiedSince };
 
-    const task = apiUrl
-      ? (
-          await callRemoteApi<{ task: ScheduleTask }>(
-            `/api/v1/tasks/${encodeURIComponent(id)}/subtasks`,
-            { method: 'POST', body: JSON.stringify(payload) },
-          )
-        ).task
+    const res: SubtaskMutationResult = apiUrl
+      ? await callRemoteApi<SubtaskMutationResult>(
+          `/api/v1/tasks/${encodeURIComponent(id)}/subtasks`,
+          { method: 'POST', body: JSON.stringify(payload) },
+        )
       : await service.mutateSubtask(id, payload);
 
-    const subs = task.subtasks ?? [];
-    const doneCount = subs.filter((s) => s.completed).length;
-    emit({ task }, `Subtasks (${doneCount}/${subs.length}): ${formatTaskLine(task)}`);
+    const subs = res.subtasks ?? [];
+    const doneCount = subs.filter((s) => s.status === 'done').length;
+    const subLine = res.subtask ? `\n  ↳ ${formatTaskLine(res.subtask)}` : '';
+    emit(res, `Subtasks (${doneCount}/${subs.length}): ${formatTaskLine(res.task)}${subLine}`);
     return true;
   }
 
@@ -317,16 +387,16 @@ export async function handleAiCliCommand(ctx: AiCliContext): Promise<boolean> {
       project: typeof values.project === 'string' ? values.project.trim() || undefined : undefined,
       workItem: getWorkItemFlag(values)?.trim() || undefined,
     };
-    const inputs = parsePlanInputs(rawJson, defaults);
+    const { localInputs, remotePayload } = parsePlanInputs(rawJson, defaults);
 
     const created = apiUrl
       ? (
           await callRemoteApi<{ created: ScheduleTask[]; count: number }>('/api/v1/tasks/batch', {
             method: 'POST',
-            body: JSON.stringify({ tasks: inputs }),
+            body: JSON.stringify({ tasks: remotePayload }),
           })
         ).created
-      : await service.createBatchTasks(inputs);
+      : await service.createBatchTasks(localInputs);
 
     emit(
       { created, count: created.length },

@@ -375,6 +375,7 @@ export const zhCNMessages: MessageCatalog = {
       deadline: '截止时间',
       status: '状态',
       queueOrder: '插队顺位',
+      parentId: '父任务',
       project: '项目',
       workItem: '里程碑',
       details: '详情',

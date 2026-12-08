@@ -185,6 +185,12 @@ append_task_json :: (sb: *String_Builder, t: Schedule_Task, indent: string) {
         print_to_builder(sb, "%  \"queueOrder\": null,\n", indent);
     }
 
+    if t.has_parent_id && trim(t.parent_id).count > 0 {
+        print_to_builder(sb, "%  \"parentId\": ", indent);
+        json_append_escaped_string(sb, trim(t.parent_id));
+        append(sb, ",\n");
+    }
+
     if t.has_project && trim(t.project).count > 0 {
         print_to_builder(sb, "%  \"project\": ", indent);
         json_append_escaped_string(sb, trim(t.project));
@@ -286,6 +292,12 @@ parse_task_from_json :: (v: *Json_Value, now_ms: s64, tz_offset_min: s64) -> Sch
     if comp && comp.kind == .STRING && comp.string_value.count > 0 {
         t.has_completed_at = true;
         t.completed_at = comp.string_value;
+    }
+
+    pid_str, pid_ok := json_get_string(v, "parentId");
+    if pid_ok && trim(pid_str).count > 0 {
+        t.has_parent_id = true;
+        t.parent_id = trim(pid_str);
     }
 
     proj, proj_ok := json_get_string(v, "project");
@@ -417,6 +429,7 @@ try_parse_tasks_file :: (file_path: string, now_ms: s64, tz_offset_min: s64) -> 
         task, ok := parse_task_from_json(it, now_ms, tz_offset_min);
         if ok array_add(*result, task);
     }
+    migrate_legacy_subtasks(*result);
     normalize_queue_orders(result, tz_offset_min);
     return result, true;
 }

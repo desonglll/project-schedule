@@ -51,6 +51,8 @@ Cli_Options :: struct {
     filter:         string;
     status:         string;
     query:          string;
+    has_parent:     bool;
+    parent:         string;
     has_project:    bool;
     project:        string;
     has_work_item:  bool;
@@ -133,6 +135,10 @@ parse_cli_args :: (raw_args: [] string) -> Cli_Options {
             i += 1; opts.status = raw_args[i];
         } else if arg == "--q" && i + 1 < raw_args.count {
             i += 1; opts.query = raw_args[i];
+        } else if arg == "--parent" && i + 1 < raw_args.count {
+            i += 1;
+            opts.has_parent = true;
+            opts.parent = raw_args[i];
         } else if (arg == "-P" || arg == "--project") && i + 1 < raw_args.count {
             i += 1;
             opts.has_project = true;
@@ -250,8 +256,8 @@ handle_edit_task :: (
     now_ms: s64,
     tz_offset_min: s64,
 ) {
-    if opts.title.count == 0 && !opts.has_deadline && opts.status.count == 0 && !opts.has_project && !opts.has_work_item && !opts.has_details && trim(opts.note).count == 0 {
-        emit_error_and_exit("MISSING_ARGUMENT", "Specify at least one of --title, --deadline, --status, --project, --milestone, --details, or --note", opts.json);
+    if opts.title.count == 0 && !opts.has_deadline && opts.status.count == 0 && !opts.has_parent && !opts.has_project && !opts.has_work_item && !opts.has_details && trim(opts.note).count == 0 {
+        emit_error_and_exit("MISSING_ARGUMENT", "Specify at least one of --title, --deadline, --status, --parent, --project, --milestone, --details, or --note", opts.json);
     }
     tasks := read_tasks_from_file(loc.data_file, now_ms, tz_offset_min, loc.source, opts.json);
     idx := resolve_or_exit(tasks, id, opts.json);
@@ -275,6 +281,22 @@ handle_edit_task :: (
         st, ok := parse_task_status(opts.status);
         if !ok emit_error_and_exit("VALIDATION_ERROR", "status must be todo, in_progress, or done", opts.json);
         transition_task_status(target, st, now_iso);
+    }
+    if opts.has_parent {
+        p := trim(opts.parent);
+        if p.count > 0 {
+            pidx := resolve_or_exit(tasks, p, opts.json);
+            if tasks[pidx].id == target.id emit_error_and_exit("VALIDATION_ERROR", "A task cannot be its own parent", opts.json);
+            if tasks[pidx].has_parent_id emit_error_and_exit("VALIDATION_ERROR", "Subtasks cannot be nested more than 1 level deep", opts.json);
+            target.has_parent_id = true;
+            target.parent_id = tasks[pidx].id;
+            target.has_queue_order = false;
+            target.queue_order = 0;
+        } else {
+            target.has_parent_id = false;
+            target.parent_id = "";
+        }
+        target.updated_at = now_iso;
     }
     if opts.has_project {
         p := trim(opts.project);
@@ -362,12 +384,28 @@ main :: () {
 
     if cmd == "serve" {
         sub := ifx opts.positionals.count > 1 then to_lower_copy(opts.positionals[1]) else "";
+        srv_host := trim(opts.host);
+        if srv_host.count == 0 {
+            eh, ok := get_env_string("HOST");
+            srv_host = ifx ok && trim(eh).count > 0 then trim(eh) else "127.0.0.1";
+        }
+        srv_port: s64 = 3456;
+        if opts.has_port {
+            srv_port = opts.port;
+        } else {
+            ep, ok := get_env_string("PORT");
+            if ok {
+                pv, pok := string_to_int(trim(ep));
+                if pok && pv > 0 && pv <= 65535 srv_port = pv;
+            }
+        }
+
         if sub == "status" {
-            emit_daemon_status(opts.json);
+            emit_daemon_status(srv_host, srv_port, opts.json);
             return;
         }
         if sub == "stop" || opts.stop_daemon {
-            stopped, was_running, pid := stop_daemon_process();
+            stopped, was_running, pid := stop_daemon_process(srv_host, srv_port);
             if opts.json {
                 print("{\"stopped\":%,\"wasRunning\":%,\"pid\":%}\n",
                     ifx stopped then "true" else "false",
@@ -385,22 +423,6 @@ main :: () {
             return;
         }
 
-        srv_host := trim(opts.host);
-        if srv_host.count == 0 {
-            eh, ok := get_env_string("HOST");
-            srv_host = ifx ok && trim(eh).count > 0 then trim(eh) else "127.0.0.1";
-        }
-        srv_port: s64 = 3456;
-        if opts.has_port {
-            srv_port = opts.port;
-        } else {
-            ep, ok := get_env_string("PORT");
-            if ok {
-                pv, pok := string_to_int(trim(ep));
-                if pok && pv > 0 && pv <= 65535 srv_port = pv;
-            }
-        }
-
         rt := Server_Runtime.{
             host = srv_host,
             port = srv_port,
@@ -413,7 +435,7 @@ main :: () {
         };
 
         if sub == "restart" {
-            stop_daemon_process();
+            stop_daemon_process(srv_host, srv_port);
             start_daemon_process(*rt, opts.open_browser, opts.json);
             return;
         }
@@ -497,6 +519,15 @@ main :: () {
             if opts.filter == "todo" && it.status != .TODO continue;
             if opts.filter == "done" && it.status != .DONE continue;
             if opts.queued && !is_task_queued(it) continue;
+            if opts.has_parent && trim(opts.parent).count > 0 {
+                pf := trim(opts.parent);
+                if pf == "__none__" {
+                    if it.has_parent_id continue;
+                } else {
+                    pidx := resolve_or_exit(tasks, pf, opts.json);
+                    if !it.has_parent_id || it.parent_id != tasks[pidx].id continue;
+                }
+            }
             if opts.has_project && proj_lower.count > 0 {
                 if proj_lower == "__none__" {
                     if it.has_project && trim(it.project).count > 0 continue;
@@ -560,9 +591,28 @@ main :: () {
         }
 
         tasks := read_tasks_from_file(data_file, now_ms, tz_offset_min, loc.source, opts.json);
+        has_parent_link := false;
+        resolved_parent_id := "";
+        parent_deadline := "";
+        parent_project := "";
+        parent_work_item := "";
+        if opts.has_parent && trim(opts.parent).count > 0 {
+            pidx := resolve_or_exit(tasks, trim(opts.parent), opts.json);
+            if tasks[pidx].has_parent_id {
+                emit_error_and_exit("VALIDATION_ERROR", "Subtasks cannot be nested more than 1 level deep", opts.json);
+            }
+            has_parent_link = true;
+            resolved_parent_id = tasks[pidx].id;
+            parent_deadline = tasks[pidx].deadline;
+            if tasks[pidx].has_project parent_project = tasks[pidx].project;
+            if tasks[pidx].has_work_item parent_work_item = tasks[pidx].work_item;
+        }
+        if !opts.has_deadline && has_parent_link && parent_deadline.count > 0 {
+            norm_dl = parent_deadline;
+        }
         new_id := generate_task_id();
-        proj_clean := trim(opts.project);
-        wi_clean := trim(opts.work_item);
+        proj_clean := ifx opts.has_project then trim(opts.project) else parent_project;
+        wi_clean := ifx opts.has_work_item then trim(opts.work_item) else parent_work_item;
         det_clean := trim(opts.details);
         new_task := Schedule_Task.{
             id = new_id,
@@ -570,11 +620,13 @@ main :: () {
             deadline = norm_dl,
             status = active_status,
             previous_active_status = active_status,
-            has_queue_order = opts.jump,
+            has_queue_order = ifx has_parent_link then false else opts.jump,
             queue_order = 0,
-            has_project = opts.has_project && proj_clean.count > 0,
+            has_parent_id = has_parent_link,
+            parent_id = resolved_parent_id,
+            has_project = proj_clean.count > 0,
             project = proj_clean,
-            has_work_item = opts.has_work_item && wi_clean.count > 0,
+            has_work_item = wi_clean.count > 0,
             work_item = wi_clean,
             has_details = opts.has_details && det_clean.count > 0,
             details = det_clean,
@@ -708,8 +760,13 @@ main :: () {
         tasks := read_tasks_from_file(data_file, now_ms, tz_offset_min, loc.source, opts.json);
         idx := resolve_or_exit(tasks, opts.positionals[1], opts.json);
         deleted := tasks[idx];
-        array_ordered_remove_by_index(*tasks, idx);
-        write_tasks_to_file(data_file, tasks, now_ms, tz_offset_min);
+        kept: [..] Schedule_Task;
+        for tasks {
+            if it.id == deleted.id continue;
+            if it.has_parent_id && it.parent_id == deleted.id continue;
+            array_add(*kept, it);
+        }
+        write_tasks_to_file(data_file, kept, now_ms, tz_offset_min);
         if opts.json print("%\n", encode_single_task_envelope("deleted", deleted));
         else print("Deleted: %\n", deleted.title);
         return;
@@ -717,9 +774,15 @@ main :: () {
 
     if cmd == "clear-completed" {
         tasks := read_tasks_from_file(data_file, now_ms, tz_offset_min, loc.source, opts.json);
+        is_completed_parent :: (all: [] Schedule_Task, pid: string) -> bool {
+            for all if it.id == pid return !it.has_parent_id && it.status == .DONE;
+            return false;
+        }
         remaining: [..] Schedule_Task;
         for tasks {
-            if it.status != .DONE array_add(*remaining, it);
+            if !it.has_parent_id && it.status == .DONE continue;
+            if it.has_parent_id && is_completed_parent(tasks, it.parent_id) continue;
+            array_add(*remaining, it);
         }
         removed := tasks.count - remaining.count;
         write_tasks_to_file(data_file, remaining, now_ms, tz_offset_min);

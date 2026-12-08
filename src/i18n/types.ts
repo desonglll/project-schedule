@@ -345,6 +345,7 @@ export interface MessageCatalog {
       | 'deadline'
       | 'status'
       | 'queueOrder'
+      | 'parentId'
       | 'project'
       | 'workItem'
       | 'details'

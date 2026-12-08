@@ -40,6 +40,8 @@ Schedule_Task :: struct {
     previous_active_status: Task_Status; // TODO or IN_PROGRESS
     has_queue_order:        bool;
     queue_order:            s64;
+    has_parent_id:          bool;
+    parent_id:              string;
     has_project:            bool;
     project:                string;
     has_work_item:          bool;
@@ -232,22 +234,113 @@ append_task_note :: (task: *Schedule_Task, raw_note: string, now_ms: s64, tz_off
     task.updated_at = now_iso;
 }
 
-pick_next_actionable_index :: (tasks: [] Schedule_Task, include_in_progress: bool) -> s64 {
-    // 1. Queued active (in_progress or todo)
+migrate_legacy_subtasks :: (tasks: *[..] Schedule_Task) {
+    extra: [..] Schedule_Task;
+    for * tasks.* {
+        if it.subtasks.count == 0 continue;
+        pid := ifx it.has_parent_id && trim(it.parent_id).count > 0 then trim(it.parent_id) else it.id;
+        for sub: it.subtasks {
+            st := trim(sub.title);
+            if st.count == 0 continue;
+            cid := ifx trim(sub.id).count > 0 then trim(sub.id) else sprint("sub-%", slice(generate_task_id(), 0, 12));
+            child := Schedule_Task.{
+                id = cid,
+                title = st,
+                deadline = it.deadline,
+                status = ifx sub.completed then .DONE else .TODO,
+                previous_active_status = .TODO,
+                has_queue_order = false,
+                queue_order = 0,
+                has_parent_id = true,
+                parent_id = pid,
+                has_project = it.has_project,
+                project = it.project,
+                has_work_item = it.has_work_item,
+                work_item = it.work_item,
+                created_at = ifx sub.created_at.count > 0 then sub.created_at else it.created_at,
+                updated_at = it.updated_at,
+                has_completed_at = sub.completed,
+                completed_at = ifx sub.completed then (ifx it.has_completed_at then it.completed_at else it.updated_at) else "",
+            };
+            array_add(*extra, child);
+        }
+        array_reset(*it.subtasks);
+    }
+    for extra array_add(tasks, it);
+}
+
+pick_next_actionable_index :: (tasks: [] Schedule_Task, include_in_progress: bool, parent_filter: string = "") -> s64 {
+    if parent_filter.count > 0 {
+        if include_in_progress {
+            for tasks {
+                if it.has_parent_id && it.parent_id == parent_filter && it.status == .IN_PROGRESS return it_index;
+            }
+        }
+        for tasks {
+            if it.has_parent_id && it.parent_id == parent_filter && it.status == .TODO return it_index;
+        }
+        return -1;
+    }
+
+    has_top_level := false;
     for tasks {
-        if is_task_queued(it) && (it.status == .TODO || (include_in_progress && it.status == .IN_PROGRESS)) {
-            return it_index;
+        if !it.has_parent_id { has_top_level = true; break; }
+    }
+    if !has_top_level {
+        for tasks {
+            if is_task_queued(it) && (it.status == .TODO || (include_in_progress && it.status == .IN_PROGRESS)) return it_index;
+        }
+        if include_in_progress {
+            for tasks {
+                if it.status == .IN_PROGRESS return it_index;
+            }
+        }
+        for tasks {
+            if it.status == .TODO return it_index;
+        }
+        return -1;
+    }
+
+    // Build ordered candidate indices of actionable top-level parents (queued -> in_progress -> todo)
+    candidates: [..] s64;
+    for tasks {
+        if !it.has_parent_id && is_task_queued(it) && (it.status == .TODO || (include_in_progress && it.status == .IN_PROGRESS)) {
+            array_add(*candidates, it_index);
         }
     }
-    // 2. Non-queued in_progress
     if include_in_progress {
         for tasks {
-            if it.status == .IN_PROGRESS return it_index;
+            if !it.has_parent_id && !is_task_queued(it) && it.status == .IN_PROGRESS {
+                array_add(*candidates, it_index);
+            }
         }
     }
-    // 3. Earliest deadline todo
     for tasks {
-        if it.status == .TODO return it_index;
+        if !it.has_parent_id && !is_task_queued(it) && it.status == .TODO {
+            array_add(*candidates, it_index);
+        }
+    }
+
+    for pidx: candidates {
+        parent := tasks[pidx];
+        has_children := false;
+        all_done := true;
+        best_ip: s64 = -1;
+        best_todo: s64 = -1;
+        for tasks {
+            if !it.has_parent_id || it.parent_id != parent.id continue;
+            has_children = true;
+            if it.status != .DONE all_done = false;
+            if include_in_progress && it.status == .IN_PROGRESS {
+                if best_ip < 0 || compare_strings(it.created_at, tasks[best_ip].created_at) < 0 best_ip = it_index;
+            } else if it.status == .TODO {
+                if best_todo < 0 || compare_strings(it.created_at, tasks[best_todo].created_at) < 0 best_todo = it_index;
+            }
+        }
+        if !has_children return pidx;
+        if best_ip >= 0 return best_ip;
+        if best_todo >= 0 return best_todo;
+        if all_done return pidx;
     }
     return -1;
 }

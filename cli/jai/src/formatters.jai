@@ -31,10 +31,34 @@ format_task_line :: (task: Schedule_Task, now_ms: s64, tz_offset_min: s64) -> st
 
 format_task_list :: (tasks: [] Schedule_Task, now_ms: s64, tz_offset_min: s64) -> string {
     if tasks.count == 0 return "No matching tasks.";
+    has_id :: (all: [] Schedule_Task, id: string) -> bool {
+        for all if it.id == id return true;
+        return false;
+    }
     sb: String_Builder;
-    for tasks {
-        append(*sb, format_task_line(it, now_ms, tz_offset_min));
-        if it_index < tasks.count - 1 append(*sb, "\n");
+    first_line := true;
+    for parent: tasks {
+        if parent.has_parent_id && has_id(tasks, parent.parent_id) continue;
+        child_total: s64 = 0;
+        child_done: s64 = 0;
+        for c: tasks {
+            if c.has_parent_id && c.parent_id == parent.id {
+                child_total += 1;
+                if c.status == .DONE child_done += 1;
+            }
+        }
+        if !first_line append(*sb, "\n");
+        first_line = false;
+        append(*sb, format_task_line(parent, now_ms, tz_offset_min));
+        if child_total > 0 {
+            print_to_builder(*sb, " (%/% subtasks)", child_done, child_total);
+        }
+        for c: tasks {
+            if c.has_parent_id && c.parent_id == parent.id {
+                append(*sb, "\n  ↳ ");
+                append(*sb, format_task_line(c, now_ms, tz_offset_min));
+            }
+        }
     }
     return builder_to_string(*sb);
 }
@@ -180,17 +204,18 @@ Global options:
   -h, --help                   Show this help message
 
 Core Task Commands:
-  list                         List tasks (priority queue first, then earliest deadline)
+  list                         List tasks (priority queue first, then earliest deadline; subtasks indented under parent)
                                Options: --filter all|active|todo|in_progress|blocked|in_review|done
-                                        --status <status>  --project, -P <name>  --milestone, -M <name>  --queued  --q <query>
+                                        --status <status>  --project, -P <name>  --milestone, -M <name>
+                                        --parent <id|__none__>  --queued  --q <query>
   projects                     List projects and active/done/total task counts
-  add <title>                  Create a task
-                               Options: --deadline <YYYY-MM-DD|iso|+2h|+30m|+3d> (optional, default: today)
-                                        --project, -P <name>  --milestone, -M <name>  --details <markdown>
-                                        --status todo|in_progress|blocked|in_review  --jump
+  add <title>                  Create a task (or first-class subtask when --parent <id> is set)
+                               Options: --deadline <YYYY-MM-DD|iso|+2h|+30m|+3d> (optional, default: today or parent's deadline)
+                                        --parent <parentTaskId>  --project, -P <name>  --milestone, -M <name>
+                                        --details <markdown>  --status todo|in_progress|blocked|in_review  --jump
   get <id>                     Show a single task (supports unique ID prefix)
   edit <id>                    Update a task (--title <text>  --deadline <when>  --status <status>
-                                              --project, -P <name|"">  --milestone, -M <name|"">
+                                              --parent <id|"">  --project, -P <name|"">  --milestone, -M <name|"">
                                               --details <md|"">  --note <log>  --if-unmodified-since <iso>)
   status <id> <status>         Set status (todo | in_progress | blocked | in_review | done) [--note <msg>] [--if-unmodified-since <iso>]
   start <id> [--note <msg>]    Shortcut: mark task in_progress (AI begins execution)
@@ -208,14 +233,15 @@ Core Task Commands:
 
 AI Autonomous Planning & Human-in-the-Loop Sync Commands:
   next                         Pick the single highest-priority actionable task + sync cursor
-                               (priority queue -> in_progress -> earliest todo; skips blocked/in_review/done)
-                               Options: --project, -P <name>  --milestone, -M <name>  --todo-only
-  plan [file.json]             Batch-create multiple tasks with details & subtasks atomically from JSON file or stdin
+                               (descends into actionable child subtasks automatically; skips blocked/in_review/done)
+                               Options: --project, -P <name>  --milestone, -M <name>  --parent <id>  --todo-only
+  plan [file.json]             Batch-create tasks + first-class subtasks atomically from JSON file or stdin
                                Options: --project, -P <defaultProject>  --milestone, -M <defaultMilestone>
-                               JSON shape: [{"title":"...","deadline":"+2d","details":"...","subtasks":["step 1","step 2"]}]
+                               JSON shape: [{"title":"...","deadline":"+2d","details":"...","subtasks":["step 1",{"title":"step 2","details":"..."}]}]
   note <id> "<text>"           Non-destructively append a timestamped progress note to task.details [--if-unmodified-since <iso>]
-  subtask <op> <id> <arg>      Manage checklist subtasks: op = add | done | undone | toggle | rm
-                               For done/undone/toggle/rm, <arg> accepts 1-based index (1, 2, ...) or subtask ID prefix
+  subtask <op> <parentId> <arg> Manage first-class child subtasks (max 1 level): op = add | done | undone | toggle | rm
+                               For add: accepts --details <md> --deadline <when> --status <status>.
+                               Subtasks are full tasks: you can also run start/block/review/done/note/edit directly on <subtaskId>!
   changes --since <seq|iso>    Detect human edits / new P0 tasks since last revisionSeq or ISO timestamp (returns revisions & changedTasks)
 
 Sync, Remote, Storage & Server Commands:

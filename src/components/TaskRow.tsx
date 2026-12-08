@@ -23,6 +23,7 @@ import {
   type UpdateTaskPatch,
 } from '@/domain/task';
 import { useI18n } from '@/i18n/useI18n';
+import { useTaskStore } from '@/store/useTaskStore';
 import { QueueRankBadge } from './QueueRankBadge';
 import { TaskRowActions } from './TaskRowActions';
 import { TaskScopePrefixBadge } from './TaskScopePrefixBadge';
@@ -152,13 +153,14 @@ function TaskRowBody({
   const rowElRef = useRef<HTMLLIElement | null>(null);
   const lastRenameSeqRef = useRef<number | undefined>(renameRequestSeq);
 
+  const allTasks = useTaskStore((state) => state.tasks);
   const completed = isTaskCompleted(task);
   const queued = isTaskQueued(task);
   const inProgress = task.status === 'in_progress';
   const isDragging = drag?.isDragging ?? false;
   const hasDetails = Boolean(task.details?.trim());
   const attachmentCount = task.attachments?.length ?? 0;
-  const subtaskProgress = getSubtaskProgress(task);
+  const subtaskProgress = getSubtaskProgress(task, allTasks);
   const hasRichContent = hasDetails || attachmentCount > 0 || subtaskProgress.total > 0;
 
   const setCombinedRef = useCallback(

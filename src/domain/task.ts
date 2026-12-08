@@ -54,13 +54,15 @@ export interface ScheduleTask {
    * Values are normalized to contiguous 0-based integers across active queued tasks.
    */
   queueOrder: number | null;
+  /** Optional parent task ID (1-level Subtask hierarchy: Project → Milestone → Task → Subtask) */
+  parentId?: string;
   /** Optional project group name (e.g. "MinuteX", "Infra") */
   project?: string;
   /** Optional parent work item / group name under a project (e.g. "Auth", "Billing") */
   workItem?: string;
   /** Optional rich task details stored as standard Markdown */
   details?: string;
-  /** Optional checklist of subtasks belonging to this task */
+  /** @deprecated Legacy embedded checklist subtasks; automatically migrated to child ScheduleTasks with parentId */
   subtasks?: TaskSubtask[];
   /** Optional image or file attachments associated with this task */
   attachments?: TaskAttachment[];
@@ -74,6 +76,7 @@ export interface CreateTaskInput {
   deadline?: string;
   status?: ActiveTaskStatus;
   jumpToFront?: boolean;
+  parentId?: string;
   project?: string;
   workItem?: string;
   details?: string;
@@ -84,6 +87,7 @@ export interface CreateTaskInput {
 export interface UpdateTaskPatch {
   title?: string;
   deadline?: string;
+  parentId?: string | null;
   project?: string | null;
   workItem?: string | null;
   details?: string;
@@ -107,10 +111,59 @@ export function createSubtask(
   };
 }
 
-export function getSubtaskProgress(task: Pick<ScheduleTask, 'subtasks'>): {
+export function normalizeParentId(value: string | null | undefined): string | undefined {
+  if (typeof value !== 'string') {
+    return undefined;
+  }
+  const trimmed = value.trim();
+  return trimmed.length > 0 ? trimmed : undefined;
+}
+
+export function isSubtask(task: Pick<ScheduleTask, 'parentId'>): boolean {
+  return Boolean(normalizeParentId(task.parentId));
+}
+
+export function getChildTasks(tasks: readonly ScheduleTask[], parentId: string): ScheduleTask[] {
+  return tasks
+    .filter((item) => item.parentId === parentId)
+    .sort((a, b) => {
+      if (a.createdAt !== b.createdAt) {
+        return a.createdAt.localeCompare(b.createdAt);
+      }
+      return a.id.localeCompare(b.id);
+    });
+}
+
+export interface SubtaskProgressSummary {
   completed: number;
   total: number;
-} {
+  inProgress: number;
+  blocked: number;
+  inReview: number;
+}
+
+export function getSubtaskProgress(
+  task: Pick<ScheduleTask, 'id' | 'subtasks'> | Pick<ScheduleTask, 'subtasks'>,
+  allTasks?: readonly ScheduleTask[],
+): SubtaskProgressSummary {
+  if (allTasks && 'id' in task && task.id) {
+    let completed = 0;
+    let inProgress = 0;
+    let blocked = 0;
+    let inReview = 0;
+    let total = 0;
+    for (const item of allTasks) {
+      if (item.parentId !== task.id) continue;
+      total += 1;
+      if (item.status === 'done') completed += 1;
+      else if (item.status === 'in_progress') inProgress += 1;
+      else if (item.status === 'blocked') blocked += 1;
+      else if (item.status === 'in_review') inReview += 1;
+    }
+    if (total > 0) {
+      return { completed, total, inProgress, blocked, inReview };
+    }
+  }
   const list = task.subtasks ?? [];
   let completed = 0;
   for (const item of list) {
@@ -118,7 +171,96 @@ export function getSubtaskProgress(task: Pick<ScheduleTask, 'subtasks'>): {
       completed += 1;
     }
   }
-  return { completed, total: list.length };
+  return { completed, total: list.length, inProgress: 0, blocked: 0, inReview: 0 };
+}
+
+/**
+ * Losslessly migrates legacy embedded `task.subtasks[]` into first-class child `ScheduleTask` items
+ * linked via `parentId`, and enforces 1-level hierarchy integrity (removes self/dangling links and
+ * flattens any >1-level nesting to the root parent). Idempotent.
+ */
+export function migrateLegacySubtasks(tasks: readonly ScheduleTask[]): {
+  tasks: ScheduleTask[];
+  migrated: boolean;
+} {
+  let migrated = false;
+  const existingIds = new Set<string>(tasks.map((t) => t.id));
+  const nextTasks: ScheduleTask[] = [];
+
+  for (const task of tasks) {
+    const legacyList = task.subtasks;
+    if (legacyList && legacyList.length > 0) {
+      migrated = true;
+      const parentCopy: ScheduleTask = { ...task };
+      delete parentCopy.subtasks;
+      nextTasks.push(parentCopy);
+
+      const parentIdForChildren = normalizeParentId(task.parentId) ?? task.id;
+      for (const sub of legacyList) {
+        const subTitle = sub.title.trim();
+        if (!subTitle) continue;
+        let childId = sub.id.trim() || `sub-${createTaskId().slice(0, 12)}`;
+        if (existingIds.has(childId)) {
+          childId = `sub-${createTaskId().slice(0, 12)}`;
+        }
+        existingIds.add(childId);
+        const createdAt = sub.createdAt || task.createdAt;
+        const completed = Boolean(sub.completed);
+        nextTasks.push({
+          id: childId,
+          title: subTitle,
+          deadline: task.deadline,
+          status: completed ? 'done' : 'todo',
+          previousActiveStatus: 'todo',
+          queueOrder: null,
+          parentId: parentIdForChildren,
+          ...(task.project !== undefined ? { project: task.project } : {}),
+          ...(task.workItem !== undefined ? { workItem: task.workItem } : {}),
+          createdAt,
+          updatedAt: task.updatedAt,
+          completedAt: completed ? (task.completedAt ?? task.updatedAt) : null,
+        });
+      }
+    } else {
+      nextTasks.push(task);
+    }
+  }
+
+  // Enforce 1-level hierarchy & clean up dangling/self parentId links
+  const byId = new Map(nextTasks.map((t) => [t.id, t]));
+  const sanitized = nextTasks.map((task) => {
+    const pid = normalizeParentId(task.parentId);
+    if (!pid) {
+      if (task.parentId !== undefined) {
+        migrated = true;
+        const copy = { ...task };
+        delete copy.parentId;
+        return copy;
+      }
+      return task;
+    }
+    if (pid === task.id) {
+      migrated = true;
+      const copy = { ...task };
+      delete copy.parentId;
+      return copy;
+    }
+    const parent = byId.get(pid);
+    if (!parent) {
+      migrated = true;
+      const copy = { ...task };
+      delete copy.parentId;
+      return copy;
+    }
+    const grandParentId = normalizeParentId(parent.parentId);
+    if (grandParentId && grandParentId !== task.id && byId.has(grandParentId)) {
+      migrated = true;
+      return { ...task, parentId: grandParentId };
+    }
+    return task;
+  });
+
+  return { tasks: sanitized, migrated };
 }
 
 export function sanitizeAttachmentFileName(rawName: string): string {
@@ -226,6 +368,7 @@ export function createScheduleTask(
       : formatLocalIsoDate(nowDate);
   const activeStatus: ActiveTaskStatus = input.status ?? 'todo';
 
+  const parentId = normalizeParentId(input.parentId);
   const project = normalizeProjectName(input.project);
   const workItem = normalizeWorkItemName(input.workItem);
   const details = normalizeDetails(input.details);
@@ -238,7 +381,8 @@ export function createScheduleTask(
     deadline: normalizedDeadline,
     status: activeStatus,
     previousActiveStatus: activeStatus,
-    queueOrder: input.jumpToFront ? 0 : null,
+    queueOrder: parentId ? null : input.jumpToFront ? 0 : null,
+    ...(parentId !== undefined ? { parentId } : {}),
     ...(project !== undefined ? { project } : {}),
     ...(workItem !== undefined ? { workItem } : {}),
     ...(details !== undefined ? { details } : {}),
@@ -264,6 +408,8 @@ export function applyTaskPatch(
   }
   const nextDeadline =
     patch.deadline !== undefined ? normalizeDeadlineInput(patch.deadline, nowDate) : task.deadline;
+  const nextParentId =
+    patch.parentId !== undefined ? normalizeParentId(patch.parentId) : task.parentId;
   const nextProject =
     patch.project !== undefined ? normalizeProjectName(patch.project) : task.project;
   const nextWorkItem =
@@ -274,6 +420,7 @@ export function applyTaskPatch(
   const nextAttachments =
     patch.attachments !== undefined ? normalizeAttachments(patch.attachments) : task.attachments;
 
+  const sameParentId = nextParentId === task.parentId;
   const sameProject = nextProject === task.project;
   const sameWorkItem = nextWorkItem === task.workItem;
   const sameDetails = nextDetails === task.details;
@@ -287,6 +434,7 @@ export function applyTaskPatch(
   if (
     nextTitle === task.title &&
     nextDeadline === task.deadline &&
+    sameParentId &&
     sameProject &&
     sameWorkItem &&
     sameDetails &&
@@ -300,8 +448,14 @@ export function applyTaskPatch(
     ...task,
     title: nextTitle,
     deadline: nextDeadline,
+    queueOrder: nextParentId ? null : task.queueOrder,
     updatedAt: nowIso,
   };
+  if (nextParentId !== undefined) {
+    nextTask.parentId = nextParentId;
+  } else {
+    delete nextTask.parentId;
+  }
   if (nextProject !== undefined) {
     nextTask.project = nextProject;
   } else {

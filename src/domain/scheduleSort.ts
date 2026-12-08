@@ -73,27 +73,81 @@ export function sortTasksForSchedule(tasks: readonly ScheduleTask[]): ScheduleTa
  * Selects the single highest-priority actionable task for AI or human execution.
  * Priority: queued (`in_progress` or `todo`) -> non-queued `in_progress` -> earliest-deadline `todo`.
  * Automatically skips `blocked`, `in_review`, and `done`.
+ * When the winning parent task has child subtasks (`parentId`), descends into the next actionable
+ * child task first so AI executes atomic subtasks one by one; once all children are `done`,
+ * returns the parent itself.
  */
 export function pickNextActionableTask(
   tasks: readonly ScheduleTask[],
-  options: { includeInProgress?: boolean } = {},
+  options: { includeInProgress?: boolean; parentId?: string } = {},
 ): ScheduleTask | null {
   const includeInProgress = options.includeInProgress ?? true;
-  const { queued, scheduled } = partitionScheduleTasks(tasks);
   const isActionable = (task: ScheduleTask) =>
     task.status === 'todo' || (includeInProgress && task.status === 'in_progress');
 
-  const queuedPick = queued.find(isActionable);
-  if (queuedPick) {
-    return queuedPick;
+  if (options.parentId) {
+    const children = tasks
+      .filter((t) => t.parentId === options.parentId)
+      .sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id));
+    if (includeInProgress) {
+      const activeChild = children.find((t) => t.status === 'in_progress');
+      if (activeChild) return activeChild;
+    }
+    return children.find((t) => t.status === 'todo') ?? null;
   }
-  if (includeInProgress) {
-    const inProgressPick = scheduled.find((task) => task.status === 'in_progress');
-    if (inProgressPick) {
-      return inProgressPick;
+
+  const childrenByParent = new Map<string, ScheduleTask[]>();
+  const topLevel: ScheduleTask[] = [];
+  for (const task of tasks) {
+    if (task.parentId) {
+      const list = childrenByParent.get(task.parentId) ?? [];
+      list.push(task);
+      childrenByParent.set(task.parentId, list);
+    } else {
+      topLevel.push(task);
     }
   }
-  return scheduled.find((task) => task.status === 'todo') ?? null;
+
+  // Fallback when caller passed a pre-filtered slice containing only subtasks
+  if (topLevel.length === 0 && tasks.length > 0) {
+    const { queued, scheduled } = partitionScheduleTasks(tasks);
+    const queuedPick = queued.find(isActionable);
+    if (queuedPick) return queuedPick;
+    if (includeInProgress) {
+      const inProgressPick = scheduled.find((t) => t.status === 'in_progress');
+      if (inProgressPick) return inProgressPick;
+    }
+    return scheduled.find((t) => t.status === 'todo') ?? null;
+  }
+
+  const { queued, scheduled } = partitionScheduleTasks(topLevel);
+  const candidates: ScheduleTask[] = [
+    ...queued.filter(isActionable),
+    ...(includeInProgress ? scheduled.filter((t) => t.status === 'in_progress') : []),
+    ...scheduled.filter((t) => t.status === 'todo'),
+  ];
+
+  for (const parent of candidates) {
+    const children = childrenByParent.get(parent.id);
+    if (!children || children.length === 0) {
+      return parent;
+    }
+    const sortedChildren = [...children].sort(
+      (a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id),
+    );
+    if (includeInProgress) {
+      const activeChild = sortedChildren.find((t) => t.status === 'in_progress');
+      if (activeChild) return activeChild;
+    }
+    const todoChild = sortedChildren.find((t) => t.status === 'todo');
+    if (todoChild) return todoChild;
+    if (sortedChildren.every((t) => t.status === 'done')) {
+      return parent;
+    }
+    // Otherwise remaining children are blocked / in_review -> skip parent for now
+  }
+
+  return null;
 }
 
 /**
