@@ -1,6 +1,6 @@
 import { useDraggable } from '@dnd-kit/core';
 import { Check, CheckSquare, FileText, GripVertical, Paperclip } from 'lucide-react';
-import { lazy, memo, Suspense } from 'react';
+import { memo } from 'react';
 import { describeDeadline } from '@/domain/deadline';
 import {
   getSubtaskProgress,
@@ -14,10 +14,6 @@ import { useI18n } from '@/i18n/useI18n';
 import { useTaskStore } from '@/store/useTaskStore';
 import { TaskQuickOrganizeButton } from './TaskQuickOrganizeButton';
 import { TaskScopePrefixBadge } from './TaskScopePrefixBadge';
-
-const LazyTaskDetailPanel = lazy(() =>
-  import('./TaskDetailPanel').then((mod) => ({ default: mod.TaskDetailPanel })),
-);
 
 export interface TaskBoardCardProps {
   task: ScheduleTask;
@@ -110,7 +106,9 @@ function BoardCardSurface({
           ? 'border-line-strong shadow-[var(--shadow-drag)]'
           : isMultiSelected
             ? 'border-accent bg-progress-bg/35 shadow-[var(--shadow-card)]'
-            : 'border-line shadow-[var(--shadow-card)] hover:border-line-strong'
+            : isExpanded
+              ? 'border-ink-primary/45 shadow-[var(--shadow-card)] ring-2 ring-ink-primary/12'
+              : 'border-line shadow-[var(--shadow-card)] hover:border-line-strong'
       }`}
     >
       {/* Top row: drag grip / selection + scope badge + hover organize */}
@@ -229,18 +227,36 @@ function BoardCardSurface({
         )}
       </div>
 
-      {/* Inline expandable details & subtasks so human can steer AI directly on the board */}
-      {isExpanded && !multiSelectMode && !isDragPreview && (
-        <div className="-ml-7 mt-2 md:-ml-[30px]">
-          <Suspense
-            fallback={
-              <div className="mt-2 pl-7 md:pl-[30px]">
-                <div className="h-12 animate-pulse rounded-[var(--radius-control)] bg-surface-subtle/70" />
-              </div>
-            }
-          >
-            <LazyTaskDetailPanel task={task} onUpdateTask={onUpdateTask} />
-          </Suspense>
+      {/* Card-level multi-segment subtask progress bar */}
+      {subtaskProgress.total > 0 && (
+        <div
+          aria-hidden="true"
+          className="mt-2 flex h-1 w-full overflow-hidden rounded-full bg-line/70"
+        >
+          {subtaskProgress.completed > 0 && (
+            <div
+              className="h-full bg-done-fg transition-[width] duration-300"
+              style={{ width: `${(subtaskProgress.completed / subtaskProgress.total) * 100}%` }}
+            />
+          )}
+          {subtaskProgress.inReview > 0 && (
+            <div
+              className="h-full bg-review-fg transition-[width] duration-300"
+              style={{ width: `${(subtaskProgress.inReview / subtaskProgress.total) * 100}%` }}
+            />
+          )}
+          {subtaskProgress.inProgress > 0 && (
+            <div
+              className="h-full bg-progress-fg transition-[width] duration-300"
+              style={{ width: `${(subtaskProgress.inProgress / subtaskProgress.total) * 100}%` }}
+            />
+          )}
+          {subtaskProgress.blocked > 0 && (
+            <div
+              className="h-full bg-blocked-fg transition-[width] duration-300"
+              style={{ width: `${(subtaskProgress.blocked / subtaskProgress.total) * 100}%` }}
+            />
+          )}
         </div>
       )}
     </article>

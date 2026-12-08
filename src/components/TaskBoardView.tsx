@@ -12,7 +12,11 @@ import {
 import { Plus } from 'lucide-react';
 import { type FormEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { formatLocalIsoDate } from '@/domain/deadline';
-import { UNASSIGNED_PROJECT_FILTER } from '@/domain/project';
+import {
+  normalizeProjectName,
+  normalizeWorkItemName,
+  UNASSIGNED_PROJECT_FILTER,
+} from '@/domain/project';
 import { sortTasksForSchedule } from '@/domain/scheduleSort';
 import {
   type ActiveTaskStatus,
@@ -23,7 +27,10 @@ import {
   type UpdateTaskPatch,
 } from '@/domain/task';
 import { useI18n } from '@/i18n/useI18n';
+import { useTaskStore } from '@/store/useTaskStore';
+import { BoardProgressPanel, UNGROUPED_BOARD_GROUP_KEY } from './BoardProgressPanel';
 import { TaskBoardCard } from './TaskBoardCard';
+import { TaskDetailDrawer } from './TaskDetailDrawer';
 import { StatusIcon } from './TaskStatusBadge';
 
 interface TaskBoardViewProps {
@@ -204,9 +211,20 @@ export function TaskBoardView({
   onAddTask,
 }: TaskBoardViewProps) {
   const { t } = useI18n();
+  const allTasks = useTaskStore((state) => state.tasks);
   const [draggingId, setDraggingId] = useState<string | null>(null);
   const [addingStatus, setAddingStatus] = useState<ActiveTaskStatus | null>(null);
   const [addDraft, setAddDraft] = useState('');
+  const [groupSelection, setGroupSelection] = useState<{
+    project: string | null;
+    key: string | null;
+  }>({ project: selectedProject, key: null });
+
+  const activeGroupKey = groupSelection.project === selectedProject ? groupSelection.key : null;
+
+  const setActiveGroupKey = (key: string | null) => {
+    setGroupSelection({ project: selectedProject, key });
+  };
 
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 4 } }),
@@ -217,6 +235,31 @@ export function TaskBoardView({
   const effectiveProject =
     selectedProject && selectedProject !== UNASSIGNED_PROJECT_FILTER ? selectedProject : undefined;
 
+  const hasMilestonesInScope = useMemo(
+    () => tasks.some((item) => Boolean(normalizeWorkItemName(item.workItem))),
+    [tasks],
+  );
+  const groupByMilestone = hasMilestonesInScope || selectedProject !== null;
+
+  const searchFilteredTasks = useMemo(() => {
+    if (!normalizedQuery) return tasks;
+    const childMap = new Map<string, ScheduleTask[]>();
+    for (const item of allTasks) {
+      if (!item.parentId) continue;
+      const list = childMap.get(item.parentId) ?? [];
+      list.push(item);
+      childMap.set(item.parentId, list);
+    }
+    return tasks.filter((task) => {
+      if (task.title.toLowerCase().includes(normalizedQuery)) return true;
+      return (childMap.get(task.id) ?? []).some(
+        (child) =>
+          child.title.toLowerCase().includes(normalizedQuery) ||
+          (child.details ?? '').toLowerCase().includes(normalizedQuery),
+      );
+    });
+  }, [allTasks, normalizedQuery, tasks]);
+
   const groupedByStatus = useMemo(() => {
     const map: Record<TaskStatus, ScheduleTask[]> = {
       todo: [],
@@ -225,14 +268,25 @@ export function TaskBoardView({
       in_review: [],
       done: [],
     };
-    const filtered = normalizedQuery
-      ? tasks.filter((task) => task.title.toLowerCase().includes(normalizedQuery))
-      : tasks;
+    const filtered = activeGroupKey
+      ? searchFilteredTasks.filter((task) => {
+          const val = groupByMilestone
+            ? normalizeWorkItemName(task.workItem)
+            : normalizeProjectName(task.project);
+          const key = val ? val.toLowerCase() : UNGROUPED_BOARD_GROUP_KEY;
+          return key === activeGroupKey;
+        })
+      : searchFilteredTasks;
     for (const task of sortTasksForSchedule(filtered)) {
       map[task.status].push(task);
     }
     return map;
-  }, [normalizedQuery, tasks]);
+  }, [activeGroupKey, groupByMilestone, searchFilteredTasks]);
+
+  const expandedTask = useMemo(
+    () => (expandedTaskId ? (tasks.find((item) => item.id === expandedTaskId) ?? null) : null),
+    [expandedTaskId, tasks],
+  );
 
   const draggingTask = useMemo(
     () => (draggingId ? (tasks.find((item) => item.id === draggingId) ?? null) : null),
@@ -274,66 +328,86 @@ export function TaskBoardView({
   };
 
   return (
-    <DndContext
-      sensors={sensors}
-      onDragStart={handleDragStart}
-      onDragEnd={handleDragEnd}
-      onDragCancel={() => setDraggingId(null)}
-    >
-      <section
-        aria-label={t.board.ariaLabel}
-        className="flex items-stretch gap-3 overflow-x-auto pb-3 lg:grid lg:grid-cols-5 lg:overflow-x-visible"
-      >
-        {TASK_STATUSES.map((status) => (
-          <BoardColumn
-            key={status}
-            status={status}
-            tasks={groupedByStatus[status]}
-            now={now}
-            expandedTaskId={expandedTaskId}
-            multiSelectMode={multiSelectMode}
-            multiSelectedIds={multiSelectedIds}
-            isAdding={addingStatus === status}
-            addDraft={addDraft}
-            onStartAdd={() => {
-              if (status === 'done') return;
-              setAddingStatus(status);
-              setAddDraft('');
-            }}
-            onCancelAdd={() => {
-              setAddingStatus(null);
-              setAddDraft('');
-            }}
-            onAddDraftChange={setAddDraft}
-            onAddSubmit={(event) => {
-              if (status !== 'done') handleAddSubmit(event, status);
-            }}
-            onToggleExpand={onToggleExpand}
-            onToggleMultiSelect={onToggleMultiSelect}
-            onSetStatus={onSetStatus}
-            onUpdateTask={onUpdateTask}
-          />
-        ))}
-      </section>
+    <div className="space-y-4">
+      <BoardProgressPanel
+        tasks={searchFilteredTasks}
+        selectedProject={selectedProject}
+        activeGroupKey={activeGroupKey}
+        onSelectGroupKey={setActiveGroupKey}
+      />
 
-      <DragOverlay>
-        {draggingTask ? (
-          <div className="w-[244px]">
-            <TaskBoardCard
-              task={draggingTask}
+      <DndContext
+        sensors={sensors}
+        onDragStart={handleDragStart}
+        onDragEnd={handleDragEnd}
+        onDragCancel={() => setDraggingId(null)}
+      >
+        <section
+          aria-label={t.board.ariaLabel}
+          className="flex items-stretch gap-3 overflow-x-auto pb-3 lg:grid lg:grid-cols-5 lg:overflow-x-visible"
+        >
+          {TASK_STATUSES.map((status) => (
+            <BoardColumn
+              key={status}
+              status={status}
+              tasks={groupedByStatus[status]}
               now={now}
-              isExpanded={false}
-              multiSelectMode={false}
-              isMultiSelected={false}
-              onToggleExpand={() => {}}
-              onToggleMultiSelect={() => {}}
+              expandedTaskId={expandedTaskId}
+              multiSelectMode={multiSelectMode}
+              multiSelectedIds={multiSelectedIds}
+              isAdding={addingStatus === status}
+              addDraft={addDraft}
+              onStartAdd={() => {
+                if (status === 'done') return;
+                setAddingStatus(status);
+                setAddDraft('');
+              }}
+              onCancelAdd={() => {
+                setAddingStatus(null);
+                setAddDraft('');
+              }}
+              onAddDraftChange={setAddDraft}
+              onAddSubmit={(event) => {
+                if (status !== 'done') handleAddSubmit(event, status);
+              }}
+              onToggleExpand={onToggleExpand}
+              onToggleMultiSelect={onToggleMultiSelect}
               onSetStatus={onSetStatus}
               onUpdateTask={onUpdateTask}
-              isDragPreview
             />
-          </div>
-        ) : null}
-      </DragOverlay>
-    </DndContext>
+          ))}
+        </section>
+
+        <DragOverlay>
+          {draggingTask ? (
+            <div className="w-[244px]">
+              <TaskBoardCard
+                task={draggingTask}
+                now={now}
+                isExpanded={false}
+                multiSelectMode={false}
+                isMultiSelected={false}
+                onToggleExpand={() => {}}
+                onToggleMultiSelect={() => {}}
+                onSetStatus={onSetStatus}
+                onUpdateTask={onUpdateTask}
+                isDragPreview
+              />
+            </div>
+          ) : null}
+        </DragOverlay>
+      </DndContext>
+
+      {expandedTask && !multiSelectMode && (
+        <TaskDetailDrawer
+          key={expandedTask.id}
+          task={expandedTask}
+          now={now}
+          onClose={() => onToggleExpand(expandedTask.id)}
+          onSetStatus={onSetStatus}
+          onUpdateTask={onUpdateTask}
+        />
+      )}
+    </div>
   );
 }

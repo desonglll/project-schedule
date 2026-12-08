@@ -36,12 +36,14 @@ interface TaskDetailPanelProps {
   task: ScheduleTask;
   onUpdateTask: (taskId: string, patch: UpdateTaskPatch) => void;
   isNestedSubtask?: boolean;
+  layout?: 'row' | 'drawer';
 }
 
 export function TaskDetailPanel({
   task,
   onUpdateTask,
   isNestedSubtask = false,
+  layout = 'row',
 }: TaskDetailPanelProps) {
   const { t } = useI18n();
   const syncMode = useTaskStore((state) => state.syncMode);
@@ -276,11 +278,15 @@ export function TaskDetailPanel({
           void handleAttachFiles(files);
         }
       }}
-      className={isNestedSubtask ? '' : 'mt-2.5 pl-7 md:pl-[30px]'}
+      className={isNestedSubtask || layout === 'drawer' ? '' : 'mt-2.5 pl-7 md:pl-[30px]'}
     >
       <div
         className={`transition-colors ${
-          isNestedSubtask ? 'space-y-2' : 'space-y-3 border-t border-line/60 pt-3'
+          isNestedSubtask
+            ? 'space-y-2'
+            : layout === 'drawer'
+              ? 'space-y-4'
+              : 'space-y-3 border-t border-line/60 pt-3'
         } ${
           isDragOver
             ? 'rounded-[var(--radius-control)] bg-progress-bg/25 p-2 ring-1 ring-accent/40'

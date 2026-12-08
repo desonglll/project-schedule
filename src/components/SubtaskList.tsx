@@ -168,106 +168,108 @@ export function SubtaskList({ parentTask, renderChildDetail }: SubtaskListProps)
                       : 'hover:bg-surface-hover/70'
                 }`}
               >
-                <div className="group/sub flex items-center gap-2 px-2 py-1.5">
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setExpandedChildId((prev) => (prev === child.id ? null : child.id))
-                    }
-                    aria-expanded={isExpanded}
-                    aria-label={child.title}
-                    className="inline-flex h-5 w-4 shrink-0 items-center justify-center rounded-[4px] text-ink-muted transition-colors hover:bg-surface-hover hover:text-ink-primary"
-                  >
-                    <ChevronRight
-                      className={`h-3.5 w-3.5 transition-transform duration-150 ${
-                        isExpanded ? 'rotate-90 text-ink-primary' : ''
-                      }`}
-                    />
-                  </button>
-
-                  <label className="relative -m-1 inline-flex shrink-0 cursor-pointer items-center justify-center p-1">
-                    <input
-                      type="checkbox"
-                      checked={completed}
-                      onChange={() => toggleComplete(child.id)}
-                      aria-label={t.details.toggleSubtaskAria(child.title, completed)}
-                      className="peer sr-only"
-                    />
-                    <span
-                      className={`flex h-4 w-4 items-center justify-center rounded-[var(--radius-checkbox)] border transition-all duration-150 peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-progress-fg active:scale-90 ${
-                        completed
-                          ? 'animate-check-pop border-done-fg bg-done-fg text-white'
-                          : 'border-line-strong bg-surface hover:border-ink-secondary'
-                      }`}
+                <div className="group/sub flex flex-wrap items-center gap-x-2 gap-y-1.5 px-2 py-1.5">
+                  <div className="flex min-w-[160px] flex-1 items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setExpandedChildId((prev) => (prev === child.id ? null : child.id))
+                      }
+                      aria-expanded={isExpanded}
+                      aria-label={child.title}
+                      className="inline-flex h-5 w-4 shrink-0 items-center justify-center rounded-[4px] text-ink-muted transition-colors hover:bg-surface-hover hover:text-ink-primary"
                     >
-                      {completed && (
-                        <svg
-                          viewBox="0 0 12 12"
-                          fill="none"
-                          aria-hidden="true"
-                          className="h-2.5 w-2.5"
-                        >
-                          <path
-                            d="M2.5 6.2L5 8.7L9.5 3.6"
-                            stroke="currentColor"
-                            strokeWidth="2"
-                            strokeLinecap="round"
-                            strokeLinejoin="round"
-                            className="animate-check-draw"
-                          />
-                        </svg>
-                      )}
-                    </span>
-                  </label>
-
-                  <div className="min-w-0 flex-1">
-                    {isEditing ? (
-                      <input
-                        ref={editInputRef}
-                        type="text"
-                        value={editingDraft}
-                        onChange={(event) => setEditingDraft(event.target.value)}
-                        onBlur={() => commitEdit(child)}
-                        onKeyDown={(event) => handleEditKeyDown(event, child)}
-                        className="block h-5 w-full border-0 bg-transparent p-0 text-[var(--text-caption)] leading-5 text-ink-primary focus:outline-none"
+                      <ChevronRight
+                        className={`h-3.5 w-3.5 transition-transform duration-150 ${
+                          isExpanded ? 'rotate-90 text-ink-primary' : ''
+                        }`}
                       />
-                    ) : (
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setExpandedChildId((prev) => (prev === child.id ? null : child.id))
-                        }
-                        onDoubleClick={(event) => {
-                          event.stopPropagation();
-                          setEditingId(child.id);
-                          setEditingDraft(child.title);
-                        }}
-                        className="flex min-h-5 w-full items-center gap-1.5 text-left"
+                    </button>
+
+                    <label className="relative -m-1 inline-flex shrink-0 cursor-pointer items-center justify-center p-1">
+                      <input
+                        type="checkbox"
+                        checked={completed}
+                        onChange={() => toggleComplete(child.id)}
+                        aria-label={t.details.toggleSubtaskAria(child.title, completed)}
+                        className="peer sr-only"
+                      />
+                      <span
+                        className={`flex h-4 w-4 items-center justify-center rounded-[var(--radius-checkbox)] border transition-all duration-150 peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-progress-fg active:scale-90 ${
+                          completed
+                            ? 'animate-check-pop border-done-fg bg-done-fg text-white'
+                            : 'border-line-strong bg-surface hover:border-ink-secondary'
+                        }`}
                       >
-                        <span
-                          className={`min-w-0 break-words text-[var(--text-caption)] leading-5 transition-colors ${
-                            completed ? 'text-ink-muted line-through' : 'text-ink-primary'
-                          }`}
-                        >
-                          {child.title}
-                        </span>
-                        {hasDetails && (
-                          <FileText
-                            className="h-3 w-3 shrink-0 text-ink-muted/75"
+                        {completed && (
+                          <svg
+                            viewBox="0 0 12 12"
+                            fill="none"
                             aria-hidden="true"
-                          />
+                            className="h-2.5 w-2.5"
+                          >
+                            <path
+                              d="M2.5 6.2L5 8.7L9.5 3.6"
+                              stroke="currentColor"
+                              strokeWidth="2"
+                              strokeLinecap="round"
+                              strokeLinejoin="round"
+                              className="animate-check-draw"
+                            />
+                          </svg>
                         )}
-                        {attachmentCount > 0 && (
-                          <span className="inline-flex shrink-0 items-center gap-0.5 text-[10px] text-ink-muted/80 tabular-nums">
-                            <Paperclip className="h-2.5 w-2.5" aria-hidden="true" />
-                            {attachmentCount}
+                      </span>
+                    </label>
+
+                    <div className="min-w-0 flex-1">
+                      {isEditing ? (
+                        <input
+                          ref={editInputRef}
+                          type="text"
+                          value={editingDraft}
+                          onChange={(event) => setEditingDraft(event.target.value)}
+                          onBlur={() => commitEdit(child)}
+                          onKeyDown={(event) => handleEditKeyDown(event, child)}
+                          className="block h-5 w-full border-0 bg-transparent p-0 text-[var(--text-caption)] leading-5 text-ink-primary focus:outline-none"
+                        />
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setExpandedChildId((prev) => (prev === child.id ? null : child.id))
+                          }
+                          onDoubleClick={(event) => {
+                            event.stopPropagation();
+                            setEditingId(child.id);
+                            setEditingDraft(child.title);
+                          }}
+                          className="flex min-h-5 w-full items-center gap-1.5 text-left"
+                        >
+                          <span
+                            className={`min-w-0 break-words text-[var(--text-caption)] leading-5 transition-colors ${
+                              completed ? 'text-ink-muted line-through' : 'text-ink-primary'
+                            }`}
+                          >
+                            {child.title}
                           </span>
-                        )}
-                      </button>
-                    )}
+                          {hasDetails && (
+                            <FileText
+                              className="h-3 w-3 shrink-0 text-ink-muted/75"
+                              aria-hidden="true"
+                            />
+                          )}
+                          {attachmentCount > 0 && (
+                            <span className="inline-flex shrink-0 items-center gap-0.5 text-[10px] text-ink-muted/80 tabular-nums">
+                              <Paperclip className="h-2.5 w-2.5" aria-hidden="true" />
+                              {attachmentCount}
+                            </span>
+                          )}
+                        </button>
+                      )}
+                    </div>
                   </div>
 
-                  <div className="flex shrink-0 items-center gap-1">
+                  <div className="ml-auto flex shrink-0 items-center gap-1 pl-6 sm:pl-0">
                     <TaskStatusBadge
                       status={child.status}
                       onChange={(nextStatus) => setTaskStatus(child.id, nextStatus)}

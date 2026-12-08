@@ -430,6 +430,15 @@ export interface MessageCatalog {
     approveTitle: string;
     openDetails: string;
     collapseDetails: string;
+    progressOverviewAria: string;
+    overallProgress: string;
+    tasksCompleted: (done: number, total: number) => string;
+    subtasksCompleted: (done: number, total: number) => string;
+    milestoneProgressLabel: string;
+    projectProgressLabel: string;
+    allGroups: string;
+    ungroupedLabel: string;
+    closeDrawerAria: string;
   };
 }
 
