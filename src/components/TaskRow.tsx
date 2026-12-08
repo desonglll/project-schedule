@@ -2,7 +2,7 @@ import { type DraggableAttributes, useDraggable, useDroppable } from '@dnd-kit/c
 import type { SyntheticListenerMap } from '@dnd-kit/core/dist/hooks/utilities';
 import { useSortable } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
-import { CheckSquare, FileText, GripVertical, Layers, Paperclip } from 'lucide-react';
+import { CheckSquare, FileText, GripVertical, Paperclip } from 'lucide-react';
 import {
   type CSSProperties,
   type KeyboardEvent,
@@ -14,7 +14,6 @@ import {
   useRef,
   useState,
 } from 'react';
-import { getProjectColor } from '@/domain/project';
 import {
   getSubtaskProgress,
   isTaskCompleted,
@@ -24,9 +23,9 @@ import {
   type UpdateTaskPatch,
 } from '@/domain/task';
 import { useI18n } from '@/i18n/useI18n';
-import { useProjectStore } from '@/store/useProjectStore';
 import { QueueRankBadge } from './QueueRankBadge';
 import { TaskRowActions } from './TaskRowActions';
+import { TaskScopePrefixBadge } from './TaskScopePrefixBadge';
 
 const LazyTaskDetailPanel = lazy(() =>
   import('./TaskDetailPanel').then((mod) => ({ default: mod.TaskDetailPanel })),
@@ -146,10 +145,6 @@ function TaskRowBody({
   onMoveInQueue,
 }: TaskRowProps & { drag?: DragBindings }) {
   const { t } = useI18n();
-  const selectedProject = useProjectStore((s) => s.selectedProject);
-  const savedProjects = useProjectStore((s) => s.savedProjects);
-  const setSelectedProject = useProjectStore((s) => s.setSelectedProject);
-  const setViewMode = useProjectStore((s) => s.setViewMode);
   const [editingTitle, setEditingTitle] = useState(false);
   const [draftTitle, setDraftTitle] = useState(task.title);
   const titleInputRef = useRef<HTMLInputElement>(null);
@@ -403,6 +398,12 @@ function TaskRowBody({
               </div>
             ) : (
               <div className="flex min-h-[26px] min-w-0 items-start gap-1.5 md:items-center">
+                <TaskScopePrefixBadge
+                  task={task}
+                  hideWorkItemBadge={hideWorkItemBadge}
+                  disabled={multiSelectMode}
+                  onUpdateTask={onUpdateTask}
+                />
                 <button
                   type="button"
                   onClick={(event) => {
@@ -429,49 +430,6 @@ function TaskRowBody({
                 >
                   {task.title}
                 </button>
-                {selectedProject === null &&
-                  task.project &&
-                  (() => {
-                    const colorId = savedProjects.find(
-                      (p) => p.name.toLowerCase() === task.project?.toLowerCase(),
-                    )?.colorId;
-                    const pColor = getProjectColor(task.project, colorId);
-                    return (
-                      <button
-                        type="button"
-                        onClick={(event) => {
-                          event.stopPropagation();
-                          setSelectedProject(task.project ?? null);
-                        }}
-                        className="inline-flex h-5 shrink-0 items-center gap-1 whitespace-nowrap rounded-[var(--radius-pill)] px-1.5 text-[11px] font-medium transition-opacity hover:opacity-80"
-                        style={{ backgroundColor: pColor.bg, color: pColor.fg }}
-                      >
-                        <span
-                          className="h-1.5 w-1.5 shrink-0 rounded-full"
-                          style={{ backgroundColor: pColor.dot }}
-                          aria-hidden="true"
-                        />
-                        <span className="max-w-[84px] truncate">{task.project}</span>
-                      </button>
-                    );
-                  })()}
-                {!hideWorkItemBadge && task.workItem && (
-                  <button
-                    type="button"
-                    onClick={(event) => {
-                      event.stopPropagation();
-                      if (selectedProject === null && task.project) {
-                        setSelectedProject(task.project);
-                      }
-                      setViewMode('grouped');
-                    }}
-                    title={task.workItem}
-                    className="inline-flex h-5 shrink-0 items-center gap-1 whitespace-nowrap rounded-[var(--radius-pill)] border border-line/80 bg-surface-subtle/90 px-1.5 text-[11px] font-medium text-ink-secondary transition-colors hover:border-line-strong hover:text-ink-primary"
-                  >
-                    <Layers className="h-2.5 w-2.5 shrink-0 opacity-75" aria-hidden="true" />
-                    <span className="max-w-[88px] truncate">{task.workItem}</span>
-                  </button>
-                )}
                 {!isExpanded && hasRichContent && (
                   <button
                     type="button"
