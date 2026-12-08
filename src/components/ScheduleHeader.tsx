@@ -238,7 +238,7 @@ export function ScheduleHeader({
             <button
               type="button"
               onClick={onOpenAuth}
-              className="inline-flex h-8 items-center gap-1.5 rounded-[var(--radius-control)] border border-line bg-surface px-2.5 text-[var(--text-micro)] font-medium text-ink-secondary transition-colors hover:border-line-strong hover:text-ink-primary active:scale-[0.97]"
+              className="inline-flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-[var(--radius-control)] border border-line bg-surface px-2.5 text-[var(--text-micro)] font-medium text-ink-secondary transition-colors hover:border-line-strong hover:text-ink-primary active:scale-[0.97]"
             >
               <span
                 className={`h-1.5 w-1.5 rounded-full ${authSummary.authenticated ? 'bg-done-fg' : 'bg-ink-muted/60'}`}
@@ -279,7 +279,7 @@ export function ScheduleHeader({
             </button>
 
             {menuOpen && (
-              <div className="surface-floating animate-popover-enter absolute right-0 top-10 z-30 w-64 rounded-[var(--radius-card)] border border-line p-2 shadow-[var(--shadow-floating)]">
+              <div className="surface-floating animate-popover-enter absolute right-0 top-10 z-40 w-[268px] rounded-[var(--radius-card)] border border-line p-2 shadow-[var(--shadow-floating)]">
                 {/* Theme switcher */}
                 <div className="px-1.5 pb-2 pt-0.5">
                   <div className="mb-1.5 text-[var(--text-micro)] font-medium text-ink-muted">
@@ -295,7 +295,7 @@ export function ScheduleHeader({
                           type="button"
                           onClick={() => setTheme(item.id)}
                           aria-pressed={active}
-                          className={`flex items-center justify-between rounded-[var(--radius-control)] px-2 py-1.5 text-[var(--text-caption)] transition-colors ${
+                          className={`flex items-center justify-between whitespace-nowrap rounded-[var(--radius-control)] px-2 py-1.5 text-[var(--text-caption)] transition-colors ${
                             active
                               ? 'bg-surface-hover font-medium text-ink-primary'
                               : 'text-ink-secondary hover:bg-surface-hover/70 hover:text-ink-primary'

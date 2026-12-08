@@ -159,7 +159,7 @@ export function AuthModal({ onSynced, onSignedOut, onNotify, onClose }: AuthModa
               <button
                 type="submit"
                 disabled={checkingUrl}
-                className="inline-flex h-8 shrink-0 items-center rounded-[var(--radius-control)] border border-line bg-surface px-3 text-[var(--text-micro)] font-medium text-ink-primary transition-colors hover:border-line-strong hover:bg-surface-hover disabled:opacity-50"
+                className="inline-flex h-8 shrink-0 items-center whitespace-nowrap rounded-[var(--radius-control)] border border-line bg-surface px-3 text-[var(--text-micro)] font-medium text-ink-primary transition-colors hover:border-line-strong hover:bg-surface-hover disabled:opacity-50"
               >
                 {checkingUrl ? t.auth.backendChecking : t.auth.backendApply}
               </button>
@@ -186,7 +186,7 @@ export function AuthModal({ onSynced, onSignedOut, onNotify, onClose }: AuthModa
                 <button
                   type="button"
                   onClick={() => void handleLogout()}
-                  className="inline-flex h-7 shrink-0 items-center gap-1 rounded-[var(--radius-control)] border border-line bg-surface px-2.5 text-[var(--text-micro)] text-ink-secondary transition-colors hover:border-overdue-fg/40 hover:text-overdue-fg"
+                  className="inline-flex h-7 shrink-0 items-center gap-1 whitespace-nowrap rounded-[var(--radius-control)] border border-line bg-surface px-2.5 text-[var(--text-micro)] text-ink-secondary transition-colors hover:border-overdue-fg/40 hover:text-overdue-fg"
                 >
                   <LogOut className="h-3 w-3" />
                   <span>{t.auth.logout}</span>

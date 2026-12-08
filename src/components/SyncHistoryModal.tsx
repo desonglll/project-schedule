@@ -199,7 +199,7 @@ export function SyncHistoryModal({ onClose }: SyncHistoryModalProps) {
               type="button"
               disabled={isSyncing}
               onClick={() => void syncNow()}
-              className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-[var(--radius-control)] bg-accent px-3 text-[var(--text-micro)] font-medium text-accent-fg transition-colors hover:bg-accent-hover disabled:opacity-55"
+              className="inline-flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-[var(--radius-control)] bg-accent px-3 text-[var(--text-micro)] font-medium text-accent-fg transition-colors hover:bg-accent-hover disabled:opacity-55"
             >
               <RefreshCw className={`h-3.5 w-3.5 ${isSyncing ? 'animate-spin' : ''}`} />
               <span>{isSyncing ? t.sync.syncing : t.sync.syncNow}</span>
@@ -327,7 +327,7 @@ export function SyncHistoryModal({ onClose }: SyncHistoryModalProps) {
                               <button
                                 type="button"
                                 onClick={() => setRestoreTarget(rev)}
-                                className="inline-flex h-7 items-center gap-1.5 rounded-[var(--radius-control)] border border-line bg-surface px-2.5 text-[11px] font-medium text-ink-primary transition-colors hover:border-line-strong hover:bg-surface-hover"
+                                className="inline-flex h-7 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-[var(--radius-control)] border border-line bg-surface px-2.5 text-[11px] font-medium text-ink-primary transition-colors hover:border-line-strong hover:bg-surface-hover"
                               >
                                 <RotateCcw className="h-3 w-3" />
                                 <span>{t.sync.restoreButton}</span>

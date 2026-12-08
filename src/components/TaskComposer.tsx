@@ -98,8 +98,8 @@ export function TaskComposer({ now, defaultProject, inputRef, onAddTask }: TaskC
           />
         </div>
 
-        <div className="flex items-center justify-between gap-1.5 border-t border-line/60 pt-2 sm:justify-end sm:border-t-0 sm:pt-0">
-          <div className="flex min-w-0 items-center gap-1">
+        <div className="flex flex-wrap items-center justify-between gap-1.5 border-t border-line/60 pt-2 sm:flex-nowrap sm:justify-end sm:border-t-0 sm:pt-0">
+          <div className="flex min-w-0 flex-wrap items-center gap-1 sm:flex-nowrap">
             <ProjectPicker value={project} onChange={setProject} align="right" size="composer" />
             <DeadlinePicker
               value={deadline}
@@ -114,13 +114,13 @@ export function TaskComposer({ now, defaultProject, inputRef, onAddTask }: TaskC
               onClick={() => setJumpToFront((prev) => !prev)}
               aria-pressed={jumpToFront}
               title={jumpToFront ? t.composer.jumpTitleOn : t.composer.jumpTitleOff}
-              className={`inline-flex h-8 shrink-0 items-center gap-1 rounded-[var(--radius-control)] px-2.5 text-[var(--text-caption)] font-medium transition-colors active:scale-[0.97] ${
+              className={`inline-flex h-8 shrink-0 items-center gap-1 whitespace-nowrap rounded-[var(--radius-control)] px-2.5 text-[var(--text-caption)] font-medium transition-colors active:scale-[0.97] ${
                 jumpToFront
                   ? 'bg-queue-bg text-queue-fg'
                   : 'text-ink-muted hover:bg-surface-hover hover:text-ink-primary'
               }`}
             >
-              <ArrowUpToLine className="h-3.5 w-3.5" />
+              <ArrowUpToLine className="h-3.5 w-3.5 shrink-0" />
               <span>{jumpToFront ? t.composer.jumped : t.composer.jump}</span>
             </button>
           </div>
@@ -129,7 +129,7 @@ export function TaskComposer({ now, defaultProject, inputRef, onAddTask }: TaskC
             type="submit"
             disabled={!title.trim()}
             title={t.composer.shortcutHint}
-            className="inline-flex h-8 shrink-0 items-center gap-1 rounded-[var(--radius-control)] bg-accent px-3.5 text-[var(--text-caption)] font-medium text-accent-fg transition-all hover:bg-accent-hover active:scale-[0.98] disabled:opacity-30"
+            className="inline-flex h-8 shrink-0 items-center gap-1 whitespace-nowrap rounded-[var(--radius-control)] bg-accent px-3.5 text-[var(--text-caption)] font-medium text-accent-fg transition-all hover:bg-accent-hover active:scale-[0.98] disabled:opacity-30"
           >
             {t.composer.add}
           </button>

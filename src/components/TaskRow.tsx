@@ -372,7 +372,7 @@ function TaskRowBody({
                           event.stopPropagation();
                           setSelectedProject(task.project ?? null);
                         }}
-                        className="inline-flex h-5 shrink-0 items-center gap-1 rounded-[var(--radius-pill)] px-1.5 text-[11px] font-medium transition-opacity hover:opacity-80"
+                        className="inline-flex h-5 shrink-0 items-center gap-1 whitespace-nowrap rounded-[var(--radius-pill)] px-1.5 text-[11px] font-medium transition-opacity hover:opacity-80"
                         style={{ backgroundColor: pColor.bg, color: pColor.fg }}
                       >
                         <span
