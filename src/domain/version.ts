@@ -1,6 +1,6 @@
 export const APP_NAME = 'project-schedule';
 export const CLI_NAME = 'sch';
-export const APP_VERSION = '1.12.0';
+export const APP_VERSION = '1.13.0';
 
 export const STANDARD_DATA_DIR_NAME = '.project-schedule';
 export const STANDARD_DATA_FILE_NAME = 'schedule.json';
