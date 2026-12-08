@@ -59,6 +59,10 @@
   scrollbar-width: none;
 }
 
+.touch-no-callout {
+  -webkit-touch-callout: none;
+}
+
 .no-scrollbar::-webkit-scrollbar {
   display: none;
 }

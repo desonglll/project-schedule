@@ -419,6 +419,10 @@ export interface MessageCatalog {
     keepUnchanged: string;
     applyMove: (count: number) => string;
     movedToast: (count: number) => string;
+    statusButton: string;
+    statusUpdatedToast: (count: number, statusLabel: string) => string;
+    deleteButton: string;
+    deletedToast: (count: number) => string;
     doneButton: string;
   };
   board: {

@@ -70,6 +70,12 @@ interface UseTaskKeyboardNavOptions {
   expandedTaskId: string | null;
   shortcutsOpen: boolean;
   canUndo: boolean;
+  multiSelectMode?: boolean;
+  multiSelectedCount?: number;
+  onExitMultiSelect?: () => void;
+  onSelectAllVisible?: () => void;
+  onCopyMultiSelected?: () => void;
+  onDeleteMultiSelected?: () => void;
   onSelectTask: (taskId: string | null) => void;
   onToggleExpand: (taskId: string) => void;
   onCollapseExpanded: () => void;
@@ -93,6 +99,12 @@ export function useTaskKeyboardNav({
   expandedTaskId,
   shortcutsOpen,
   canUndo,
+  multiSelectMode = false,
+  multiSelectedCount = 0,
+  onExitMultiSelect,
+  onSelectAllVisible,
+  onCopyMultiSelected,
+  onDeleteMultiSelected,
   onSelectTask,
   onToggleExpand,
   onCollapseExpanded,
@@ -119,6 +131,35 @@ export function useTaskKeyboardNav({
         return;
       }
 
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'a' && !event.shiftKey) {
+        if (
+          !isEditableElement(event.target) &&
+          !shortcutsOpen &&
+          !document.querySelector('[role="dialog"][aria-modal="true"]') &&
+          onSelectAllVisible &&
+          orderedTasks.length > 0
+        ) {
+          event.preventDefault();
+          onSelectAllVisible();
+        }
+        return;
+      }
+
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'c' && !event.shiftKey) {
+        if (
+          multiSelectMode &&
+          multiSelectedCount > 0 &&
+          !isEditableElement(event.target) &&
+          !document.querySelector('[role="dialog"][aria-modal="true"]') &&
+          !window.getSelection()?.toString() &&
+          onCopyMultiSelected
+        ) {
+          event.preventDefault();
+          onCopyMultiSelected();
+        }
+        return;
+      }
+
       if (event.metaKey || event.ctrlKey || event.altKey || isEditableElement(event.target)) {
         return;
       }
@@ -138,6 +179,11 @@ export function useTaskKeyboardNav({
           onCloseShortcuts();
           return;
         }
+        if (multiSelectMode && onExitMultiSelect) {
+          event.preventDefault();
+          onExitMultiSelect();
+          return;
+        }
         if (expandedTaskId) {
           event.preventDefault();
           onCollapseExpanded();
@@ -151,6 +197,17 @@ export function useTaskKeyboardNav({
       }
 
       if (shortcutsOpen || document.querySelector('[role="dialog"][aria-modal="true"]')) {
+        return;
+      }
+
+      if (
+        multiSelectMode &&
+        multiSelectedCount > 0 &&
+        (event.key === 'Backspace' || event.key === 'Delete') &&
+        onDeleteMultiSelected
+      ) {
+        event.preventDefault();
+        onDeleteMultiSelected();
         return;
       }
 
@@ -248,14 +305,20 @@ export function useTaskKeyboardNav({
   }, [
     canUndo,
     expandedTaskId,
+    multiSelectMode,
+    multiSelectedCount,
     onCloseShortcuts,
     onCollapseExpanded,
+    onCopyMultiSelected,
+    onDeleteMultiSelected,
     onDeleteTask,
+    onExitMultiSelect,
     onFocusComposer,
     onFocusSearch,
     onJumpToFront,
     onReleaseFromQueue,
     onRequestRename,
+    onSelectAllVisible,
     onSelectTask,
     onSetFilter,
     onSetStatus,

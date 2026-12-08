@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AppContextMenu } from '@/components/AppContextMenu';
 import { AuthModal } from '@/components/AuthModal';
-import { BulkActionBar } from '@/components/BulkActionBar';
+import { BulkActionBar, type BulkCopyFormat } from '@/components/BulkActionBar';
 import { FilterBar, type FilterCounts } from '@/components/FilterBar';
 import { ProjectBar } from '@/components/ProjectBar';
 import { PublicShareView } from '@/components/PublicShareView';
@@ -16,8 +16,14 @@ import { ToastBar } from '@/components/ToastBar';
 import { WorkItemGroupList } from '@/components/WorkItemGroupList';
 import { normalizeProjectName, UNASSIGNED_PROJECT_FILTER } from '@/domain/project';
 import { partitionScheduleTasks } from '@/domain/scheduleSort';
-import { isTaskCompleted, type ScheduleTask, type UpdateTaskPatch } from '@/domain/task';
+import {
+  isTaskCompleted,
+  type ScheduleTask,
+  type TaskStatus,
+  type UpdateTaskPatch,
+} from '@/domain/task';
 import { computeTaskDiff } from '@/domain/taskHistory';
+import { useMarqueeSelect } from '@/hooks/useMarqueeSelect';
 import { useRealtimeSync } from '@/hooks/useRealtimeSync';
 import { useTaskKeyboardNav } from '@/hooks/useTaskKeyboardNav';
 import { useI18n } from '@/i18n/useI18n';
@@ -33,7 +39,9 @@ import { useAuthStore } from '@/store/useAuthStore';
 import { useProjectStore } from '@/store/useProjectStore';
 import { useTaskStore } from '@/store/useTaskStore';
 import {
+  copyMultipleTasksMarkdownAction,
   copyMultipleTasksPlainTextAction,
+  copyMultipleTaskTitlesAction,
   duplicateMultipleTasksAction,
   openShareModalForTasks,
 } from '@/utils/entityCopyActions';
@@ -88,6 +96,8 @@ function ScheduleWorkspace() {
   const addTask = useTaskStore((state) => state.addTask);
   const updateTask = useTaskStore((state) => state.updateTask);
   const bulkUpdateTasks = useTaskStore((state) => state.bulkUpdateTasks);
+  const bulkSetStatus = useTaskStore((state) => state.bulkSetStatus);
+  const bulkDeleteTasks = useTaskStore((state) => state.bulkDeleteTasks);
   const deleteTask = useTaskStore((state) => state.deleteTask);
   const toggleComplete = useTaskStore((state) => state.toggleComplete);
   const setTaskStatus = useTaskStore((state) => state.setTaskStatus);
@@ -359,7 +369,7 @@ function ScheduleWorkspace() {
       setExpandedTaskId(null);
       setMultiSelectedIds((prev) => {
         const next = new Set(prev);
-        const anchorId = selectionAnchorRef.current;
+        const anchorId = selectionAnchorRef.current ?? selectedTaskId;
         if (shiftKey && anchorId && anchorId !== taskId) {
           const ids = orderedVisibleTasks.map((item) => item.id);
           const start = ids.indexOf(anchorId);
@@ -370,6 +380,7 @@ function ScheduleWorkspace() {
               const id = ids[i];
               if (id) next.add(id);
             }
+            selectionAnchorRef.current = anchorId;
             return next;
           }
         }
@@ -382,8 +393,21 @@ function ScheduleWorkspace() {
         return next;
       });
     },
-    [orderedVisibleTasks],
+    [orderedVisibleTasks, selectedTaskId],
   );
+
+  const handleExitMultiSelect = useCallback(() => {
+    setSelectionMode(false);
+    setMultiSelectedIds(new Set());
+    selectionAnchorRef.current = null;
+  }, []);
+
+  const handleSelectAllVisible = useCallback(() => {
+    if (orderedVisibleTasks.length === 0) return;
+    setSelectionMode(true);
+    setExpandedTaskId(null);
+    setMultiSelectedIds(new Set(orderedVisibleTasks.map((item) => item.id)));
+  }, [orderedVisibleTasks]);
 
   const handleBulkMove = useCallback(
     (patch: UpdateTaskPatch) => {
@@ -391,13 +415,65 @@ function ScheduleWorkspace() {
       if (ids.length === 0) return;
       const moved = bulkUpdateTasks(ids, patch, t.bulk.movedToast(ids.length));
       if (moved > 0) {
-        setMultiSelectedIds(new Set());
-        setSelectionMode(false);
-        selectionAnchorRef.current = null;
+        handleExitMultiSelect();
       }
     },
-    [bulkUpdateTasks, multiSelectedIds, t.bulk],
+    [bulkUpdateTasks, handleExitMultiSelect, multiSelectedIds, t.bulk],
   );
+
+  const handleBulkSetStatus = useCallback(
+    (status: TaskStatus) => {
+      const ids = [...multiSelectedIds];
+      if (ids.length === 0) return;
+      const updated = bulkSetStatus(
+        ids,
+        status,
+        t.bulk.statusUpdatedToast(ids.length, t.status[status]),
+      );
+      if (updated > 0) {
+        handleExitMultiSelect();
+      }
+    },
+    [bulkSetStatus, handleExitMultiSelect, multiSelectedIds, t.bulk, t.status],
+  );
+
+  const handleBulkDelete = useCallback(() => {
+    const ids = [...multiSelectedIds];
+    if (ids.length === 0) return;
+    const removed = bulkDeleteTasks(ids, t.bulk.deletedToast(ids.length));
+    if (removed > 0) {
+      handleExitMultiSelect();
+    }
+  }, [bulkDeleteTasks, handleExitMultiSelect, multiSelectedIds, t.bulk]);
+
+  const handleBulkCopy = useCallback(
+    (format: BulkCopyFormat) => {
+      const ids = [...multiSelectedIds];
+      if (ids.length === 0) return;
+      if (format === 'rich-plain') {
+        void copyMultipleTasksPlainTextAction(ids);
+      } else if (format === 'markdown') {
+        void copyMultipleTasksMarkdownAction(ids);
+      } else {
+        void copyMultipleTaskTitlesAction(ids, format);
+      }
+    },
+    [multiSelectedIds],
+  );
+
+  const workspaceRef = useRef<HTMLDivElement>(null);
+  const { marqueeRect } = useMarqueeSelect({
+    containerRef: workspaceRef,
+    disabled: shortcutsOpen || syncModalOpen || authModalOpen,
+    existingSelectedIds: multiSelectedIds,
+    onMarqueeSelectionChange: (nextIds) => {
+      if (nextIds.size > 0) {
+        setSelectionMode(true);
+        setExpandedTaskId(null);
+      }
+      setMultiSelectedIds(nextIds);
+    },
+  });
 
   const handleToggleExpand = useCallback((taskId: string) => {
     setSelectedTaskId(taskId);
@@ -415,6 +491,12 @@ function ScheduleWorkspace() {
     expandedTaskId,
     shortcutsOpen,
     canUndo: Boolean(undoSnapshot),
+    multiSelectMode: selectionMode,
+    multiSelectedCount: multiSelectedIds.size,
+    onExitMultiSelect: handleExitMultiSelect,
+    onSelectAllVisible: handleSelectAllVisible,
+    onCopyMultiSelected: () => void copyMultipleTasksPlainTextAction([...multiSelectedIds]),
+    onDeleteMultiSelected: handleBulkDelete,
     onSelectTask: setSelectedTaskId,
     onToggleExpand: handleToggleExpand,
     onCollapseExpanded: () => setExpandedTaskId(null),
@@ -433,7 +515,19 @@ function ScheduleWorkspace() {
   });
 
   return (
-    <div className="min-h-dvh overflow-x-clip bg-canvas text-ink-primary">
+    <div ref={workspaceRef} className="min-h-dvh overflow-x-clip bg-canvas text-ink-primary">
+      {marqueeRect && (
+        <div
+          aria-hidden="true"
+          style={{
+            left: marqueeRect.left,
+            top: marqueeRect.top,
+            width: marqueeRect.width,
+            height: marqueeRect.height,
+          }}
+          className="pointer-events-none fixed z-40 rounded-[6px] border border-accent bg-accent/10"
+        />
+      )}
       <main
         className={`mx-auto flex w-full flex-col gap-5 px-4 pb-[calc(5.5rem+env(safe-area-inset-bottom))] pt-[max(1.5rem,env(safe-area-inset-top))] transition-[max-width] duration-200 sm:gap-6 sm:px-7 sm:pb-24 sm:pt-12 ${
           viewMode === 'board' ? 'max-w-[1260px]' : 'max-w-[820px]'
@@ -588,19 +682,15 @@ function ScheduleWorkspace() {
           totalVisibleCount={orderedVisibleTasks.length}
           allTasks={tasks}
           activeProjectFilter={selectedProject}
-          onSelectAll={() =>
-            setMultiSelectedIds(new Set(orderedVisibleTasks.map((item) => item.id)))
-          }
+          onSelectAll={handleSelectAllVisible}
           onClearSelection={() => setMultiSelectedIds(new Set())}
           onBulkMove={handleBulkMove}
-          onBulkCopy={() => void copyMultipleTasksPlainTextAction([...multiSelectedIds])}
+          onBulkSetStatus={handleBulkSetStatus}
+          onBulkCopy={handleBulkCopy}
           onBulkDuplicate={() => duplicateMultipleTasksAction([...multiSelectedIds])}
           onBulkShare={() => openShareModalForTasks([...multiSelectedIds])}
-          onExit={() => {
-            setSelectionMode(false);
-            setMultiSelectedIds(new Set());
-            selectionAnchorRef.current = null;
-          }}
+          onBulkDelete={handleBulkDelete}
+          onExit={handleExitMultiSelect}
         />
       )}
 

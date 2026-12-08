@@ -1,6 +1,6 @@
 import { useDraggable } from '@dnd-kit/core';
 import { Check, CheckSquare, FileText, GripVertical, Paperclip } from 'lucide-react';
-import { memo } from 'react';
+import { memo, useRef } from 'react';
 import { describeDeadline } from '@/domain/deadline';
 import {
   getSubtaskProgress,
@@ -10,6 +10,7 @@ import {
   type TaskStatus,
   type UpdateTaskPatch,
 } from '@/domain/task';
+import { useLongPressMultiSelect } from '@/hooks/useLongPressMultiSelect';
 import { useI18n } from '@/i18n/useI18n';
 import { useTaskStore } from '@/store/useTaskStore';
 import { openTaskContextMenu } from '@/utils/openEntityContextMenu';
@@ -72,6 +73,13 @@ function BoardCardSurface({
   const { locale, t } = useI18n();
   const allTasks = useTaskStore((state) => state.tasks);
   const deleteTask = useTaskStore((state) => state.deleteTask);
+  const handledMouseDownToggleRef = useRef(false);
+  const { isPressing, shouldSuppressClick, touchHandlers } = useLongPressMultiSelect({
+    enabled: !isDragPreview && !multiSelectMode,
+    onLongPress: () => {
+      onToggleMultiSelect(task.id, false);
+    },
+  });
   const completed = isTaskCompleted(task);
   const queued = isTaskQueued(task);
   const deadlineMeta = describeDeadline(task.deadline, now, locale);
@@ -89,8 +97,14 @@ function BoardCardSurface({
 
   return (
     <article
+      data-task-card-id={isDragPreview ? undefined : task.id}
+      {...touchHandlers}
       onContextMenu={(event) => {
         if (isDragPreview) return;
+        if (shouldSuppressClick()) {
+          event.preventDefault();
+          return;
+        }
         openTaskContextMenu(event, {
           task,
           isExpanded,
@@ -101,21 +115,26 @@ function BoardCardSurface({
       }}
       onMouseDown={(event) => {
         if (isDragPreview) return;
+        handledMouseDownToggleRef.current = false;
         if (event.button !== 0) return;
         const el = event.target as HTMLElement | null;
         if (multiSelectMode) {
           if (event.shiftKey) event.preventDefault();
           if (!el?.closest('button, input, a')) {
+            handledMouseDownToggleRef.current = true;
             onToggleMultiSelect(task.id, event.shiftKey);
           }
         } else if (event.metaKey || event.ctrlKey || event.shiftKey) {
           if (!el?.closest('input, textarea')) {
             event.preventDefault();
+            handledMouseDownToggleRef.current = true;
             onToggleMultiSelect(task.id, event.shiftKey);
           }
         }
       }}
-      className={`group rounded-[var(--radius-control)] border bg-surface p-2.5 transition-colors ${
+      className={`touch-no-callout group rounded-[var(--radius-control)] border bg-surface p-2.5 transition-[border-color,background-color,transform] duration-150 ${
+        multiSelectMode ? 'cursor-pointer select-none' : ''
+      } ${isPressing ? 'scale-[0.985] border-accent/60 bg-progress-bg/25' : ''} ${
         isDragPreview
           ? 'border-line-strong shadow-[var(--shadow-drag)]'
           : isMultiSelected
@@ -135,6 +154,14 @@ function BoardCardSurface({
               aria-label={task.title}
               onClick={(event) => {
                 event.stopPropagation();
+                if (shouldSuppressClick()) {
+                  event.preventDefault();
+                  return;
+                }
+                if (handledMouseDownToggleRef.current) {
+                  handledMouseDownToggleRef.current = false;
+                  return;
+                }
                 onToggleMultiSelect(task.id, event.shiftKey);
               }}
               className={`flex h-4 w-4 shrink-0 items-center justify-center rounded-[4px] border transition-colors ${
@@ -149,6 +176,7 @@ function BoardCardSurface({
             dragListeners && (
               <button
                 type="button"
+                data-drag-handle="true"
                 {...dragAttributes}
                 {...dragListeners}
                 aria-label={t.row.dragAria}
@@ -185,6 +213,14 @@ function BoardCardSurface({
         type="button"
         onClick={(event) => {
           if (isDragPreview) return;
+          if (shouldSuppressClick()) {
+            event.preventDefault();
+            return;
+          }
+          if (handledMouseDownToggleRef.current) {
+            handledMouseDownToggleRef.current = false;
+            return;
+          }
           if (multiSelectMode) {
             onToggleMultiSelect(task.id, event.shiftKey);
             return;
