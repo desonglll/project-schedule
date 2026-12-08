@@ -4,6 +4,7 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import { normalizeQueueOrders } from '../domain/scheduleSort.ts';
+import type { ShareSnapshotPayload } from '../domain/shareFormat.ts';
 import {
   type MilestoneSkillConfig,
   normalizeMilestoneSkillConfig,
@@ -258,6 +259,16 @@ export class SqliteScheduleStore {
       );
 
       CREATE INDEX IF NOT EXISTS idx_milestone_skills_user ON milestone_skills(user_id);
+
+      CREATE TABLE IF NOT EXISTS shares (
+        id TEXT PRIMARY KEY,
+        user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        title TEXT NOT NULL,
+        payload_json TEXT NOT NULL,
+        created_at TEXT NOT NULL
+      );
+
+      CREATE INDEX IF NOT EXISTS idx_shares_user_created ON shares(user_id, created_at DESC);
 
       CREATE TABLE IF NOT EXISTS task_revisions (
         user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -775,6 +786,33 @@ export class SqliteScheduleStore {
 
   private getUserAttachmentsDir(userId: string): string {
     return path.join(path.dirname(this.dbPath), 'attachments', userId);
+  }
+
+  createShare(userId: string, snapshot: Omit<ShareSnapshotPayload, 'id'>): ShareSnapshotPayload {
+    const id = `shr_${randomBytes(9).toString('base64url')}`;
+    const createdAt = snapshot.createdAt || new Date().toISOString();
+    const record: ShareSnapshotPayload = {
+      ...snapshot,
+      id,
+      createdAt,
+    };
+    this.db
+      .prepare(
+        `INSERT INTO shares (id, user_id, title, payload_json, created_at)
+         VALUES (?, ?, ?, ?, ?)`,
+      )
+      .run(id, userId, record.title, JSON.stringify(record), createdAt);
+    return record;
+  }
+
+  getShare(shareId: string): ShareSnapshotPayload | null {
+    const trimmed = shareId.trim();
+    if (!trimmed) return null;
+    const row = this.db.prepare('SELECT payload_json FROM shares WHERE id = ?').get(trimmed) as
+      | { payload_json: string }
+      | undefined;
+    if (!row?.payload_json) return null;
+    return parseJsonColumn<ShareSnapshotPayload>(row.payload_json) ?? null;
   }
 
   forUser(userId: string, source: RevisionSource = 'api'): UserTaskStore {

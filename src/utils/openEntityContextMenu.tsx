@@ -1,4 +1,14 @@
-import { Copy, CopyPlus, FileText, Hash, Pencil, Sparkles, Trash2 } from 'lucide-react';
+import {
+  Copy,
+  CopyPlus,
+  FileCode2,
+  FileText,
+  Hash,
+  Pencil,
+  Share2,
+  Sparkles,
+  Trash2,
+} from 'lucide-react';
 import type { MouseEvent as ReactMouseEvent } from 'react';
 import type { ScheduleTask } from '@/domain/task';
 import { getMessages } from '@/i18n';
@@ -10,14 +20,22 @@ import {
 import { useLocaleStore } from '@/store/useLocaleStore';
 import {
   copyMilestoneMarkdownAction,
+  copyMilestonePlainTextAction,
   copyMultipleTasksMarkdownAction,
+  copyMultipleTasksPlainTextAction,
   copyProjectMarkdownAction,
+  copyProjectPlainTextAction,
   copyTaskIdAction,
   copyTaskMarkdownAction,
+  copyTaskPlainTextAction,
   duplicateMilestoneAction,
   duplicateMultipleTasksAction,
   duplicateProjectAction,
   duplicateSingleTaskAction,
+  openShareModalForMilestone,
+  openShareModalForProject,
+  openShareModalForTask,
+  openShareModalForTasks,
 } from './entityCopyActions';
 
 function getCtxMessages() {
@@ -50,9 +68,21 @@ export function openTaskContextMenu(
     const selectedIds = [...multiSelectedIds];
     items.push(
       {
+        id: 'share-multi',
+        label: ctx.shareSelected(selectedIds.length),
+        icon: <Share2 className="h-3.5 w-3.5" />,
+        onSelect: () => openShareModalForTasks(selectedIds),
+      },
+      {
+        id: 'copy-multi-plain',
+        label: ctx.copySelectedPlainText(selectedIds.length),
+        icon: <Copy className="h-3.5 w-3.5" />,
+        onSelect: () => void copyMultipleTasksPlainTextAction(selectedIds),
+      },
+      {
         id: 'copy-multi-md',
         label: ctx.copySelectedMarkdown(selectedIds.length),
-        icon: <Copy className="h-3.5 w-3.5" />,
+        icon: <FileCode2 className="h-3.5 w-3.5" />,
         onSelect: () => void copyMultipleTasksMarkdownAction(selectedIds),
       },
       {
@@ -66,10 +96,22 @@ export function openTaskContextMenu(
 
   items.push(
     {
+      id: 'share-task',
+      label: ctx.shareTask,
+      icon: <Share2 className="h-3.5 w-3.5" />,
+      dividerBefore: isPartOfMulti,
+      onSelect: () => openShareModalForTask(task),
+    },
+    {
+      id: 'copy-task-plain',
+      label: ctx.copyPlainText,
+      icon: <Copy className="h-3.5 w-3.5" />,
+      onSelect: () => void copyTaskPlainTextAction(task),
+    },
+    {
       id: 'copy-task-md',
       label: ctx.copyMarkdown,
-      icon: <Copy className="h-3.5 w-3.5" />,
-      dividerBefore: isPartOfMulti,
+      icon: <FileCode2 className="h-3.5 w-3.5" />,
       onSelect: () => void copyTaskMarkdownAction(task),
     },
     {
@@ -133,9 +175,21 @@ export function openMilestoneContextMenu(
   const ctx = getCtxMessages();
   const items: ContextMenuItem[] = [
     {
+      id: 'share-milestone',
+      label: ctx.shareMilestone,
+      icon: <Share2 className="h-3.5 w-3.5" />,
+      onSelect: () => openShareModalForMilestone(project, workItem),
+    },
+    {
+      id: 'copy-milestone-plain',
+      label: ctx.copyMilestonePlainText,
+      icon: <Copy className="h-3.5 w-3.5" />,
+      onSelect: () => void copyMilestonePlainTextAction(project, workItem),
+    },
+    {
       id: 'copy-milestone-md',
       label: ctx.copyMilestoneMarkdown,
-      icon: <Copy className="h-3.5 w-3.5" />,
+      icon: <FileCode2 className="h-3.5 w-3.5" />,
       onSelect: () => void copyMilestoneMarkdownAction(project, workItem),
     },
     {
@@ -188,9 +242,21 @@ export function openProjectContextMenu(
   const ctx = getCtxMessages();
   const items: ContextMenuItem[] = [
     {
+      id: 'share-project',
+      label: ctx.shareProject,
+      icon: <Share2 className="h-3.5 w-3.5" />,
+      onSelect: () => openShareModalForProject(project),
+    },
+    {
+      id: 'copy-project-plain',
+      label: ctx.copyProjectPlainText,
+      icon: <Copy className="h-3.5 w-3.5" />,
+      onSelect: () => void copyProjectPlainTextAction(project),
+    },
+    {
       id: 'copy-project-md',
       label: ctx.copyProjectMarkdown,
-      icon: <Copy className="h-3.5 w-3.5" />,
+      icon: <FileCode2 className="h-3.5 w-3.5" />,
       onSelect: () => void copyProjectMarkdownAction(project),
     },
     {

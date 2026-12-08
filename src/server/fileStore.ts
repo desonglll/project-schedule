@@ -1,8 +1,10 @@
+import { randomBytes } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { normalizeQueueOrders } from '../domain/scheduleSort.ts';
+import type { ShareSnapshotPayload } from '../domain/shareFormat.ts';
 import { type MilestoneSkillConfig, normalizeMilestoneSkillConfig } from '../domain/skill.ts';
 import {
   createStarterTasks,
@@ -291,6 +293,40 @@ export class FileTaskStore {
 
   getAttachmentsDir(): string {
     return path.join(path.dirname(this.filePath), 'attachments');
+  }
+
+  getSharesDir(): string {
+    return path.join(path.dirname(this.filePath), 'shares');
+  }
+
+  async createShare(snapshot: Omit<ShareSnapshotPayload, 'id'>): Promise<ShareSnapshotPayload> {
+    const id = `shr_${randomBytes(9).toString('base64url')}`;
+    const createdAt = snapshot.createdAt || new Date().toISOString();
+    const record: ShareSnapshotPayload = {
+      ...snapshot,
+      id,
+      createdAt,
+    };
+    const sharesDir = this.getSharesDir();
+    await mkdir(sharesDir, { recursive: true });
+    const destPath = path.join(sharesDir, `${id}.json`);
+    const tempPath = `${destPath}.${process.pid}.${Date.now()}.tmp`;
+    await writeFile(tempPath, `${JSON.stringify(record, null, 2)}\n`, 'utf8');
+    await rename(tempPath, destPath);
+    return record;
+  }
+
+  async getShare(shareId: string): Promise<ShareSnapshotPayload | null> {
+    const clean = path.basename(shareId.trim());
+    if (!clean || !/^[a-zA-Z0-9_-]{6,64}$/.test(clean)) {
+      return null;
+    }
+    try {
+      const raw = await readFile(path.join(this.getSharesDir(), `${clean}.json`), 'utf8');
+      return JSON.parse(raw) as ShareSnapshotPayload;
+    } catch {
+      return null;
+    }
   }
 
   async saveAttachment(input: {

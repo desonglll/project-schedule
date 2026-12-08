@@ -1,3 +1,4 @@
+import type { ShareSnapshotPayload } from '@/domain/shareFormat';
 import type { MilestoneSkillConfig, UpsertMilestoneSkillInput } from '@/domain/skill';
 import type { ScheduleTask, TaskAttachment } from '@/domain/task';
 import type { TaskRevision } from '@/domain/taskHistory';
@@ -664,4 +665,54 @@ export async function deleteRemoteMilestoneSkill(
   }
   const payload = (await response.json().catch(() => ({}))) as { deleted?: boolean };
   return Boolean(payload.deleted);
+}
+
+export async function createRemoteShare(
+  snapshot: Omit<ShareSnapshotPayload, 'id' | 'createdAt'>,
+): Promise<{ share: ShareSnapshotPayload; urlPath: string; shareUrl: string }> {
+  const response = await fetchWithTimeout(
+    '/api/v1/shares',
+    {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Schedule-Source': 'web',
+      },
+      body: JSON.stringify(snapshot),
+    },
+    AUTH_TIMEOUT_MS,
+  );
+  const payload = (await response.json().catch(() => ({}))) as {
+    share?: ShareSnapshotPayload;
+    urlPath?: string;
+    error?: { message?: string };
+  };
+  if (!response.ok || !payload.share || !payload.urlPath) {
+    throw new Error(payload.error?.message ?? `HTTP ${response.status}`);
+  }
+  const base =
+    getConfiguredBackendUrl() || (typeof window !== 'undefined' ? window.location.origin : '');
+  const shareUrl = base ? `${base}${payload.urlPath}` : payload.urlPath;
+  return {
+    share: payload.share,
+    urlPath: payload.urlPath,
+    shareUrl,
+  };
+}
+
+export async function fetchPublicShare(shareId: string): Promise<ShareSnapshotPayload | null> {
+  try {
+    const response = await fetchWithTimeout(
+      `/api/v1/shares/${encodeURIComponent(shareId)}`,
+      undefined,
+      AUTH_TIMEOUT_MS,
+    );
+    if (!response.ok) {
+      return null;
+    }
+    const payload = (await response.json()) as { share?: ShareSnapshotPayload };
+    return payload.share ?? null;
+  } catch {
+    return null;
+  }
 }

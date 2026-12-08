@@ -4,7 +4,9 @@ import { AuthModal } from '@/components/AuthModal';
 import { BulkActionBar } from '@/components/BulkActionBar';
 import { FilterBar, type FilterCounts } from '@/components/FilterBar';
 import { ProjectBar } from '@/components/ProjectBar';
+import { PublicShareView } from '@/components/PublicShareView';
 import { ScheduleHeader } from '@/components/ScheduleHeader';
+import { ShareExportModal } from '@/components/ShareExportModal';
 import { ShortcutHelpModal } from '@/components/ShortcutHelpModal';
 import { SyncHistoryModal } from '@/components/SyncHistoryModal';
 import { TaskBoardView } from '@/components/TaskBoardView';
@@ -31,11 +33,36 @@ import { useAuthStore } from '@/store/useAuthStore';
 import { useProjectStore } from '@/store/useProjectStore';
 import { useTaskStore } from '@/store/useTaskStore';
 import {
-  copyMultipleTasksMarkdownAction,
+  copyMultipleTasksPlainTextAction,
   duplicateMultipleTasksAction,
+  openShareModalForTasks,
 } from '@/utils/entityCopyActions';
 
+function detectPublicShareId(): string | null {
+  if (typeof window === 'undefined') return null;
+  const pathMatch = /^\/s\/([a-zA-Z0-9_-]{6,64})\/?$/.exec(window.location.pathname);
+  if (pathMatch?.[1]) return pathMatch[1];
+  const queryShare = new URLSearchParams(window.location.search).get('share')?.trim();
+  if (queryShare && /^[a-zA-Z0-9_-]{6,64}$/.test(queryShare)) return queryShare;
+  return null;
+}
+
 export function App() {
+  const shareId = detectPublicShareId();
+  const syncSystemPreference = useAppearanceStore((state) => state.syncSystemPreference);
+  useEffect(() => {
+    if (shareId) {
+      syncSystemPreference();
+    }
+  }, [shareId, syncSystemPreference]);
+
+  if (shareId) {
+    return <PublicShareView shareId={shareId} />;
+  }
+  return <ScheduleWorkspace />;
+}
+
+function ScheduleWorkspace() {
   const tasks = useTaskStore((state) => state.tasks);
   const filter = useTaskStore((state) => state.filter);
   const searchQuery = useTaskStore((state) => state.searchQuery);
@@ -468,6 +495,12 @@ export function App() {
           viewMode={viewMode}
           selectionMode={selectionMode}
           searchQuery={searchQuery}
+          scopedTasks={projectScopedTasks}
+          scopeLabel={
+            selectedProject && selectedProject !== UNASSIGNED_PROJECT_FILTER
+              ? selectedProject
+              : undefined
+          }
           searchInputRef={searchInputRef}
           onFilterChange={setFilter}
           onViewModeChange={setViewMode}
@@ -560,8 +593,9 @@ export function App() {
           }
           onClearSelection={() => setMultiSelectedIds(new Set())}
           onBulkMove={handleBulkMove}
-          onBulkCopy={() => void copyMultipleTasksMarkdownAction([...multiSelectedIds])}
+          onBulkCopy={() => void copyMultipleTasksPlainTextAction([...multiSelectedIds])}
           onBulkDuplicate={() => duplicateMultipleTasksAction([...multiSelectedIds])}
+          onBulkShare={() => openShareModalForTasks([...multiSelectedIds])}
           onExit={() => {
             setSelectionMode(false);
             setMultiSelectedIds(new Set());
@@ -572,6 +606,7 @@ export function App() {
 
       <ToastBar toast={toast} onUndo={undoLastAction} onDismiss={dismissToast} />
       <AppContextMenu />
+      <ShareExportModal />
       {shortcutsOpen && <ShortcutHelpModal onClose={() => setShortcutsOpen(false)} />}
       {syncModalOpen && <SyncHistoryModal onClose={() => setSyncModalOpen(false)} />}
       {authModalOpen && (

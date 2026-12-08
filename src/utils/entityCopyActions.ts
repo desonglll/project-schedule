@@ -1,17 +1,17 @@
-import {
-  allocateUniqueCopyName,
-  formatMilestoneAsMarkdown,
-  formatProjectAsMarkdown,
-  formatTaskAsMarkdown,
-  formatTasksAsMarkdown,
-} from '@/domain/copyFormat';
+import { allocateUniqueCopyName } from '@/domain/copyFormat';
 import { normalizeProjectName, normalizeWorkItemName } from '@/domain/project';
+import {
+  collectShareTaskBundle,
+  formatShareCleanMarkdown,
+  formatSharePlainText,
+} from '@/domain/shareFormat';
 import { findMilestoneSkillConfig } from '@/domain/skill';
 import type { ScheduleTask } from '@/domain/task';
 import { getMessages } from '@/i18n';
 import { useLocaleStore } from '@/store/useLocaleStore';
 import { useMilestoneSkillStore } from '@/store/useMilestoneSkillStore';
 import { useProjectStore } from '@/store/useProjectStore';
+import { useShareModalStore } from '@/store/useShareModalStore';
 import { useTaskStore } from '@/store/useTaskStore';
 import { copyTextToClipboard } from './clipboard';
 
@@ -19,14 +19,173 @@ function tCtx() {
   return getMessages(useLocaleStore.getState().locale).contextMenu;
 }
 
+export async function copyTaskPlainTextAction(task: ScheduleTask): Promise<void> {
+  const { tasks, showNotice } = useTaskStore.getState();
+  const locale = useLocaleStore.getState().locale;
+  const milestoneSkills = useMilestoneSkillStore.getState().items;
+  const { bundle } = collectShareTaskBundle([task], tasks);
+  const text = formatSharePlainText(
+    { title: task.title, tasks: bundle, milestoneSkills },
+    { includeSubtasks: true, includeDetails: true, locale },
+  );
+  const ok = await copyTextToClipboard(text);
+  showNotice(ok ? tCtx().copiedMarkdownToast : tCtx().copyFailedToast, ok ? 'success' : 'warning');
+}
+
+export async function copyMultipleTasksPlainTextAction(taskIds: readonly string[]): Promise<void> {
+  const { tasks, showNotice } = useTaskStore.getState();
+  const locale = useLocaleStore.getState().locale;
+  const idSet = new Set(taskIds);
+  const selected = tasks.filter((t) => idSet.has(t.id));
+  if (selected.length === 0) return;
+  const milestoneSkills = useMilestoneSkillStore.getState().items;
+  const { roots, bundle } = collectShareTaskBundle(selected, tasks);
+  const title =
+    roots.length === 1 && roots[0]
+      ? roots[0].title
+      : locale === 'en'
+        ? `Selected ${roots.length} tasks`
+        : locale === 'ja'
+          ? `選択中の ${roots.length} 件のタスク`
+          : `已选 ${roots.length} 项任务`;
+  const text = formatSharePlainText(
+    { title, tasks: bundle, milestoneSkills },
+    { includeSubtasks: true, includeDetails: true, locale },
+  );
+  const ok = await copyTextToClipboard(text);
+  showNotice(
+    ok ? tCtx().copiedSelectedToast(roots.length) : tCtx().copyFailedToast,
+    ok ? 'success' : 'warning',
+  );
+}
+
+export async function copyMilestonePlainTextAction(
+  project: string | undefined,
+  workItem: string,
+): Promise<void> {
+  const { tasks, showNotice } = useTaskStore.getState();
+  const locale = useLocaleStore.getState().locale;
+  const milestoneSkills = useMilestoneSkillStore.getState().items;
+  const normProject = normalizeProjectName(project)?.toLowerCase();
+  const normWorkItem = workItem.trim().toLowerCase();
+  const matching = tasks.filter((task) => {
+    if (task.parentId) return false;
+    if ((task.workItem ?? '').trim().toLowerCase() !== normWorkItem) return false;
+    if (normProject && (task.project ?? '').trim().toLowerCase() !== normProject) return false;
+    return true;
+  });
+  const { bundle } = collectShareTaskBundle(matching, tasks);
+  const title = project ? `${project} · ${workItem}` : workItem;
+  const text = formatSharePlainText(
+    { title, tasks: bundle, milestoneSkills },
+    { includeSubtasks: true, includeDetails: true, locale },
+  );
+  const ok = await copyTextToClipboard(text);
+  showNotice(
+    ok ? tCtx().copiedMilestoneToast(workItem) : tCtx().copyFailedToast,
+    ok ? 'success' : 'warning',
+  );
+}
+
+export async function copyProjectPlainTextAction(project: string): Promise<void> {
+  const { tasks, showNotice } = useTaskStore.getState();
+  const locale = useLocaleStore.getState().locale;
+  const milestoneSkills = useMilestoneSkillStore.getState().items;
+  const normProject = project.trim().toLowerCase();
+  const matching = tasks.filter(
+    (t) => !t.parentId && (t.project ?? '').trim().toLowerCase() === normProject,
+  );
+  const { bundle } = collectShareTaskBundle(matching, tasks);
+  const text = formatSharePlainText(
+    { title: project, tasks: bundle, milestoneSkills },
+    { includeSubtasks: true, includeDetails: true, locale },
+  );
+  const ok = await copyTextToClipboard(text);
+  showNotice(
+    ok ? tCtx().copiedProjectToast(project) : tCtx().copyFailedToast,
+    ok ? 'success' : 'warning',
+  );
+}
+
+export function openShareModalForTask(task: ScheduleTask): void {
+  const { tasks } = useTaskStore.getState();
+  const milestoneSkills = useMilestoneSkillStore.getState().items;
+  const { bundle } = collectShareTaskBundle([task], tasks);
+  const scope = [task.project, task.workItem].filter(Boolean).join(' · ');
+  useShareModalStore.getState().openShare({
+    title: task.title,
+    subtitle: scope || undefined,
+    tasks: bundle,
+    milestoneSkills,
+  });
+}
+
+export function openShareModalForTasks(taskIds: readonly string[]): void {
+  const { tasks } = useTaskStore.getState();
+  const locale = useLocaleStore.getState().locale;
+  const idSet = new Set(taskIds);
+  const selected = tasks.filter((t) => idSet.has(t.id));
+  if (selected.length === 0) return;
+  const milestoneSkills = useMilestoneSkillStore.getState().items;
+  const { roots, bundle } = collectShareTaskBundle(selected, tasks);
+  const title =
+    roots.length === 1 && roots[0]
+      ? roots[0].title
+      : locale === 'en'
+        ? `Selected ${roots.length} tasks`
+        : locale === 'ja'
+          ? `選択中の ${roots.length} 件のタスク`
+          : `任务进展（${roots.length} 项）`;
+  useShareModalStore.getState().openShare({
+    title,
+    tasks: bundle,
+    milestoneSkills,
+  });
+}
+
+export function openShareModalForMilestone(project: string | undefined, workItem: string): void {
+  const { tasks } = useTaskStore.getState();
+  const milestoneSkills = useMilestoneSkillStore.getState().items;
+  const normProject = normalizeProjectName(project)?.toLowerCase();
+  const normWorkItem = workItem.trim().toLowerCase();
+  const matching = tasks.filter((task) => {
+    if (task.parentId) return false;
+    if ((task.workItem ?? '').trim().toLowerCase() !== normWorkItem) return false;
+    if (normProject && (task.project ?? '').trim().toLowerCase() !== normProject) return false;
+    return true;
+  });
+  const { bundle } = collectShareTaskBundle(matching, tasks);
+  useShareModalStore.getState().openShare({
+    title: project ? `${project} · ${workItem}` : workItem,
+    tasks: bundle,
+    milestoneSkills,
+  });
+}
+
+export function openShareModalForProject(project: string): void {
+  const { tasks } = useTaskStore.getState();
+  const milestoneSkills = useMilestoneSkillStore.getState().items;
+  const normProject = project.trim().toLowerCase();
+  const matching = tasks.filter(
+    (t) => !t.parentId && (t.project ?? '').trim().toLowerCase() === normProject,
+  );
+  const { bundle } = collectShareTaskBundle(matching, tasks);
+  useShareModalStore.getState().openShare({
+    title: project,
+    tasks: bundle,
+    milestoneSkills,
+  });
+}
+
 export async function copyTaskMarkdownAction(task: ScheduleTask): Promise<void> {
   const { tasks, showNotice } = useTaskStore.getState();
+  const locale = useLocaleStore.getState().locale;
   const milestoneSkills = useMilestoneSkillStore.getState().items;
-  const md = formatTaskAsMarkdown(task, tasks, {
-    milestoneSkills,
-    includeScope: true,
-    includeMilestoneSkills: true,
-  });
+  const { bundle } = collectShareTaskBundle([task], tasks);
+  const md = formatShareCleanMarkdown(
+    { title: task.title, tasks: bundle, milestoneSkills },
+    { includeSubtasks: true, includeDetails: true, locale },
+  );
   const ok = await copyTextToClipboard(md);
   showNotice(ok ? tCtx().copiedMarkdownToast : tCtx().copyFailedToast, ok ? 'success' : 'warning');
 }
@@ -43,14 +202,27 @@ export async function copyTaskIdAction(task: ScheduleTask): Promise<void> {
 
 export async function copyMultipleTasksMarkdownAction(taskIds: readonly string[]): Promise<void> {
   const { tasks, showNotice } = useTaskStore.getState();
+  const locale = useLocaleStore.getState().locale;
   const idSet = new Set(taskIds);
   const selected = tasks.filter((t) => idSet.has(t.id));
   if (selected.length === 0) return;
   const milestoneSkills = useMilestoneSkillStore.getState().items;
-  const md = formatTasksAsMarkdown(selected, tasks, milestoneSkills);
+  const { roots, bundle } = collectShareTaskBundle(selected, tasks);
+  const title =
+    roots.length === 1 && roots[0]
+      ? roots[0].title
+      : locale === 'en'
+        ? `Selected ${roots.length} tasks`
+        : locale === 'ja'
+          ? `選択中の ${roots.length} 件のタスク`
+          : `已选 ${roots.length} 项任务`;
+  const md = formatShareCleanMarkdown(
+    { title, tasks: bundle, milestoneSkills },
+    { includeSubtasks: true, includeDetails: true, locale },
+  );
   const ok = await copyTextToClipboard(md);
   showNotice(
-    ok ? tCtx().copiedSelectedToast(selected.length) : tCtx().copyFailedToast,
+    ok ? tCtx().copiedSelectedToast(roots.length) : tCtx().copyFailedToast,
     ok ? 'success' : 'warning',
   );
 }
@@ -60,6 +232,7 @@ export async function copyMilestoneMarkdownAction(
   workItem: string,
 ): Promise<void> {
   const { tasks, showNotice } = useTaskStore.getState();
+  const locale = useLocaleStore.getState().locale;
   const milestoneSkills = useMilestoneSkillStore.getState().items;
   const normProject = normalizeProjectName(project)?.toLowerCase();
   const normWorkItem = workItem.trim().toLowerCase();
@@ -69,13 +242,15 @@ export async function copyMilestoneMarkdownAction(
     if (normProject && (task.project ?? '').trim().toLowerCase() !== normProject) return false;
     return true;
   });
-  const md = formatMilestoneAsMarkdown({
-    project,
-    workItem,
-    tasks: matching,
-    allTasks: tasks,
-    milestoneSkills,
-  });
+  const { bundle } = collectShareTaskBundle(matching, tasks);
+  const md = formatShareCleanMarkdown(
+    {
+      title: project ? `${project} · ${workItem}` : workItem,
+      tasks: bundle,
+      milestoneSkills,
+    },
+    { includeSubtasks: true, includeDetails: true, locale },
+  );
   const ok = await copyTextToClipboard(md);
   showNotice(
     ok ? tCtx().copiedMilestoneToast(workItem) : tCtx().copyFailedToast,
@@ -85,17 +260,21 @@ export async function copyMilestoneMarkdownAction(
 
 export async function copyProjectMarkdownAction(project: string): Promise<void> {
   const { tasks, showNotice } = useTaskStore.getState();
+  const locale = useLocaleStore.getState().locale;
   const milestoneSkills = useMilestoneSkillStore.getState().items;
-  const directLabel = getMessages(useLocaleStore.getState().locale).workItems.directSection;
   const normProject = project.trim().toLowerCase();
-  const matching = tasks.filter((t) => (t.project ?? '').trim().toLowerCase() === normProject);
-  const md = formatProjectAsMarkdown({
-    project,
-    tasks: matching,
-    allTasks: tasks,
-    milestoneSkills,
-    directSectionLabel: directLabel,
-  });
+  const matching = tasks.filter(
+    (t) => !t.parentId && (t.project ?? '').trim().toLowerCase() === normProject,
+  );
+  const { bundle } = collectShareTaskBundle(matching, tasks);
+  const md = formatShareCleanMarkdown(
+    {
+      title: project,
+      tasks: bundle,
+      milestoneSkills,
+    },
+    { includeSubtasks: true, includeDetails: true, locale },
+  );
   const ok = await copyTextToClipboard(md);
   showNotice(
     ok ? tCtx().copiedProjectToast(project) : tCtx().copyFailedToast,

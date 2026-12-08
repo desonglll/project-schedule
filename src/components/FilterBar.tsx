@@ -1,8 +1,9 @@
 import { CalendarClock, Kanban, Layers, ListChecks, Search, X } from 'lucide-react';
 import type { RefObject } from 'react';
-import type { TaskFilter } from '@/domain/task';
+import type { ScheduleTask, TaskFilter } from '@/domain/task';
 import { useI18n } from '@/i18n/useI18n';
 import type { TaskViewMode } from '@/store/useProjectStore';
+import { QuickShareMenu } from './QuickShareMenu';
 
 export type FilterCounts = Record<TaskFilter, number>;
 
@@ -12,6 +13,8 @@ interface FilterBarProps {
   viewMode: TaskViewMode;
   selectionMode: boolean;
   searchQuery: string;
+  scopedTasks: readonly ScheduleTask[];
+  scopeLabel?: string;
   searchInputRef?: RefObject<HTMLInputElement | null>;
   onFilterChange: (filter: TaskFilter) => void;
   onViewModeChange: (mode: TaskViewMode) => void;
@@ -27,6 +30,8 @@ export function FilterBar({
   viewMode,
   selectionMode,
   searchQuery,
+  scopedTasks,
+  scopeLabel,
   searchInputRef,
   onFilterChange,
   onViewModeChange,
@@ -80,6 +85,8 @@ export function FilterBar({
       </div>
 
       <div className="flex min-w-0 flex-1 flex-wrap items-center justify-end gap-1.5">
+        <QuickShareMenu scopedTasks={scopedTasks} scopeLabel={scopeLabel} />
+
         <button
           type="button"
           aria-pressed={selectionMode}

@@ -2,7 +2,10 @@ import { existsSync, type FSWatcher, watch } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import path from 'node:path';
+import type { ShareSnapshotPayload } from '../domain/shareFormat.ts';
 import {
+  type MilestoneSkillConfig,
+  normalizeMilestoneSkillConfig,
   normalizeSkillMode,
   normalizeSkillRefList,
   normalizeSkillRules,
@@ -225,6 +228,51 @@ function parseCreateTaskBody(input: unknown): CreateTaskServiceInput {
     skillRules:
       typeof obj.skillRules === 'string' ? normalizeSkillRules(obj.skillRules) : undefined,
     skillMode: normalizeSkillMode(obj.skillMode),
+  };
+}
+
+function parseCreateShareBody(input: unknown): Omit<ShareSnapshotPayload, 'id'> {
+  const obj = expectRecord(input);
+  const title = typeof obj.title === 'string' ? obj.title.trim() : '';
+  if (!title) {
+    throw new ServiceError('VALIDATION_ERROR', 'Share title is required', 400);
+  }
+  const tasksRes = parseScheduleTaskArray(obj.tasks);
+  if (!tasksRes.ok) {
+    throw new ServiceError('VALIDATION_ERROR', tasksRes.error, 400);
+  }
+  if (tasksRes.data.length === 0) {
+    throw new ServiceError('VALIDATION_ERROR', 'At least one task is required to share', 400);
+  }
+  if (tasksRes.data.length > 500) {
+    throw new ServiceError('VALIDATION_ERROR', 'Share snapshot supports up to 500 tasks', 400);
+  }
+  let milestoneSkills: MilestoneSkillConfig[] | undefined;
+  if (Array.isArray(obj.milestoneSkills)) {
+    milestoneSkills = obj.milestoneSkills
+      .map((entry) => normalizeMilestoneSkillConfig(entry))
+      .filter((entry): entry is MilestoneSkillConfig => entry !== null);
+  }
+  const rawOptions = isRecordObj(obj.options) ? obj.options : undefined;
+  const options = rawOptions
+    ? {
+        includeSubtasks:
+          typeof rawOptions.includeSubtasks === 'boolean' ? rawOptions.includeSubtasks : true,
+        includeDetails:
+          typeof rawOptions.includeDetails === 'boolean' ? rawOptions.includeDetails : true,
+        includeSkills:
+          typeof rawOptions.includeSkills === 'boolean' ? rawOptions.includeSkills : false,
+      }
+    : undefined;
+  return {
+    title: title.slice(0, 160),
+    ...(typeof obj.subtitle === 'string' && obj.subtitle.trim()
+      ? { subtitle: obj.subtitle.trim().slice(0, 240) }
+      : {}),
+    createdAt: new Date().toISOString(),
+    tasks: tasksRes.data,
+    ...(milestoneSkills && milestoneSkills.length > 0 ? { milestoneSkills } : {}),
+    ...(options ? { options } : {}),
   };
 }
 
@@ -820,6 +868,28 @@ export function createScheduleServer(
         return;
       }
 
+      // Public read-only share endpoint (no authentication required for recipients)
+      const publicShareMatch = /^\/api\/v1\/shares\/([a-zA-Z0-9_-]{6,64})$/.exec(pathname);
+      if (method === 'GET' && publicShareMatch) {
+        const shareId = publicShareMatch[1] ?? '';
+        const share = sqliteStore ? sqliteStore.getShare(shareId) : await store.getShare(shareId);
+        if (!share) {
+          reply(404, {
+            error: { code: 'SHARE_NOT_FOUND', message: `Share snapshot not found: ${shareId}` },
+          });
+          return;
+        }
+        reply(200, { share });
+        return;
+      }
+
+      // Public SPA static asset fallback before auth check so `/s/<shareId>` loads without login
+      if (method === 'GET' && !pathname.startsWith('/api/')) {
+        if (await tryServeWebAsset(webDir, pathname, res)) {
+          return;
+        }
+      }
+
       // Resolve scoped service & attachment store (per-user SQLite when auth enabled, else local file)
       const rawSource = String(req.headers['x-schedule-source'] ?? '').toLowerCase();
       const revisionSource: RevisionSource =
@@ -1100,6 +1170,19 @@ export function createScheduleServer(
           reply(201, { task });
           return;
         }
+      }
+
+      if (method === 'POST' && pathname === '/api/v1/shares') {
+        const body = parseCreateShareBody(await readJsonBody(req));
+        const share =
+          sqliteStore && reqAuthUser
+            ? sqliteStore.createShare(reqAuthUser.id, {
+                ...body,
+                author: reqAuthUser.username,
+              })
+            : await store.createShare(body);
+        reply(201, { share, urlPath: `/s/${share.id}` });
+        return;
       }
 
       if (pathname === '/api/v1/milestones/skills') {

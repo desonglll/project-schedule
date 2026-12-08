@@ -1,0 +1,204 @@
+import { CheckCircle2, Circle, Copy, Share2, Sparkles } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { formatLocalIsoDate } from '@/domain/deadline';
+import {
+  type CopyRangePreset,
+  collectShareTaskBundle,
+  formatSharePlainText,
+  selectTasksByCopyPreset,
+} from '@/domain/shareFormat';
+import type { ScheduleTask } from '@/domain/task';
+import { useI18n } from '@/i18n/useI18n';
+import { useMilestoneSkillStore } from '@/store/useMilestoneSkillStore';
+import { useShareModalStore } from '@/store/useShareModalStore';
+import { useTaskStore } from '@/store/useTaskStore';
+import { copyTextToClipboard } from '@/utils/clipboard';
+
+interface QuickShareMenuProps {
+  scopedTasks: readonly ScheduleTask[];
+  scopeLabel?: string;
+}
+
+export function QuickShareMenu({ scopedTasks, scopeLabel }: QuickShareMenuProps) {
+  const { t, locale } = useI18n();
+  const allTasks = useTaskStore((state) => state.tasks);
+  const showNotice = useTaskStore((state) => state.showNotice);
+  const milestoneSkills = useMilestoneSkillStore((state) => state.items);
+  const openShare = useShareModalStore((state) => state.openShare);
+
+  const [open, setOpen] = useState(false);
+  const containerRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const handleOutside = (event: MouseEvent) => {
+      if (containerRef.current?.contains(event.target as Node)) return;
+      setOpen(false);
+    };
+    const handleEsc = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setOpen(false);
+    };
+    window.addEventListener('mousedown', handleOutside);
+    window.addEventListener('keydown', handleEsc);
+    return () => {
+      window.removeEventListener('mousedown', handleOutside);
+      window.removeEventListener('keydown', handleEsc);
+    };
+  }, [open]);
+
+  const presetCounts = useMemo(() => {
+    const now = new Date();
+    return {
+      today_done: selectTasksByCopyPreset(scopedTasks, 'today_done', now).length,
+      today_active: selectTasksByCopyPreset(scopedTasks, 'today_active', now).length,
+      today_all: selectTasksByCopyPreset(scopedTasks, 'today_all', now).length,
+      schedule_done: selectTasksByCopyPreset(scopedTasks, 'schedule_done', now).length,
+      schedule_active: selectTasksByCopyPreset(scopedTasks, 'schedule_active', now).length,
+    };
+  }, [scopedTasks]);
+
+  const buildPresetTitle = (preset: CopyRangePreset, label: string): string => {
+    const dateTag = formatLocalIsoDate(new Date());
+    const prefix = scopeLabel ? `${scopeLabel} · ` : '';
+    const suffix = preset.startsWith('today_') ? ` (${dateTag})` : '';
+    return `${prefix}${label}${suffix}`;
+  };
+
+  const handleQuickCopy = async (preset: CopyRangePreset, label: string) => {
+    const now = new Date();
+    const roots = selectTasksByCopyPreset(scopedTasks, preset, now);
+    if (roots.length === 0) {
+      showNotice(t.share.emptyPresetToast, 'warning');
+      setOpen(false);
+      return;
+    }
+    const { bundle } = collectShareTaskBundle(roots, allTasks);
+    const title = buildPresetTitle(preset, label);
+    const text = formatSharePlainText(
+      { title, tasks: bundle, milestoneSkills },
+      { includeSubtasks: true, includeDetails: true, locale },
+      now,
+    );
+    const ok = await copyTextToClipboard(text);
+    showNotice(
+      ok ? t.contextMenu.copiedSelectedToast(roots.length) : t.contextMenu.copyFailedToast,
+      ok ? 'success' : 'warning',
+    );
+    setOpen(false);
+  };
+
+  const handleOpenPresetShare = (preset: CopyRangePreset, label: string) => {
+    const now = new Date();
+    const roots = selectTasksByCopyPreset(scopedTasks, preset, now);
+    if (roots.length === 0) {
+      showNotice(t.share.emptyPresetToast, 'warning');
+      setOpen(false);
+      return;
+    }
+    const { bundle } = collectShareTaskBundle(roots, allTasks);
+    openShare({
+      title: buildPresetTitle(preset, label),
+      tasks: bundle,
+      milestoneSkills,
+    });
+    setOpen(false);
+  };
+
+  const todayRows: Array<{ preset: CopyRangePreset; label: string; doneTone?: boolean }> = [
+    { preset: 'today_done', label: t.share.todayDone, doneTone: true },
+    { preset: 'today_active', label: t.share.todayActive },
+    { preset: 'today_all', label: t.share.todayAll },
+  ];
+
+  const scheduleRows: Array<{ preset: CopyRangePreset; label: string; doneTone?: boolean }> = [
+    { preset: 'schedule_done', label: t.share.scheduleDone, doneTone: true },
+    { preset: 'schedule_active', label: t.share.scheduleActive },
+  ];
+
+  const renderRow = (row: { preset: CopyRangePreset; label: string; doneTone?: boolean }) => {
+    const count = presetCounts[row.preset];
+    return (
+      <div
+        key={row.preset}
+        className="flex items-center justify-between gap-1 rounded-[var(--radius-control)] px-2 py-1 text-[12px] transition-colors hover:bg-surface-hover"
+      >
+        <button
+          type="button"
+          onClick={() => void handleQuickCopy(row.preset, row.label)}
+          className="flex min-w-0 flex-1 items-center gap-2 text-left text-ink-primary"
+        >
+          {row.doneTone ? (
+            <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-done-fg" />
+          ) : (
+            <Circle className="h-3.5 w-3.5 shrink-0 text-ink-muted" />
+          )}
+          <span className="truncate">{row.label}</span>
+          <span className="shrink-0 rounded-full bg-surface-subtle px-1.5 py-px text-[10.5px] font-medium tabular-nums text-ink-muted">
+            {count}
+          </span>
+        </button>
+
+        <div className="flex shrink-0 items-center gap-0.5">
+          <button
+            type="button"
+            onClick={() => void handleQuickCopy(row.preset, row.label)}
+            title={t.share.copyTextButton}
+            aria-label={`${t.share.copyTextButton}: ${row.label}`}
+            className="inline-flex h-6 w-6 items-center justify-center rounded-[6px] text-ink-muted transition-colors hover:bg-surface hover:text-ink-primary"
+          >
+            <Copy className="h-3 w-3" />
+          </button>
+          <button
+            type="button"
+            onClick={() => handleOpenPresetShare(row.preset, row.label)}
+            title={t.share.openSharePanel}
+            aria-label={`${t.share.openSharePanel}: ${row.label}`}
+            className="inline-flex h-6 w-6 items-center justify-center rounded-[6px] text-ink-muted transition-colors hover:bg-surface hover:text-ink-primary"
+          >
+            <Share2 className="h-3 w-3" />
+          </button>
+        </div>
+      </div>
+    );
+  };
+
+  return (
+    <div className="relative shrink-0" ref={containerRef}>
+      <button
+        type="button"
+        onClick={() => setOpen((prev) => !prev)}
+        aria-expanded={open}
+        aria-haspopup="menu"
+        title={t.share.quickMenuTitle}
+        aria-label={t.share.quickMenuAria}
+        className={`inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-[var(--radius-control)] border transition-colors ${
+          open
+            ? 'border-ink-primary bg-ink-primary text-canvas'
+            : 'border-line bg-surface text-ink-secondary hover:border-line-strong hover:text-ink-primary'
+        }`}
+      >
+        <Share2 className="h-3.5 w-3.5" />
+      </button>
+
+      {open && (
+        <div
+          role="menu"
+          className="surface-floating animate-popover-enter absolute right-0 top-10 z-50 w-[264px] max-w-[calc(100vw-24px)] rounded-[var(--radius-card)] border border-line p-2 shadow-[var(--shadow-floating)]"
+        >
+          <div className="mb-1.5 flex items-center justify-between px-2 pt-0.5 text-[11px] font-semibold text-ink-muted">
+            <span>{t.share.todaySection}</span>
+            <Sparkles className="h-3 w-3 opacity-60" />
+          </div>
+          <div className="space-y-0.5">{todayRows.map(renderRow)}</div>
+
+          <div className="my-1.5 border-t border-line/70" />
+
+          <div className="mb-1 px-2 text-[11px] font-semibold text-ink-muted">
+            {t.share.scheduleSection}
+          </div>
+          <div className="space-y-0.5">{scheduleRows.map(renderRow)}</div>
+        </div>
+      )}
+    </div>
+  );
+}

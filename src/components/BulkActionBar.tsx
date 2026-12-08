@@ -1,4 +1,4 @@
-import { Check, Copy, CopyPlus, FolderInput, Layers, Plus, X } from 'lucide-react';
+import { Check, Copy, CopyPlus, FolderInput, Layers, Plus, Share2, X } from 'lucide-react';
 import { type FormEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
@@ -21,6 +21,7 @@ interface BulkActionBarProps {
   onBulkMove: (patch: UpdateTaskPatch) => void;
   onBulkCopy: () => void;
   onBulkDuplicate: () => void;
+  onBulkShare: () => void;
   onExit: () => void;
 }
 
@@ -38,6 +39,7 @@ export function BulkActionBar({
   onBulkMove,
   onBulkCopy,
   onBulkDuplicate,
+  onBulkShare,
   onExit,
 }: BulkActionBarProps) {
   const { t } = useI18n();
@@ -230,8 +232,19 @@ export function BulkActionBar({
         <button
           type="button"
           disabled={selectedCount === 0}
+          onClick={onBulkShare}
+          title={t.contextMenu.shareSelected(selectedCount)}
+          className="inline-flex h-7 shrink-0 items-center gap-1 whitespace-nowrap rounded-[var(--radius-pill)] border border-line bg-surface px-2.5 text-[var(--text-micro)] font-medium text-ink-primary transition-colors hover:border-line-strong hover:bg-surface-hover disabled:opacity-35"
+        >
+          <Share2 className="h-3.5 w-3.5 shrink-0" />
+          <span>{t.contextMenu.bulkShareButton}</span>
+        </button>
+
+        <button
+          type="button"
+          disabled={selectedCount === 0}
           onClick={onBulkCopy}
-          title={t.contextMenu.copySelectedMarkdown(selectedCount)}
+          title={t.contextMenu.copySelectedPlainText(selectedCount)}
           className="inline-flex h-7 shrink-0 items-center gap-1 whitespace-nowrap rounded-[var(--radius-pill)] border border-line bg-surface px-2.5 text-[var(--text-micro)] font-medium text-ink-secondary transition-colors hover:border-line-strong hover:text-ink-primary disabled:opacity-35"
         >
           <Copy className="h-3.5 w-3.5 shrink-0" />
