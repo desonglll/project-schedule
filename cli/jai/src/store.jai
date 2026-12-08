@@ -191,6 +191,12 @@ append_task_json :: (sb: *String_Builder, t: Schedule_Task, indent: string) {
         append(sb, ",\n");
     }
 
+    if t.has_work_item && trim(t.work_item).count > 0 {
+        print_to_builder(sb, "%  \"workItem\": ", indent);
+        json_append_escaped_string(sb, trim(t.work_item));
+        append(sb, ",\n");
+    }
+
     if t.has_details && t.details.count > 0 {
         print_to_builder(sb, "%  \"details\": ", indent);
         json_append_escaped_string(sb, t.details);
@@ -286,6 +292,12 @@ parse_task_from_json :: (v: *Json_Value, now_ms: s64, tz_offset_min: s64) -> Sch
     if proj_ok && trim(proj).count > 0 {
         t.has_project = true;
         t.project = trim(proj);
+    }
+
+    wi, wi_ok := json_get_string(v, "workItem");
+    if wi_ok && trim(wi).count > 0 {
+        t.has_work_item = true;
+        t.work_item = trim(wi);
     }
 
     det := json_get(v, "details");

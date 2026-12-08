@@ -37,6 +37,7 @@ function parseCreateTaskBody(input: unknown): {
   status?: ActiveTaskStatus;
   jumpToFront?: boolean;
   project?: string;
+  workItem?: string;
   details?: string;
   subtasks?: TaskSubtask[];
   attachments?: TaskAttachment[];
@@ -56,6 +57,9 @@ function parseCreateTaskBody(input: unknown): {
   }
   if (obj.project !== undefined && obj.project !== null && typeof obj.project !== 'string') {
     throw new ServiceError('VALIDATION_ERROR', 'project must be a string', 400);
+  }
+  if (obj.workItem !== undefined && obj.workItem !== null && typeof obj.workItem !== 'string') {
+    throw new ServiceError('VALIDATION_ERROR', 'workItem must be a string', 400);
   }
   if (obj.details !== undefined && typeof obj.details !== 'string') {
     throw new ServiceError('VALIDATION_ERROR', 'details 必须是字符串', 400);
@@ -82,6 +86,7 @@ function parseCreateTaskBody(input: unknown): {
     status: obj.status,
     jumpToFront: obj.jumpToFront,
     project: typeof obj.project === 'string' ? obj.project : undefined,
+    workItem: typeof obj.workItem === 'string' ? obj.workItem : undefined,
     details: obj.details,
     subtasks,
     attachments,
@@ -93,6 +98,7 @@ function parseUpdateTaskBody(input: unknown): {
   deadline?: string;
   status?: TaskStatus;
   project?: string | null;
+  workItem?: string | null;
   details?: string;
   subtasks?: TaskSubtask[];
   attachments?: TaskAttachment[];
@@ -109,6 +115,9 @@ function parseUpdateTaskBody(input: unknown): {
   }
   if (obj.project !== undefined && obj.project !== null && typeof obj.project !== 'string') {
     throw new ServiceError('VALIDATION_ERROR', 'project must be a string or null', 400);
+  }
+  if (obj.workItem !== undefined && obj.workItem !== null && typeof obj.workItem !== 'string') {
+    throw new ServiceError('VALIDATION_ERROR', 'workItem must be a string or null', 400);
   }
   if (obj.details !== undefined && typeof obj.details !== 'string') {
     throw new ServiceError('VALIDATION_ERROR', 'details 必须是字符串', 400);
@@ -134,13 +143,14 @@ function parseUpdateTaskBody(input: unknown): {
     obj.deadline === undefined &&
     obj.status === undefined &&
     obj.project === undefined &&
+    obj.workItem === undefined &&
     obj.details === undefined &&
     subtasks === undefined &&
     attachments === undefined
   ) {
     throw new ServiceError(
       'VALIDATION_ERROR',
-      'At least one field to update is required (title / deadline / status / project / details / subtasks / attachments)',
+      'At least one field to update is required (title / deadline / status / project / workItem / details / subtasks / attachments)',
       400,
     );
   }
@@ -149,6 +159,7 @@ function parseUpdateTaskBody(input: unknown): {
     deadline: obj.deadline as string | undefined,
     status: obj.status as TaskStatus | undefined,
     project: obj.project as string | null | undefined,
+    workItem: obj.workItem as string | null | undefined,
     details: obj.details as string | undefined,
     subtasks,
     attachments,
@@ -592,11 +603,13 @@ export function createScheduleServer(
             queuedParam === 'true' ? true : queuedParam === 'false' ? false : undefined;
           const q = url.searchParams.get('q') ?? undefined;
           const project = url.searchParams.get('project') ?? undefined;
+          const workItem = url.searchParams.get('workItem') ?? undefined;
           const tasks = await reqService.listTasks({
             filter: filter ?? undefined,
             status: status ?? undefined,
             queued,
             project,
+            workItem,
             q,
           });
           reply(200, { tasks, count: tasks.length, dataFile: reqFilePath });

@@ -118,6 +118,8 @@ interface TaskStoreState {
   importTasksMarkdown: (rawMarkdown: string, mode?: 'append' | 'replace') => number;
   renameProjectInTasks: (oldName: string, newName: string) => void;
   clearProjectFromTasks: (name: string) => void;
+  renameWorkItemInTasks: (project: string | null, oldName: string, newName: string) => void;
+  clearWorkItemFromTasks: (project: string | null, name: string) => void;
   resetToStarterTasks: () => void;
   undoLastAction: () => void;
   dismissToast: () => void;
@@ -684,6 +686,51 @@ export const useTaskStore = create<TaskStoreState>((set, get) => ({
         changed = true;
         const copy = { ...task, updatedAt: nowIso };
         delete copy.project;
+        return copy;
+      }
+      return task;
+    });
+    if (!changed) return;
+    const lastSavedAt = persistAndStamp(nextTasks, get().filter);
+    set({ tasks: nextTasks, lastSavedAt, undoSnapshot: prevTasks });
+  },
+
+  renameWorkItemInTasks: (project, oldName, newName) => {
+    const oldLower = oldName.trim().toLowerCase();
+    const nextName = newName.trim();
+    if (!oldLower || !nextName) return;
+    const projectLower = project?.trim().toLowerCase() ?? null;
+    const prevTasks = get().tasks;
+    const nowIso = new Date().toISOString();
+    let changed = false;
+    const nextTasks = prevTasks.map((task) => {
+      const matchesProject =
+        projectLower === null || (task.project ?? '').trim().toLowerCase() === projectLower;
+      if (matchesProject && (task.workItem ?? '').trim().toLowerCase() === oldLower) {
+        changed = true;
+        return { ...task, workItem: nextName, updatedAt: nowIso };
+      }
+      return task;
+    });
+    if (!changed) return;
+    const lastSavedAt = persistAndStamp(nextTasks, get().filter);
+    set({ tasks: nextTasks, lastSavedAt, undoSnapshot: prevTasks });
+  },
+
+  clearWorkItemFromTasks: (project, name) => {
+    const targetLower = name.trim().toLowerCase();
+    if (!targetLower) return;
+    const projectLower = project?.trim().toLowerCase() ?? null;
+    const prevTasks = get().tasks;
+    const nowIso = new Date().toISOString();
+    let changed = false;
+    const nextTasks = prevTasks.map((task) => {
+      const matchesProject =
+        projectLower === null || (task.project ?? '').trim().toLowerCase() === projectLower;
+      if (matchesProject && (task.workItem ?? '').trim().toLowerCase() === targetLower) {
+        changed = true;
+        const copy = { ...task, updatedAt: nowIso };
+        delete copy.workItem;
         return copy;
       }
       return task;

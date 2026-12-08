@@ -5,7 +5,9 @@ import {
   isValidIsoDate,
   normalizeDeadlineInput,
 } from '@/domain/deadline';
+import { summarizeWorkItems } from '@/domain/project';
 import { applyTaskPatch, createScheduleTask, transitionTaskStatus } from '@/domain/task';
+import { computeTaskDiff } from '@/domain/taskHistory';
 
 describe('deadline & task domain rules', () => {
   it('validates ISO calendar dates and normalizes flexible deadline inputs', () => {
@@ -94,5 +96,36 @@ describe('deadline & task domain rules', () => {
     );
     expect(patched.title).toBe('优化数据库复合索引');
     expect(extractLocalDateTimeParts(patched.deadline).timeLabel).toBe('16:00');
+  });
+
+  it('supports optional parent workItem under project groups and tracks diff', () => {
+    const now = new Date(2026, 11, 7, 13, 0, 0);
+    const t1 = createScheduleTask(
+      { title: '实现登录接口', project: 'MinuteX', workItem: '登录体系' },
+      now,
+      'w-1',
+    );
+    const t2 = createScheduleTask(
+      { title: '补全登录单测', project: 'MinuteX', workItem: '登录体系' },
+      now,
+      'w-2',
+    );
+    const t3 = createScheduleTask({ title: '直接挂在项目下', project: 'MinuteX' }, now, 'w-3');
+
+    expect(t1.project).toBe('MinuteX');
+    expect(t1.workItem).toBe('登录体系');
+    expect(t3.workItem).toBeUndefined();
+
+    const t2Done = transitionTaskStatus(t2, 'done', now.toISOString());
+    const summaries = summarizeWorkItems([t1, t2Done, t3], 'MinuteX');
+    expect(summaries).toEqual([{ name: '登录体系', total: 2, active: 1, done: 1 }]);
+
+    const cleared = applyTaskPatch(t1, { workItem: null }, now);
+    expect(cleared.workItem).toBeUndefined();
+    const diff = computeTaskDiff([t1], [cleared]);
+    expect(diff.modified).toBe(1);
+    expect(diff.entries[0]?.fields).toEqual([
+      { field: 'workItem', before: '登录体系', after: 'none' },
+    ]);
   });
 });

@@ -8,6 +8,7 @@ import { SyncHistoryModal } from '@/components/SyncHistoryModal';
 import { TaskComposer } from '@/components/TaskComposer';
 import { TaskList } from '@/components/TaskList';
 import { ToastBar } from '@/components/ToastBar';
+import { WorkItemGroupList } from '@/components/WorkItemGroupList';
 import { normalizeProjectName, UNASSIGNED_PROJECT_FILTER } from '@/domain/project';
 import { partitionScheduleTasks } from '@/domain/scheduleSort';
 import { isTaskCompleted, type ScheduleTask } from '@/domain/task';
@@ -55,8 +56,12 @@ export function App() {
   const importTasksMarkdown = useTaskStore((state) => state.importTasksMarkdown);
   const renameProjectInTasks = useTaskStore((state) => state.renameProjectInTasks);
   const clearProjectFromTasks = useTaskStore((state) => state.clearProjectFromTasks);
+  const renameWorkItemInTasks = useTaskStore((state) => state.renameWorkItemInTasks);
+  const clearWorkItemFromTasks = useTaskStore((state) => state.clearWorkItemFromTasks);
   const resetToStarterTasks = useTaskStore((state) => state.resetToStarterTasks);
   const selectedProject = useProjectStore((state) => state.selectedProject);
+  const viewMode = useProjectStore((state) => state.viewMode);
+  const setViewMode = useProjectStore((state) => state.setViewMode);
   const undoLastAction = useTaskStore((state) => state.undoLastAction);
   const dismissToast = useTaskStore((state) => state.dismissToast);
   const showNotice = useTaskStore((state) => state.showNotice);
@@ -258,6 +263,7 @@ export function App() {
               ? selectedProject
               : undefined
           }
+          showWorkItemPicker={viewMode === 'grouped'}
           inputRef={composerInputRef}
           onAddTask={addTask}
         />
@@ -265,36 +271,65 @@ export function App() {
         <FilterBar
           filter={filter}
           counts={filterCounts}
+          viewMode={viewMode}
           searchQuery={searchQuery}
           searchInputRef={searchInputRef}
           onFilterChange={setFilter}
+          onViewModeChange={setViewMode}
           onSearchChange={setSearchQuery}
         />
 
-        <TaskList
-          tasks={projectScopedTasks}
-          now={now}
-          filter={filter}
-          searchQuery={searchQuery}
-          highlightedTaskId={highlightedTaskId}
-          highlightSeq={highlightSeq}
-          selectedTaskId={selectedTaskId}
-          expandedTaskId={expandedTaskId}
-          renameRequest={renameRequest}
-          completedExpanded={completedExpanded}
-          onToggleCompletedExpanded={() => setCompletedExpanded((prev) => !prev)}
-          onSelectTask={setSelectedTaskId}
-          onToggleExpand={handleToggleExpand}
-          onToggleComplete={toggleComplete}
-          onSetStatus={setTaskStatus}
-          onUpdateTask={updateTask}
-          onDeleteTask={deleteTask}
-          onJumpToFront={jumpToFront}
-          onReleaseFromQueue={releaseFromQueue}
-          onMoveInQueue={moveInQueue}
-          onReorderByDrop={reorderByDrop}
-          onClearCompleted={clearCompleted}
-        />
+        {viewMode === 'grouped' ? (
+          <WorkItemGroupList
+            tasks={projectScopedTasks}
+            now={now}
+            filter={filter}
+            searchQuery={searchQuery}
+            selectedProject={selectedProject}
+            highlightedTaskId={highlightedTaskId}
+            highlightSeq={highlightSeq}
+            selectedTaskId={selectedTaskId}
+            expandedTaskId={expandedTaskId}
+            renameRequest={renameRequest}
+            onSelectTask={setSelectedTaskId}
+            onToggleExpand={handleToggleExpand}
+            onToggleComplete={toggleComplete}
+            onSetStatus={setTaskStatus}
+            onUpdateTask={updateTask}
+            onDeleteTask={deleteTask}
+            onJumpToFront={jumpToFront}
+            onReleaseFromQueue={releaseFromQueue}
+            onMoveInQueue={moveInQueue}
+            onAddTask={addTask}
+            onRenameWorkItem={renameWorkItemInTasks}
+            onClearWorkItem={clearWorkItemFromTasks}
+          />
+        ) : (
+          <TaskList
+            tasks={projectScopedTasks}
+            now={now}
+            filter={filter}
+            searchQuery={searchQuery}
+            highlightedTaskId={highlightedTaskId}
+            highlightSeq={highlightSeq}
+            selectedTaskId={selectedTaskId}
+            expandedTaskId={expandedTaskId}
+            renameRequest={renameRequest}
+            completedExpanded={completedExpanded}
+            onToggleCompletedExpanded={() => setCompletedExpanded((prev) => !prev)}
+            onSelectTask={setSelectedTaskId}
+            onToggleExpand={handleToggleExpand}
+            onToggleComplete={toggleComplete}
+            onSetStatus={setTaskStatus}
+            onUpdateTask={updateTask}
+            onDeleteTask={deleteTask}
+            onJumpToFront={jumpToFront}
+            onReleaseFromQueue={releaseFromQueue}
+            onMoveInQueue={moveInQueue}
+            onReorderByDrop={reorderByDrop}
+            onClearCompleted={clearCompleted}
+          />
+        )}
       </main>
 
       <ToastBar toast={toast} onUndo={undoLastAction} onDismiss={dismissToast} />

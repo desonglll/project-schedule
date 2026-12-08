@@ -75,6 +75,8 @@ export async function runCli(
         db: { type: 'string' },
         limit: { type: 'string', short: 'n' },
         project: { type: 'string', short: 'P' },
+        group: { type: 'string', short: 'G' },
+        'work-item': { type: 'string' },
         filter: { type: 'string' },
         status: { type: 'string' },
         queued: { type: 'boolean' },
@@ -298,6 +300,12 @@ export async function runCli(
           typeof values.status === 'string' ? (values.status as TaskStatus) : undefined;
         const queued = values.queued ? true : undefined;
         const project = typeof values.project === 'string' ? values.project : undefined;
+        const workItem =
+          typeof values.group === 'string'
+            ? values.group
+            : typeof values['work-item'] === 'string'
+              ? values['work-item']
+              : undefined;
         const q = typeof values.q === 'string' ? values.q : undefined;
 
         let tasks: ScheduleTask[];
@@ -307,6 +315,7 @@ export async function runCli(
           if (status) params.set('status', status);
           if (queued !== undefined) params.set('queued', String(queued));
           if (project) params.set('project', project);
+          if (workItem) params.set('workItem', workItem);
           if (q) params.set('q', q);
           const query = params.toString();
           const res = await callRemoteApi<{ tasks: ScheduleTask[] }>(
@@ -315,7 +324,7 @@ export async function runCli(
           );
           tasks = res.tasks;
         } else {
-          tasks = await service.listTasks({ filter, status, queued, project, q });
+          tasks = await service.listTasks({ filter, status, queued, project, workItem, q });
         }
         emit({ tasks, count: tasks.length }, formatTaskList(tasks));
         return 0;
@@ -349,16 +358,22 @@ export async function runCli(
         const status =
           typeof values.status === 'string' ? (values.status as 'todo' | 'in_progress') : undefined;
         const project = typeof values.project === 'string' ? values.project : undefined;
+        const workItem =
+          typeof values.group === 'string'
+            ? values.group
+            : typeof values['work-item'] === 'string'
+              ? values['work-item']
+              : undefined;
         const jumpToFront = Boolean(values.jump);
 
         const task = runtime.apiUrl
           ? (
               await callRemoteApi<{ task: ScheduleTask }>(runtime.apiUrl, '/api/v1/tasks', {
                 method: 'POST',
-                body: JSON.stringify({ title, deadline, status, project, jumpToFront }),
+                body: JSON.stringify({ title, deadline, status, project, workItem, jumpToFront }),
               })
             ).task
-          : await service.createTask({ title, deadline, status, project, jumpToFront });
+          : await service.createTask({ title, deadline, status, project, workItem, jumpToFront });
 
         emit({ task }, `Created: ${formatTaskLine(task)}`);
         return 0;
@@ -442,16 +457,30 @@ export async function runCli(
       case 'edit': {
         const id = requireArg(positionals[1], 'id');
         const hasProjectFlag = typeof values.project === 'string';
+        const rawWorkItem =
+          typeof values.group === 'string'
+            ? values.group
+            : typeof values['work-item'] === 'string'
+              ? values['work-item']
+              : undefined;
+        const hasWorkItemFlag = rawWorkItem !== undefined;
         const patch = {
           title: typeof values.title === 'string' ? values.title : undefined,
           deadline: typeof values.deadline === 'string' ? values.deadline : undefined,
           status: typeof values.status === 'string' ? (values.status as TaskStatus) : undefined,
           project: hasProjectFlag ? (values.project as string).trim() || null : undefined,
+          workItem: hasWorkItemFlag ? rawWorkItem.trim() || null : undefined,
         };
-        if (!patch.title && !patch.deadline && !patch.status && !hasProjectFlag) {
+        if (
+          !patch.title &&
+          !patch.deadline &&
+          !patch.status &&
+          !hasProjectFlag &&
+          !hasWorkItemFlag
+        ) {
           throw new ServiceError(
             'MISSING_ARGUMENT',
-            'Specify at least one of --title, --deadline, --status, or --project',
+            'Specify at least one of --title, --deadline, --status, --project, or --group',
             400,
           );
         }

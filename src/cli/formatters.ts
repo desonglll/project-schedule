@@ -14,8 +14,9 @@ export function formatTaskLine(task: ScheduleTask, now: Date = new Date()): stri
   const meta = describeDeadline(task.deadline, now, 'en');
   const shortId = task.id.length > 10 ? task.id.slice(0, 8) : task.id;
   const statusLabel = CLI_STATUS_LABELS[task.status];
-  const projectTag = task.project ? `[${task.project}] ` : '';
-  return `${checkbox}${queueTag} ${shortId} | ${meta.compactLabel} (${meta.relativeLabel}) | ${statusLabel} | ${projectTag}${task.title}`;
+  const scopeParts = [task.project, task.workItem].filter(Boolean);
+  const scopeTag = scopeParts.length > 0 ? `[${scopeParts.join(' / ')}] ` : '';
+  return `${checkbox}${queueTag} ${shortId} | ${meta.compactLabel} (${meta.relativeLabel}) | ${statusLabel} | ${scopeTag}${task.title}`;
 }
 
 export function formatTaskList(tasks: readonly ScheduleTask[], now: Date = new Date()): string {
@@ -48,12 +49,12 @@ Global options:
 
 Commands:
   list                   List tasks (sorted by priority queue first, then earliest deadline)
-                         Options: --filter all|active|in_progress|todo|done  --status <status>  --project, -P <name>  --queued  --q <query>
+                         Options: --filter all|active|in_progress|todo|done  --status <status>  --project, -P <name>  --group, -G <workItem>  --queued  --q <query>
   projects               List project groups and task counts
   add <title>            Create a task
-                         Options: --deadline <iso|+2h|+30m|+3d> (optional, default: today)  --project, -P <name>  --status todo|in_progress  --jump
+                         Options: --deadline <iso|+2h|+30m|+3d> (optional, default: today)  --project, -P <name>  --group, -G <workItem>  --status todo|in_progress  --jump
   get <id>               Show a single task (supports unique ID prefix)
-  edit <id>              Update a task (--title <text>  --deadline <when>  --status <status>  --project <name|"">)
+  edit <id>              Update a task (--title <text>  --deadline <when>  --status <status>  --project <name|"">  --group <name|"">)
   status <id> <status>   Set task status (todo | in_progress | done)
   done <id>              Mark a task as done
   reopen <id>            Reopen a completed task (restores previous active status)

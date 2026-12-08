@@ -5,25 +5,35 @@ import type { CreateTaskInput } from '@/domain/task';
 import { useI18n } from '@/i18n/useI18n';
 import { DeadlinePicker } from './DeadlinePicker';
 import { ProjectPicker } from './ProjectPicker';
+import { WorkItemPicker } from './WorkItemPicker';
 
 interface TaskComposerProps {
   now: Date;
   defaultProject?: string;
+  showWorkItemPicker?: boolean;
   inputRef?: RefObject<HTMLInputElement | null>;
   onAddTask: (input: CreateTaskInput) => void;
 }
 
-export function TaskComposer({ now, defaultProject, inputRef, onAddTask }: TaskComposerProps) {
+export function TaskComposer({
+  now,
+  defaultProject,
+  showWorkItemPicker = false,
+  inputRef,
+  onAddTask,
+}: TaskComposerProps) {
   const { t } = useI18n();
   const [title, setTitle] = useState('');
   const [deadline, setDeadline] = useState(() => formatLocalIsoDate(now));
   const [project, setProject] = useState<string | undefined>(defaultProject);
+  const [workItem, setWorkItem] = useState<string | undefined>(undefined);
   const [jumpToFront, setJumpToFront] = useState(false);
   const [focused, setFocused] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     setProject(defaultProject);
+    setWorkItem(undefined);
   }, [defaultProject]);
 
   const submitTask = (forceJump: boolean) => {
@@ -38,6 +48,7 @@ export function TaskComposer({ now, defaultProject, inputRef, onAddTask }: TaskC
         title: trimmed,
         deadline,
         project,
+        workItem,
         jumpToFront: forceJump || jumpToFront,
       });
       setTitle('');
@@ -100,7 +111,26 @@ export function TaskComposer({ now, defaultProject, inputRef, onAddTask }: TaskC
 
         <div className="flex flex-wrap items-center justify-between gap-1.5 border-t border-line/60 pt-2 sm:flex-nowrap sm:justify-end sm:border-t-0 sm:pt-0">
           <div className="flex min-w-0 flex-wrap items-center gap-1 sm:flex-nowrap">
-            <ProjectPicker value={project} onChange={setProject} align="right" size="composer" />
+            <ProjectPicker
+              value={project}
+              onChange={(nextProject) => {
+                setProject(nextProject);
+                if (nextProject?.toLowerCase() !== project?.toLowerCase()) {
+                  setWorkItem(undefined);
+                }
+              }}
+              align="right"
+              size="composer"
+            />
+            {(project || showWorkItemPicker || workItem) && (
+              <WorkItemPicker
+                project={project}
+                value={workItem}
+                onChange={setWorkItem}
+                align="right"
+                size="composer"
+              />
+            )}
             <DeadlinePicker
               value={deadline}
               now={now}

@@ -60,6 +60,11 @@
           "minLength": 1,
           "description": "Optional project group name."
         },
+        "workItem": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Optional parent work item / group name under a project."
+        },
         "details": {
           "type": "string",
           "description": "Optional rich task details stored in standard Markdown."

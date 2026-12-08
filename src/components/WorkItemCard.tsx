@@ -1,0 +1,172 @@
+import { ChevronRight, Layers, Pencil, Plus } from 'lucide-react';
+import { type FormEvent, type MouseEvent, type ReactNode, useEffect, useRef } from 'react';
+import { useI18n } from '@/i18n/useI18n';
+
+export interface WorkItemCardProps {
+  name: string;
+  total: number;
+  done: number;
+  hasVisibleTasks: boolean;
+  collapsed: boolean;
+  isQuickAdding: boolean;
+  quickAddDraft: string;
+  onToggleCollapse: () => void;
+  onToggleQuickAdd: () => void;
+  onQuickAddDraftChange: (value: string) => void;
+  onQuickAddCancel: () => void;
+  onQuickAddSubmit: (event: FormEvent) => void;
+  onOpenManage: (event: MouseEvent<HTMLButtonElement>) => void;
+  children: ReactNode;
+}
+
+export function WorkItemCard({
+  name,
+  total,
+  done,
+  hasVisibleTasks,
+  collapsed,
+  isQuickAdding,
+  quickAddDraft,
+  onToggleCollapse,
+  onToggleQuickAdd,
+  onQuickAddDraftChange,
+  onQuickAddCancel,
+  onQuickAddSubmit,
+  onOpenManage,
+  children,
+}: WorkItemCardProps) {
+  const { t } = useI18n();
+  const quickAddInputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    if (isQuickAdding) {
+      quickAddInputRef.current?.focus();
+    }
+  }, [isQuickAdding]);
+
+  const pct = total > 0 ? Math.round((done / total) * 100) : 0;
+  const allDone = total > 0 && done === total;
+
+  return (
+    <section
+      aria-label={name}
+      className="overflow-hidden rounded-[var(--radius-card)] border border-line bg-surface shadow-[var(--shadow-card)]"
+    >
+      <div className="flex items-center justify-between gap-2 border-b border-line/65 bg-surface-subtle/45 px-3.5 py-2.5 md:px-4">
+        <button
+          type="button"
+          onClick={onToggleCollapse}
+          aria-expanded={!collapsed}
+          className="flex min-w-0 flex-1 items-center gap-2 text-left"
+        >
+          <ChevronRight
+            className={`h-3.5 w-3.5 shrink-0 text-ink-muted transition-transform duration-200 ease-[var(--ease-spring)] ${
+              collapsed ? '' : 'rotate-90'
+            }`}
+          />
+          <Layers className="h-3.5 w-3.5 shrink-0 text-ink-secondary" />
+          <span
+            className={`truncate text-[var(--text-body)] font-semibold ${
+              allDone ? 'text-ink-muted' : 'text-ink-primary'
+            }`}
+          >
+            {name}
+          </span>
+        </button>
+
+        <div className="flex shrink-0 items-center gap-2">
+          <div className="flex items-center gap-1.5">
+            <span
+              aria-hidden="true"
+              className="hidden h-1.5 w-14 overflow-hidden rounded-full bg-surface-hover sm:inline-block"
+            >
+              <span
+                className={`block h-full rounded-full transition-[width] duration-200 ${
+                  allDone ? 'bg-done-fg' : 'bg-ink-primary/65'
+                }`}
+                style={{ width: `${pct}%` }}
+              />
+            </span>
+            <span
+              className={`text-[var(--text-micro)] font-medium tabular-nums ${
+                allDone ? 'text-done-fg' : 'text-ink-muted'
+              }`}
+            >
+              {done}/{total}
+            </span>
+          </div>
+
+          <button
+            type="button"
+            onClick={onToggleQuickAdd}
+            title={t.workItems.quickAddButton}
+            aria-label={t.workItems.quickAddButton}
+            className="inline-flex h-6 shrink-0 items-center gap-1 whitespace-nowrap rounded-[var(--radius-control)] px-1.5 text-[var(--text-micro)] text-ink-muted transition-colors hover:bg-surface-hover hover:text-ink-primary"
+          >
+            <Plus className="h-3 w-3 shrink-0" />
+            <span className="hidden sm:inline">{t.workItems.quickAddButton}</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={onOpenManage}
+            title={t.workItems.manageAria}
+            aria-label={t.workItems.manageAria}
+            className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-[var(--radius-control)] text-ink-muted transition-colors hover:bg-surface-hover hover:text-ink-primary"
+          >
+            <Pencil className="h-3 w-3" />
+          </button>
+        </div>
+      </div>
+
+      {!collapsed && (
+        <div>
+          {hasVisibleTasks ? (
+            children
+          ) : !isQuickAdding ? (
+            <div className="flex items-center justify-between gap-2 px-4 py-3 text-[var(--text-caption)] text-ink-muted">
+              <span>{t.workItems.emptyCardHint}</span>
+              <button
+                type="button"
+                onClick={onToggleQuickAdd}
+                className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap text-[var(--text-micro)] font-medium text-ink-secondary hover:text-ink-primary"
+              >
+                <Plus className="h-3 w-3" />
+                <span>{t.workItems.quickAddButton}</span>
+              </button>
+            </div>
+          ) : null}
+
+          {isQuickAdding && (
+            <form
+              onSubmit={onQuickAddSubmit}
+              className="flex items-center gap-2 border-t border-line/60 bg-surface-subtle/30 px-4 py-2"
+            >
+              <Plus className="h-3.5 w-3.5 shrink-0 text-ink-muted" />
+              <input
+                ref={quickAddInputRef}
+                type="text"
+                value={quickAddDraft}
+                onChange={(event) => onQuickAddDraftChange(event.target.value)}
+                onKeyDown={(event) => {
+                  if (event.key === 'Escape') {
+                    onQuickAddCancel();
+                  }
+                }}
+                placeholder={t.workItems.quickAddPlaceholder}
+                className="h-7 min-w-0 flex-1 bg-transparent text-[var(--text-caption)] text-ink-primary placeholder:text-ink-muted/75 focus:outline-none"
+              />
+              <button
+                type="submit"
+                disabled={!quickAddDraft.trim()}
+                className="inline-flex h-6 shrink-0 items-center whitespace-nowrap rounded-[var(--radius-control)] bg-accent px-2.5 text-[var(--text-micro)] font-medium text-accent-fg transition-colors hover:bg-accent-hover disabled:opacity-35"
+              >
+                {t.composer.add}
+              </button>
+            </form>
+          )}
+        </div>
+      )}
+    </section>
+  );
+}

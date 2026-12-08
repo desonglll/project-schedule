@@ -610,6 +610,7 @@ handle_remote_task_command :: (
         add_q(*q_sb, *first, "status", opts.status);
         if opts.queued add_q(*q_sb, *first, "queued", "true");
         if opts.has_project add_q(*q_sb, *first, "project", opts.project);
+        if opts.has_work_item add_q(*q_sb, *first, "workItem", opts.work_item);
         add_q(*q_sb, *first, "q", opts.query);
 
         resp, _, _ := remote_http_request(conn.api_url, "GET", sprint("/api/v1/tasks%", builder_to_string(*q_sb)), "", conn.token, opts.json);
@@ -675,6 +676,10 @@ handle_remote_task_command :: (
             append(*body_sb, ",\"project\":");
             json_append_escaped_string(*body_sb, trim(opts.project));
         }
+        if opts.has_work_item && trim(opts.work_item).count > 0 {
+            append(*body_sb, ",\"workItem\":");
+            json_append_escaped_string(*body_sb, trim(opts.work_item));
+        }
         if opts.jump append(*body_sb, ",\"jumpToFront\":true");
         append(*body_sb, "}");
 
@@ -698,8 +703,8 @@ handle_remote_task_command :: (
 
     if cmd == "edit" {
         if opts.positionals.count < 2 emit_error_and_exit("MISSING_ARGUMENT", "Missing required argument: id", opts.json);
-        if opts.title.count == 0 && !opts.has_deadline && opts.status.count == 0 && !opts.has_project {
-            emit_error_and_exit("MISSING_ARGUMENT", "Specify at least one of --title, --deadline, --status, or --project", opts.json);
+        if opts.title.count == 0 && !opts.has_deadline && opts.status.count == 0 && !opts.has_project && !opts.has_work_item {
+            emit_error_and_exit("MISSING_ARGUMENT", "Specify at least one of --title, --deadline, --status, --project, or --group", opts.json);
         }
         body_sb: String_Builder;
         append(*body_sb, "{");
@@ -722,6 +727,16 @@ handle_remote_task_command :: (
             } else {
                 append(*body_sb, "\"project\":null");
             }
+            first = false;
+        }
+        if opts.has_work_item {
+            if !first append(*body_sb, ",");
+            if trim(opts.work_item).count > 0 {
+                append(*body_sb, "\"workItem\":"); json_append_escaped_string(*body_sb, trim(opts.work_item));
+            } else {
+                append(*body_sb, "\"workItem\":null");
+            }
+            first = false;
         }
         append(*body_sb, "}");
         resp, _, _ := remote_http_request(conn.api_url, "PATCH", sprint("/api/v1/tasks/%", url_encode_component(opts.positionals[1])), builder_to_string(*body_sb), conn.token, opts.json);

@@ -51,6 +51,8 @@ Cli_Options :: struct {
     query:          string;
     has_project:    bool;
     project:        string;
+    has_work_item:  bool;
+    work_item:      string;
     has_deadline:   bool;
     deadline:       string;
     title:          string;
@@ -126,6 +128,10 @@ parse_cli_args :: (raw_args: [] string) -> Cli_Options {
             i += 1;
             opts.has_project = true;
             opts.project = raw_args[i];
+        } else if (arg == "-G" || arg == "--group" || arg == "--work-item") && i + 1 < raw_args.count {
+            i += 1;
+            opts.has_work_item = true;
+            opts.work_item = raw_args[i];
         } else if (arg == "-d" || arg == "--deadline") && i + 1 < raw_args.count {
             i += 1;
             opts.has_deadline = true;
@@ -225,8 +231,8 @@ handle_edit_task :: (
     now_ms: s64,
     tz_offset_min: s64,
 ) {
-    if opts.title.count == 0 && !opts.has_deadline && opts.status.count == 0 && !opts.has_project {
-        emit_error_and_exit("MISSING_ARGUMENT", "Specify at least one of --title, --deadline, --status, or --project", opts.json);
+    if opts.title.count == 0 && !opts.has_deadline && opts.status.count == 0 && !opts.has_project && !opts.has_work_item {
+        emit_error_and_exit("MISSING_ARGUMENT", "Specify at least one of --title, --deadline, --status, --project, or --group", opts.json);
     }
     tasks := read_tasks_from_file(loc.data_file, now_ms, tz_offset_min, loc.source, opts.json);
     idx := resolve_or_exit(tasks, id, opts.json);
@@ -254,6 +260,12 @@ handle_edit_task :: (
         p := trim(opts.project);
         target.has_project = p.count > 0;
         target.project = p;
+        target.updated_at = now_iso;
+    }
+    if opts.has_work_item {
+        w := trim(opts.work_item);
+        target.has_work_item = w.count > 0;
+        target.work_item = w;
         target.updated_at = now_iso;
     }
 
@@ -435,6 +447,7 @@ main :: () {
         filtered: [..] Schedule_Task;
         q_lower := to_lower_copy(trim(opts.query));
         proj_lower := to_lower_copy(trim(opts.project));
+        wi_lower := to_lower_copy(trim(opts.work_item));
         for tasks {
             if opts.status.count > 0 {
                 st, ok := parse_task_status(opts.status);
@@ -449,6 +462,13 @@ main :: () {
                 if proj_lower == "__none__" {
                     if it.has_project && trim(it.project).count > 0 continue;
                 } else if !it.has_project || to_lower_copy(trim(it.project)) != proj_lower {
+                    continue;
+                }
+            }
+            if opts.has_work_item && wi_lower.count > 0 {
+                if wi_lower == "__none__" {
+                    if it.has_work_item && trim(it.work_item).count > 0 continue;
+                } else if !it.has_work_item || to_lower_copy(trim(it.work_item)) != wi_lower {
                     continue;
                 }
             }
@@ -503,6 +523,7 @@ main :: () {
         tasks := read_tasks_from_file(data_file, now_ms, tz_offset_min, loc.source, opts.json);
         new_id := generate_task_id();
         proj_clean := trim(opts.project);
+        wi_clean := trim(opts.work_item);
         new_task := Schedule_Task.{
             id = new_id,
             title = title,
@@ -513,6 +534,8 @@ main :: () {
             queue_order = 0,
             has_project = opts.has_project && proj_clean.count > 0,
             project = proj_clean,
+            has_work_item = opts.has_work_item && wi_clean.count > 0,
+            work_item = wi_clean,
             created_at = now_iso,
             updated_at = now_iso,
             has_completed_at = false,

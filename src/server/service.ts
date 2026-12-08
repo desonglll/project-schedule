@@ -1,5 +1,10 @@
 import { describeDeadline } from '../domain/deadline.ts';
-import { normalizeProjectName, UNASSIGNED_PROJECT_FILTER } from '../domain/project.ts';
+import {
+  normalizeProjectName,
+  normalizeWorkItemName,
+  UNASSIGNED_PROJECT_FILTER,
+  UNASSIGNED_WORK_ITEM_FILTER,
+} from '../domain/project.ts';
 import {
   addTaskWithQueueHandling,
   jumpTaskInQueue,
@@ -41,6 +46,7 @@ export interface ListTasksOptions {
   status?: TaskStatus;
   queued?: boolean;
   project?: string;
+  workItem?: string;
   q?: string;
 }
 
@@ -98,6 +104,11 @@ export class ScheduleService {
       projectFilter && projectFilter !== UNASSIGNED_PROJECT_FILTER
         ? projectFilter.toLowerCase()
         : undefined;
+    const workItemFilter = options.workItem?.trim();
+    const workItemLower =
+      workItemFilter && workItemFilter !== UNASSIGNED_WORK_ITEM_FILTER
+        ? workItemFilter.toLowerCase()
+        : undefined;
 
     return sorted.filter((task) => {
       if (options.status && task.status !== options.status) {
@@ -122,6 +133,12 @@ export class ScheduleService {
         return false;
       }
       if (projectLower && (task.project ?? '').toLowerCase() !== projectLower) {
+        return false;
+      }
+      if (workItemFilter === UNASSIGNED_WORK_ITEM_FILTER && normalizeWorkItemName(task.workItem)) {
+        return false;
+      }
+      if (workItemLower && (task.workItem ?? '').toLowerCase() !== workItemLower) {
         return false;
       }
       if (query && !task.title.toLowerCase().includes(query)) {
@@ -160,6 +177,7 @@ export class ScheduleService {
       deadline?: string;
       status?: TaskStatus;
       project?: string | null;
+      workItem?: string | null;
       details?: string;
       subtasks?: ScheduleTask['subtasks'];
       attachments?: ScheduleTask['attachments'];
@@ -178,6 +196,7 @@ export class ScheduleService {
           title: patch.title,
           deadline: patch.deadline,
           project: patch.project,
+          workItem: patch.workItem,
           details: patch.details,
           subtasks: patch.subtasks,
           attachments: patch.attachments,

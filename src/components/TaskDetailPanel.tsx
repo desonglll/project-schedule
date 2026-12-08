@@ -30,6 +30,7 @@ import { useTaskStore } from '@/store/useTaskStore';
 import { ProjectPicker } from './ProjectPicker';
 import { SubtaskList } from './SubtaskList';
 import { TaskAttachmentStrip } from './TaskAttachmentStrip';
+import { WorkItemPicker } from './WorkItemPicker';
 
 interface TaskDetailPanelProps {
   task: ScheduleTask;
@@ -275,11 +276,21 @@ export function TaskDetailPanel({ task, onUpdateTask }: TaskDetailPanelProps) {
             : ''
         }`}
       >
-        {/* 0. Project group assignment */}
-        <div className="flex items-center justify-between gap-2">
+        {/* 0. Project group & optional parent work item assignment */}
+        <div className="flex flex-wrap items-center gap-1.5">
           <ProjectPicker
             value={task.project}
             onChange={(nextProject) => onUpdateTask(task.id, { project: nextProject ?? null })}
+            align="left"
+            size="detail"
+          />
+          <span className="text-[var(--text-micro)] text-ink-muted/60" aria-hidden="true">
+            /
+          </span>
+          <WorkItemPicker
+            project={task.project}
+            value={task.workItem}
+            onChange={(nextWorkItem) => onUpdateTask(task.id, { workItem: nextWorkItem ?? null })}
             align="left"
             size="detail"
           />

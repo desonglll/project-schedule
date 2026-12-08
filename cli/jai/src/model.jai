@@ -40,6 +40,8 @@ Schedule_Task :: struct {
     queue_order:            s64;
     has_project:            bool;
     project:                string;
+    has_work_item:          bool;
+    work_item:              string;
     has_details:            bool;
     details:                string;
     subtasks:               [..] Task_Subtask;

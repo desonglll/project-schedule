@@ -38,6 +38,14 @@ export function buildOpenApiSpec(serverUrl: string = 'http://127.0.0.1:3456') {
         minimum: 0,
         description: '插队优先顺位（0 为首位）；null 表示按截止时间自动排序',
       },
+      project: {
+        type: 'string',
+        description: '可选所属项目组名称',
+      },
+      workItem: {
+        type: 'string',
+        description: '可选所属上级任务项名称（项目组 -> 任务项 -> Todo -> Subtasks）',
+      },
       details: {
         type: 'string',
         description: '任务 Markdown 详情（支持 WYSIWYG 编辑、图片与子待办）',
@@ -312,6 +320,18 @@ export function buildOpenApiSpec(serverUrl: string = 'http://127.0.0.1:3456') {
               description: 'true 仅返回插队任务，false 仅返回非插队任务',
             },
             {
+              name: 'project',
+              in: 'query',
+              schema: { type: 'string' },
+              description: '按项目组筛选（传 __none__ 筛选未分组任务）',
+            },
+            {
+              name: 'workItem',
+              in: 'query',
+              schema: { type: 'string' },
+              description: '按上级任务项筛选（传 __none__ 筛选无任务项的 Todo）',
+            },
+            {
               name: 'q',
               in: 'query',
               schema: { type: 'string' },
@@ -358,6 +378,8 @@ export function buildOpenApiSpec(serverUrl: string = 'http://127.0.0.1:3456') {
                       example: '+2h',
                     },
                     status: { type: 'string', enum: ['todo', 'in_progress'], default: 'todo' },
+                    project: { type: 'string', description: '可选所属项目组' },
+                    workItem: { type: 'string', description: '可选所属上级任务项' },
                     jumpToFront: {
                       type: 'boolean',
                       default: false,
@@ -453,6 +475,8 @@ export function buildOpenApiSpec(serverUrl: string = 'http://127.0.0.1:3456') {
                     title: { type: 'string', minLength: 1 },
                     deadline: { type: 'string', example: '+4h' },
                     status: { type: 'string', enum: ['todo', 'in_progress', 'done'] },
+                    project: { type: ['string', 'null'] },
+                    workItem: { type: ['string', 'null'] },
                   },
                 },
               },

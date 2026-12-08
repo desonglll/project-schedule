@@ -173,6 +173,112 @@ describe('SQLite multi-user auth server and CLI --url remote workflow', () => {
       const bobList = JSON.parse(out.pop() ?? '{}') as { tasks: Array<{ title: string }> };
       expect(bobList.tasks).toHaveLength(0);
 
+      // 4b. Verify project + optional workItem hierarchy persists in SQLite and filters via CLI -P / -G
+      expect(
+        await runCli(
+          [
+            'add',
+            'Implement OAuth callback',
+            '-P',
+            'MinuteX',
+            '-G',
+            'Auth Flow',
+            '--url',
+            baseUrl,
+            '--token',
+            bobSession.token,
+            '--json',
+          ],
+          io,
+        ),
+      ).toBe(0);
+      const bobGrouped = JSON.parse(out.pop() ?? '{}') as {
+        task: { id: string; project?: string; workItem?: string };
+      };
+      expect(bobGrouped.task.project).toBe('MinuteX');
+      expect(bobGrouped.task.workItem).toBe('Auth Flow');
+
+      expect(
+        await runCli(
+          [
+            'add',
+            'Direct project todo',
+            '-P',
+            'MinuteX',
+            '--url',
+            baseUrl,
+            '--token',
+            bobSession.token,
+            '--json',
+          ],
+          io,
+        ),
+      ).toBe(0);
+      out.pop();
+
+      expect(
+        await runCli(
+          [
+            'list',
+            '-P',
+            'MinuteX',
+            '-G',
+            'Auth Flow',
+            '--url',
+            baseUrl,
+            '--token',
+            bobSession.token,
+            '--json',
+          ],
+          io,
+        ),
+      ).toBe(0);
+      const filteredByGroup = JSON.parse(out.pop() ?? '{}') as {
+        tasks: Array<{ title: string; workItem?: string }>;
+      };
+      expect(filteredByGroup.tasks.map((t) => t.title)).toEqual(['Implement OAuth callback']);
+
+      expect(
+        await runCli(
+          [
+            'list',
+            '-P',
+            'MinuteX',
+            '-G',
+            '__none__',
+            '--url',
+            baseUrl,
+            '--token',
+            bobSession.token,
+            '--json',
+          ],
+          io,
+        ),
+      ).toBe(0);
+      const filteredDirect = JSON.parse(out.pop() ?? '{}') as {
+        tasks: Array<{ title: string }>;
+      };
+      expect(filteredDirect.tasks.map((t) => t.title)).toEqual(['Direct project todo']);
+
+      expect(
+        await runCli(
+          [
+            'edit',
+            bobGrouped.task.id,
+            '-G',
+            '',
+            '--url',
+            baseUrl,
+            '--token',
+            bobSession.token,
+            '--json',
+          ],
+          io,
+        ),
+      ).toBe(0);
+      const ungrouped = JSON.parse(out.pop() ?? '{}') as { task: { workItem?: string } };
+      expect(ungrouped.task.workItem).toBeUndefined();
+
       // 5. Logout revokes Alice's token and clears defaultUrl
       expect(await runCli(['logout', '--url', baseUrl, '--json'], io)).toBe(0);
       const logoutRes = JSON.parse(out.pop() ?? '{}') as { removed: boolean };

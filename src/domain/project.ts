@@ -27,6 +27,7 @@ export const PROJECT_COLORS: readonly ProjectColorSpec[] = [
 ];
 
 export const UNASSIGNED_PROJECT_FILTER = '__none__';
+export const UNASSIGNED_WORK_ITEM_FILTER = '__none__';
 
 export function normalizeProjectName(value: string | null | undefined): string | undefined {
   if (typeof value !== 'string') {
@@ -34,6 +35,14 @@ export function normalizeProjectName(value: string | null | undefined): string |
   }
   const cleaned = value.trim().replace(/\s+/g, ' ');
   return cleaned.length > 0 ? cleaned.slice(0, 48) : undefined;
+}
+
+export function normalizeWorkItemName(value: string | null | undefined): string | undefined {
+  if (typeof value !== 'string') {
+    return undefined;
+  }
+  const cleaned = value.trim().replace(/\s+/g, ' ');
+  return cleaned.length > 0 ? cleaned.slice(0, 60) : undefined;
 }
 
 export function getProjectColor(projectName: string, overrideColorId?: string): ProjectColorSpec {
@@ -73,6 +82,49 @@ export function summarizeProjects(tasks: readonly ScheduleTask[]): ProjectSummar
       entry.active += 1;
     }
     map.set(name, entry);
+  }
+  return [...map.values()].sort((a, b) => {
+    if (b.active !== a.active) {
+      return b.active - a.active;
+    }
+    return a.name.localeCompare(b.name);
+  });
+}
+
+export interface WorkItemSummary {
+  name: string;
+  total: number;
+  active: number;
+  done: number;
+}
+
+export function summarizeWorkItems(
+  tasks: readonly ScheduleTask[],
+  project?: string | null,
+): WorkItemSummary[] {
+  const projectLower =
+    project && project !== UNASSIGNED_PROJECT_FILTER ? project.trim().toLowerCase() : null;
+  const map = new Map<string, WorkItemSummary>();
+  for (const task of tasks) {
+    if (project === UNASSIGNED_PROJECT_FILTER && normalizeProjectName(task.project)) {
+      continue;
+    }
+    if (projectLower && (task.project ?? '').trim().toLowerCase() !== projectLower) {
+      continue;
+    }
+    const name = normalizeWorkItemName(task.workItem);
+    if (!name) {
+      continue;
+    }
+    const key = name.toLowerCase();
+    const entry = map.get(key) ?? { name, total: 0, active: 0, done: 0 };
+    entry.total += 1;
+    if (task.status === 'done') {
+      entry.done += 1;
+    } else {
+      entry.active += 1;
+    }
+    map.set(key, entry);
   }
   return [...map.values()].sort((a, b) => {
     if (b.active !== a.active) {

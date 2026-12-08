@@ -1,16 +1,19 @@
-import { Search, X } from 'lucide-react';
+import { CalendarClock, Layers, Search, X } from 'lucide-react';
 import type { RefObject } from 'react';
 import type { TaskFilter } from '@/domain/task';
 import { useI18n } from '@/i18n/useI18n';
+import type { TaskViewMode } from '@/store/useProjectStore';
 
 export type FilterCounts = Record<TaskFilter, number>;
 
 interface FilterBarProps {
   filter: TaskFilter;
   counts: FilterCounts;
+  viewMode: TaskViewMode;
   searchQuery: string;
   searchInputRef?: RefObject<HTMLInputElement | null>;
   onFilterChange: (filter: TaskFilter) => void;
+  onViewModeChange: (mode: TaskViewMode) => void;
   onSearchChange: (query: string) => void;
 }
 
@@ -19,9 +22,11 @@ const PRIMARY_FILTERS: readonly TaskFilter[] = ['all', 'active', 'done'];
 export function FilterBar({
   filter,
   counts,
+  viewMode,
   searchQuery,
   searchInputRef,
   onFilterChange,
+  onViewModeChange,
   onSearchChange,
 }: FilterBarProps) {
   const { t } = useI18n();
@@ -68,38 +73,72 @@ export function FilterBar({
         })}
       </div>
 
-      <label className="group/search relative flex min-w-0 items-center sm:w-52 sm:pb-2">
-        <Search className="pointer-events-none absolute left-2.5 h-3.5 w-3.5 text-ink-muted transition-colors group-focus-within/search:text-ink-secondary" />
-        <input
-          ref={searchInputRef}
-          type="text"
-          value={searchQuery}
-          onChange={(event) => onSearchChange(event.target.value)}
-          onKeyDown={(event) => {
-            if (event.key === 'Escape') {
-              onSearchChange('');
-              event.currentTarget.blur();
-            }
-          }}
-          placeholder={t.filters.searchPlaceholder}
-          aria-label={t.filters.searchAria}
-          className="h-8 w-full rounded-[var(--radius-control)] border border-transparent bg-surface-subtle/85 pl-8 pr-7 text-base text-ink-primary placeholder:text-ink-muted/85 transition-colors hover:bg-surface-hover/80 focus:border-line-strong focus:bg-surface focus:outline-none sm:text-[var(--text-caption)]"
-        />
-        {searchQuery ? (
+      <div className="flex items-center gap-2 sm:pb-2">
+        <fieldset
+          aria-label={t.workItems.viewToggleAria}
+          className="inline-flex h-8 shrink-0 items-center rounded-[var(--radius-control)] border border-line bg-surface-subtle/80 p-0.5"
+        >
           <button
             type="button"
-            onClick={() => onSearchChange('')}
-            aria-label={t.filters.clearSearchAria}
-            className="absolute right-2 text-ink-muted transition-colors hover:text-ink-primary"
+            aria-pressed={viewMode === 'schedule'}
+            onClick={() => onViewModeChange('schedule')}
+            className={`inline-flex h-full shrink-0 items-center gap-1 whitespace-nowrap rounded-[calc(var(--radius-control)-2px)] px-2 text-[var(--text-micro)] font-medium transition-colors ${
+              viewMode === 'schedule'
+                ? 'bg-surface text-ink-primary shadow-[var(--shadow-card)]'
+                : 'text-ink-muted hover:text-ink-primary'
+            }`}
           >
-            <X className="h-3.5 w-3.5" />
+            <CalendarClock className="h-3 w-3 shrink-0" />
+            <span>{t.workItems.viewSchedule}</span>
           </button>
-        ) : (
-          <kbd className="pointer-events-none absolute right-2 hidden rounded border border-line bg-surface/80 px-1 py-px font-mono text-[var(--text-micro)] leading-tight text-ink-muted group-focus-within/search:hidden sm:inline-block">
-            /
-          </kbd>
-        )}
-      </label>
+          <button
+            type="button"
+            aria-pressed={viewMode === 'grouped'}
+            onClick={() => onViewModeChange('grouped')}
+            className={`inline-flex h-full shrink-0 items-center gap-1 whitespace-nowrap rounded-[calc(var(--radius-control)-2px)] px-2 text-[var(--text-micro)] font-medium transition-colors ${
+              viewMode === 'grouped'
+                ? 'bg-surface text-ink-primary shadow-[var(--shadow-card)]'
+                : 'text-ink-muted hover:text-ink-primary'
+            }`}
+          >
+            <Layers className="h-3 w-3 shrink-0" />
+            <span>{t.workItems.viewGrouped}</span>
+          </button>
+        </fieldset>
+
+        <label className="group/search relative flex min-w-0 flex-1 items-center sm:w-48 sm:flex-none">
+          <Search className="pointer-events-none absolute left-2.5 h-3.5 w-3.5 text-ink-muted transition-colors group-focus-within/search:text-ink-secondary" />
+          <input
+            ref={searchInputRef}
+            type="text"
+            value={searchQuery}
+            onChange={(event) => onSearchChange(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === 'Escape') {
+                onSearchChange('');
+                event.currentTarget.blur();
+              }
+            }}
+            placeholder={t.filters.searchPlaceholder}
+            aria-label={t.filters.searchAria}
+            className="h-8 w-full rounded-[var(--radius-control)] border border-transparent bg-surface-subtle/85 pl-8 pr-7 text-base text-ink-primary placeholder:text-ink-muted/85 transition-colors hover:bg-surface-hover/80 focus:border-line-strong focus:bg-surface focus:outline-none sm:text-[var(--text-caption)]"
+          />
+          {searchQuery ? (
+            <button
+              type="button"
+              onClick={() => onSearchChange('')}
+              aria-label={t.filters.clearSearchAria}
+              className="absolute right-2 text-ink-muted transition-colors hover:text-ink-primary"
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
+          ) : (
+            <kbd className="pointer-events-none absolute right-2 hidden rounded border border-line bg-surface/80 px-1 py-px font-mono text-[var(--text-micro)] leading-tight text-ink-muted group-focus-within/search:hidden sm:inline-block">
+              /
+            </kbd>
+          )}
+        </label>
+      </div>
     </div>
   );
 }

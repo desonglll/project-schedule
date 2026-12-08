@@ -10,6 +10,7 @@ export interface TaskFieldDelta {
     | 'status'
     | 'queueOrder'
     | 'project'
+    | 'workItem'
     | 'details'
     | 'subtasks'
     | 'attachments';
@@ -92,6 +93,13 @@ function diffTaskFields(before: ScheduleTask, after: ScheduleTask): TaskFieldDel
       field: 'project',
       before: before.project ?? 'none',
       after: after.project ?? 'none',
+    });
+  }
+  if ((before.workItem ?? '') !== (after.workItem ?? '')) {
+    fields.push({
+      field: 'workItem',
+      before: before.workItem ?? 'none',
+      after: after.workItem ?? 'none',
     });
   }
   if ((before.details ?? '') !== (after.details ?? '')) {

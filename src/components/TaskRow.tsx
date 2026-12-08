@@ -2,7 +2,7 @@ import { type DraggableAttributes, useDraggable, useDroppable } from '@dnd-kit/c
 import type { SyntheticListenerMap } from '@dnd-kit/core/dist/hooks/utilities';
 import { useSortable } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
-import { CheckSquare, FileText, GripVertical, Paperclip } from 'lucide-react';
+import { CheckSquare, FileText, GripVertical, Layers, Paperclip } from 'lucide-react';
 import {
   type CSSProperties,
   type KeyboardEvent,
@@ -38,6 +38,7 @@ export interface TaskRowProps {
   queuedIndex?: number;
   queuedCount?: number;
   dragMode?: 'none' | 'sortable' | 'draggable';
+  hideWorkItemBadge?: boolean;
   isHighlighted?: boolean;
   highlightSeq?: number;
   isSelected?: boolean;
@@ -121,6 +122,7 @@ function TaskRowBody({
   now,
   queuedIndex = -1,
   queuedCount = 0,
+  hideWorkItemBadge = false,
   isHighlighted = false,
   highlightSeq = 0,
   isSelected = false,
@@ -141,6 +143,7 @@ function TaskRowBody({
   const selectedProject = useProjectStore((s) => s.selectedProject);
   const savedProjects = useProjectStore((s) => s.savedProjects);
   const setSelectedProject = useProjectStore((s) => s.setSelectedProject);
+  const setViewMode = useProjectStore((s) => s.setViewMode);
   const [editingTitle, setEditingTitle] = useState(false);
   const [draftTitle, setDraftTitle] = useState(task.title);
   const titleInputRef = useRef<HTMLInputElement>(null);
@@ -384,6 +387,23 @@ function TaskRowBody({
                       </button>
                     );
                   })()}
+                {!hideWorkItemBadge && task.workItem && (
+                  <button
+                    type="button"
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      if (selectedProject === null && task.project) {
+                        setSelectedProject(task.project);
+                      }
+                      setViewMode('grouped');
+                    }}
+                    title={task.workItem}
+                    className="inline-flex h-5 shrink-0 items-center gap-1 whitespace-nowrap rounded-[var(--radius-pill)] border border-line/80 bg-surface-subtle/90 px-1.5 text-[11px] font-medium text-ink-secondary transition-colors hover:border-line-strong hover:text-ink-primary"
+                  >
+                    <Layers className="h-2.5 w-2.5 shrink-0 opacity-75" aria-hidden="true" />
+                    <span className="max-w-[88px] truncate">{task.workItem}</span>
+                  </button>
+                )}
                 {!isExpanded && hasRichContent && (
                   <button
                     type="button"

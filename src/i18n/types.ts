@@ -346,6 +346,7 @@ export interface MessageCatalog {
       | 'status'
       | 'queueOrder'
       | 'project'
+      | 'workItem'
       | 'details'
       | 'subtasks'
       | 'attachments',
@@ -369,6 +370,31 @@ export interface MessageCatalog {
     saveRename: string;
     removeButton: string;
     removeHint: string;
+  };
+  workItems: {
+    viewToggleAria: string;
+    viewSchedule: string;
+    viewGrouped: string;
+    pickerTitle: string;
+    noWorkItem: string;
+    noWorkItemShort: string;
+    newButton: string;
+    newPlaceholder: string;
+    createAria: string;
+    createSubmit: string;
+    manageAria: string;
+    manageTitle: string;
+    saveRename: string;
+    removeButton: string;
+    removeHint: string;
+    directSection: string;
+    directSectionAll: string;
+    quickAddButton: string;
+    quickAddPlaceholder: string;
+    emptyCardHint: string;
+    emptyViewTitle: string;
+    emptyViewHint: string;
+    countLabel: (count: number) => string;
   };
 }
 

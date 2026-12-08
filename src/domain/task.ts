@@ -6,7 +6,7 @@ import {
   formatLocalIsoDate,
   normalizeDeadlineInput,
 } from './deadline.ts';
-import { normalizeProjectName } from './project.ts';
+import { normalizeProjectName, normalizeWorkItemName } from './project.ts';
 
 export const TASK_STATUSES = ['todo', 'in_progress', 'done'] as const;
 export type TaskStatus = (typeof TASK_STATUSES)[number];
@@ -49,6 +49,8 @@ export interface ScheduleTask {
   queueOrder: number | null;
   /** Optional project group name (e.g. "MinuteX", "Infra") */
   project?: string;
+  /** Optional parent work item / group name under a project (e.g. "Auth", "Billing") */
+  workItem?: string;
   /** Optional rich task details stored as standard Markdown */
   details?: string;
   /** Optional checklist of subtasks belonging to this task */
@@ -66,6 +68,7 @@ export interface CreateTaskInput {
   status?: ActiveTaskStatus;
   jumpToFront?: boolean;
   project?: string;
+  workItem?: string;
   details?: string;
   subtasks?: TaskSubtask[];
   attachments?: TaskAttachment[];
@@ -75,6 +78,7 @@ export interface UpdateTaskPatch {
   title?: string;
   deadline?: string;
   project?: string | null;
+  workItem?: string | null;
   details?: string;
   subtasks?: TaskSubtask[];
   attachments?: TaskAttachment[];
@@ -192,6 +196,7 @@ export function createScheduleTask(
   const activeStatus: ActiveTaskStatus = input.status ?? 'todo';
 
   const project = normalizeProjectName(input.project);
+  const workItem = normalizeWorkItemName(input.workItem);
   const details = normalizeDetails(input.details);
   const subtasks = normalizeSubtasks(input.subtasks);
   const attachments = normalizeAttachments(input.attachments);
@@ -204,6 +209,7 @@ export function createScheduleTask(
     previousActiveStatus: activeStatus,
     queueOrder: input.jumpToFront ? 0 : null,
     ...(project !== undefined ? { project } : {}),
+    ...(workItem !== undefined ? { workItem } : {}),
     ...(details !== undefined ? { details } : {}),
     ...(subtasks !== undefined ? { subtasks } : {}),
     ...(attachments !== undefined ? { attachments } : {}),
@@ -229,6 +235,8 @@ export function applyTaskPatch(
     patch.deadline !== undefined ? normalizeDeadlineInput(patch.deadline, nowDate) : task.deadline;
   const nextProject =
     patch.project !== undefined ? normalizeProjectName(patch.project) : task.project;
+  const nextWorkItem =
+    patch.workItem !== undefined ? normalizeWorkItemName(patch.workItem) : task.workItem;
   const nextDetails = patch.details !== undefined ? normalizeDetails(patch.details) : task.details;
   const nextSubtasks =
     patch.subtasks !== undefined ? normalizeSubtasks(patch.subtasks) : task.subtasks;
@@ -236,6 +244,7 @@ export function applyTaskPatch(
     patch.attachments !== undefined ? normalizeAttachments(patch.attachments) : task.attachments;
 
   const sameProject = nextProject === task.project;
+  const sameWorkItem = nextWorkItem === task.workItem;
   const sameDetails = nextDetails === task.details;
   const sameSubtasks =
     patch.subtasks === undefined ||
@@ -248,6 +257,7 @@ export function applyTaskPatch(
     nextTitle === task.title &&
     nextDeadline === task.deadline &&
     sameProject &&
+    sameWorkItem &&
     sameDetails &&
     sameSubtasks &&
     sameAttachments
@@ -265,6 +275,11 @@ export function applyTaskPatch(
     nextTask.project = nextProject;
   } else {
     delete nextTask.project;
+  }
+  if (nextWorkItem !== undefined) {
+    nextTask.workItem = nextWorkItem;
+  } else {
+    delete nextTask.workItem;
   }
   if (nextDetails !== undefined) {
     nextTask.details = nextDetails;
