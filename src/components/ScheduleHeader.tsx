@@ -174,12 +174,13 @@ export function ScheduleHeader({
   };
 
   return (
-    <header className="relative flex flex-col gap-3 pb-4 sm:pb-5">
+    <header className="flex flex-col gap-2.5">
       <div className="flex items-center justify-between gap-2 sm:gap-4">
-        <div className="flex min-w-0 items-center gap-2.5">
-          <h1 className="truncate text-[var(--text-heading)] font-semibold tracking-[-0.025em] text-ink-primary">
-            {t.app.title}
-          </h1>
+        <h1 className="truncate text-[var(--text-heading)] font-semibold tracking-[-0.025em] text-ink-primary">
+          {t.app.title}
+        </h1>
+
+        <div className="flex shrink-0 items-center gap-0.5">
           <StorageStatusPopover
             syncMode={syncMode}
             storagePath={storagePath}
@@ -192,9 +193,6 @@ export function ScheduleHeader({
             onExportJson={handleExport}
             onNotify={onNotify}
           />
-        </div>
-
-        <div className="flex shrink-0 items-center gap-0.5">
           <LanguageMenu />
           <AppearanceMenu />
           <div className="relative" ref={menuRef}>
@@ -307,15 +305,23 @@ export function ScheduleHeader({
         </div>
       </div>
 
-      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1.5 text-[var(--text-caption)] text-ink-secondary">
-        <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 text-[var(--text-caption)] text-ink-secondary">
+        <div className="flex flex-wrap items-center gap-2.5">
           <span>{todayFormatted}</span>
-          <span aria-hidden="true" className="text-ink-muted/60">
+          <span aria-hidden="true" className="text-line-strong">
             ·
           </span>
-          <span className="tabular-nums text-ink-muted">
-            {t.header.completedProgress(doneCount, totalCount)}
-          </span>
+          <div className="inline-flex items-center gap-2">
+            <div className="h-1.5 w-16 overflow-hidden rounded-full bg-line">
+              <div
+                className="h-full rounded-full bg-done-fg transition-[width] duration-400 ease-[var(--ease-spring)]"
+                style={{ width: `${completionPct}%` }}
+              />
+            </div>
+            <span className="tabular-nums text-ink-muted">
+              {t.header.completedProgress(doneCount, totalCount)}
+            </span>
+          </div>
         </div>
 
         {(queuedCount > 0 || dueOrOverdueCount > 0) && (
@@ -346,13 +352,6 @@ export function ScheduleHeader({
             )}
           </div>
         )}
-      </div>
-
-      <div className="absolute inset-x-0 bottom-0 h-[1.5px] overflow-hidden rounded-full bg-line/80">
-        <div
-          className="h-full rounded-full bg-done-fg/85 transition-[width] duration-500 ease-[var(--ease-spring)]"
-          style={{ width: `${completionPct}%` }}
-        />
       </div>
 
       {mdImportOpen && (

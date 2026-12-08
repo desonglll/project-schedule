@@ -156,7 +156,7 @@ export function StorageStatusPopover({
         <div
           role="dialog"
           aria-label={t.storage.panelTitle}
-          className="surface-floating animate-popover-enter fixed inset-x-3 bottom-3 z-40 rounded-[var(--radius-card)] border border-line p-3.5 shadow-[var(--shadow-floating)] sm:absolute sm:inset-x-auto sm:bottom-auto sm:left-0 sm:top-8 sm:w-[344px]"
+          className="surface-floating animate-popover-enter fixed inset-x-3 bottom-3 z-40 rounded-[var(--radius-card)] border border-line p-3.5 shadow-[var(--shadow-floating)] sm:absolute sm:inset-x-auto sm:bottom-auto sm:right-0 sm:top-9 sm:w-[344px]"
         >
           <div className="mb-2 flex items-center justify-between gap-2">
             <span className="text-[var(--text-caption)] font-semibold text-ink-primary">

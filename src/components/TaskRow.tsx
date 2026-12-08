@@ -237,13 +237,13 @@ function TaskRowBody({
       {showProgressBar ? (
         <span
           aria-hidden="true"
-          className="pointer-events-none absolute bottom-2.5 left-0 top-2.5 w-[2.5px] rounded-r-full bg-progress-fg/80"
+          className="pointer-events-none absolute left-0 top-[15px] h-5 w-[2.5px] rounded-r-full bg-progress-fg/85"
         />
       ) : (
         isSelected && (
           <span
             aria-hidden="true"
-            className="pointer-events-none absolute bottom-2.5 left-0 top-2.5 w-[2px] rounded-r-full bg-ink-primary/45"
+            className="pointer-events-none absolute left-0 top-[15px] h-5 w-[2px] rounded-r-full bg-ink-primary/45"
           />
         )
       )}
@@ -255,14 +255,14 @@ function TaskRowBody({
           {...drag.listeners}
           aria-label={t.row.dragAria}
           title={t.row.dragTitle}
-          className="hidden cursor-grab touch-none rounded p-0.5 text-ink-muted opacity-0 transition-opacity hover:text-ink-primary focus:opacity-100 group-hover:opacity-60 active:cursor-grabbing md:absolute md:left-0.5 md:top-1/2 md:inline-flex md:-translate-y-1/2"
+          className="hidden cursor-grab touch-none rounded p-0.5 text-ink-muted opacity-0 transition-opacity hover:text-ink-primary focus:opacity-100 group-hover:opacity-60 active:cursor-grabbing md:absolute md:left-0.5 md:top-[17px] md:inline-flex"
         >
           <GripVertical className="h-3 w-3" />
         </button>
       )}
 
-      <div className="relative flex flex-col gap-2 md:flex-row md:items-center md:justify-between md:gap-3">
-        <div className="relative flex min-w-0 flex-1 items-start gap-2.5 md:items-center">
+      <div className="relative flex flex-col gap-2 md:min-h-[26px] md:flex-row md:items-center md:justify-between md:gap-3">
+        <div className="relative flex min-w-0 flex-1 items-start gap-2.5 md:items-center md:gap-3">
           {drag && (
             <button
               type="button"
@@ -270,13 +270,13 @@ function TaskRowBody({
               {...drag.listeners}
               aria-label={t.row.dragAria}
               title={t.row.dragTitle}
-              className="mt-0.5 cursor-grab touch-none rounded p-0.5 text-ink-muted/60 active:cursor-grabbing md:hidden"
+              className="mt-1 cursor-grab touch-none rounded p-0.5 text-ink-muted/60 active:cursor-grabbing md:hidden"
             >
               <GripVertical className="h-3.5 w-3.5" />
             </button>
           )}
 
-          <label className="relative -m-1 mt-0 inline-flex shrink-0 cursor-pointer items-center justify-center p-1 md:m-0 md:p-0">
+          <label className="relative -m-1 mt-0.5 inline-flex shrink-0 cursor-pointer items-center justify-center p-1 md:m-0 md:p-0">
             <input
               type="checkbox"
               checked={completed}
@@ -323,18 +323,20 @@ function TaskRowBody({
 
           <div className="min-w-0 flex-1">
             {editingTitle ? (
-              <input
-                ref={titleInputRef}
-                type="text"
-                value={draftTitle}
-                onChange={(event) => setDraftTitle(event.target.value)}
-                onBlur={commitTitle}
-                onKeyDown={handleTitleKeyDown}
-                aria-label={t.row.editTitleAria}
-                className="h-7 w-full rounded-[var(--radius-control)] border border-line-strong bg-surface px-2 text-base text-ink-primary focus:outline-none sm:text-[var(--text-body)]"
-              />
+              <div className="flex min-h-[26px] items-center">
+                <input
+                  ref={titleInputRef}
+                  type="text"
+                  value={draftTitle}
+                  onChange={(event) => setDraftTitle(event.target.value)}
+                  onBlur={commitTitle}
+                  onKeyDown={handleTitleKeyDown}
+                  aria-label={t.row.editTitleAria}
+                  className="h-[26px] w-full border-0 bg-transparent p-0 text-[var(--text-body)] font-[450] leading-[26px] text-ink-primary shadow-[inset_0_-1.5px_0_var(--color-accent)] focus:outline-none"
+                />
+              </div>
             ) : (
-              <div className="flex items-start gap-1.5 md:items-center">
+              <div className="flex min-h-[26px] items-start gap-1.5 md:items-center">
                 <button
                   type="button"
                   onClick={onToggleExpand}
@@ -345,7 +347,7 @@ function TaskRowBody({
                     }
                   }}
                   title={t.row.doubleClickToEdit}
-                  className={`line-clamp-2 break-words text-left text-[var(--text-body)] leading-snug transition-colors md:line-clamp-none md:truncate ${
+                  className={`line-clamp-2 break-words text-left text-[var(--text-body)] leading-[26px] transition-colors md:line-clamp-none md:truncate ${
                     completed ? 'text-ink-muted line-through' : 'font-[450] text-ink-primary'
                   }`}
                 >
@@ -385,7 +387,7 @@ function TaskRowBody({
                     aria-label={t.row.editButtonAria(task.title)}
                     title={`${t.row.editTitleTooltip} (E)`}
                     className={`shrink-0 rounded-[var(--radius-control)] p-1 text-ink-muted transition-opacity hover:bg-surface-hover hover:text-ink-primary focus:opacity-100 ${
-                      isExpanded || isSelected ? 'opacity-70' : 'opacity-0 group-hover:opacity-100'
+                      isExpanded || isSelected ? 'opacity-65' : 'opacity-0 group-hover:opacity-100'
                     }`}
                   >
                     <Pencil className="h-3 w-3" />
@@ -402,6 +404,7 @@ function TaskRowBody({
             now={now}
             selected={isSelected}
             expanded={isExpanded}
+            editing={editingTitle}
             hasRichContent={hasRichContent}
             onToggleExpand={onToggleExpand}
             onSetStatus={onSetStatus}
@@ -416,8 +419,8 @@ function TaskRowBody({
         <div className="animate-detail-enter">
           <Suspense
             fallback={
-              <div className="mt-2.5 pl-6 md:pl-7">
-                <div className="h-16 animate-pulse border-l border-line pl-3.5" />
+              <div className="mt-2.5 pl-7 md:pl-[30px]">
+                <div className="h-14 animate-pulse rounded-[var(--radius-control)] bg-surface-subtle/70" />
               </div>
             }
           >

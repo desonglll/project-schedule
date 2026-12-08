@@ -28,11 +28,11 @@ export function FilterBar({
 }: FilterBarProps) {
   const { t } = useI18n();
   return (
-    <div className="flex flex-col gap-2.5 md:flex-row md:items-center md:justify-between">
+    <div className="flex flex-col gap-3 border-b border-line pb-2.5 md:flex-row md:items-center md:justify-between md:gap-4 md:pb-0">
       <div
         role="tablist"
         aria-label={t.filters.ariaLabel}
-        className="no-scrollbar flex w-full items-center gap-1 overflow-x-auto md:w-auto"
+        className="no-scrollbar flex w-full min-w-0 items-center gap-0.5 overflow-x-auto md:w-auto md:shrink-0"
       >
         {FILTER_VALUES.map((value) => {
           const active = filter === value;
@@ -44,27 +44,31 @@ export function FilterBar({
               role="tab"
               aria-selected={active}
               onClick={() => onFilterChange(value)}
-              className={`inline-flex shrink-0 items-center justify-center gap-1.5 rounded-[var(--radius-control)] px-2.5 py-1.5 text-[var(--text-caption)] transition-all sm:py-1 ${
-                active
-                  ? 'bg-surface font-medium text-ink-primary shadow-[var(--shadow-card)] ring-1 ring-line/80'
-                  : 'text-ink-muted hover:bg-surface-hover/70 hover:text-ink-primary'
+              className={`relative inline-flex shrink-0 items-center justify-center gap-1 px-2 pb-2.5 pt-1 text-[var(--text-caption)] transition-colors ${
+                active ? 'font-medium text-ink-primary' : 'text-ink-muted hover:text-ink-primary'
               }`}
             >
               <span className="whitespace-nowrap">{t.filters.labels[value]}</span>
               <span
-                className={`text-[var(--text-micro)] tabular-nums ${
-                  active ? 'text-ink-secondary' : 'text-ink-muted/75'
+                className={`rounded-full px-1 text-[var(--text-micro)] tabular-nums transition-colors ${
+                  active ? 'bg-surface-hover font-medium text-ink-primary' : 'text-ink-muted/80'
                 }`}
               >
                 {count}
               </span>
+              {active && (
+                <span
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-x-1.5 bottom-0 h-[2px] rounded-full bg-ink-primary"
+                />
+              )}
             </button>
           );
         })}
       </div>
 
-      <div className="flex items-center gap-1.5">
-        <label className="group/search relative flex min-w-0 flex-1 items-center md:w-48 md:flex-initial">
+      <div className="flex shrink-0 items-center gap-1.5 md:pb-2">
+        <label className="group/search relative flex min-w-0 flex-1 items-center md:w-44 md:flex-initial">
           <Search className="pointer-events-none absolute left-2.5 h-3.5 w-3.5 text-ink-muted transition-colors group-focus-within/search:text-ink-secondary" />
           <input
             ref={searchInputRef}
@@ -79,7 +83,7 @@ export function FilterBar({
             }}
             placeholder={t.filters.searchPlaceholder}
             aria-label={t.filters.searchAria}
-            className="h-8 w-full rounded-[var(--radius-control)] border border-transparent bg-surface-subtle/80 pl-8 pr-7 text-base text-ink-primary placeholder:text-ink-muted/85 transition-all hover:bg-surface-hover/75 focus:border-line-strong focus:bg-surface focus:outline-none sm:text-[var(--text-caption)]"
+            className="h-8 w-full rounded-[var(--radius-control)] border border-transparent bg-surface-subtle/85 pl-8 pr-7 text-base text-ink-primary placeholder:text-ink-muted/85 transition-colors hover:bg-surface-hover/80 focus:border-line-strong focus:bg-surface focus:outline-none sm:text-[var(--text-caption)]"
           />
           {searchQuery ? (
             <button

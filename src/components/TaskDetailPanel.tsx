@@ -265,11 +265,11 @@ export function TaskDetailPanel({ task, onUpdateTask }: TaskDetailPanelProps) {
           void handleAttachFiles(files);
         }
       }}
-      className="mt-2.5 pl-6 md:pl-7"
+      className="mt-2.5 pl-7 md:pl-[30px]"
     >
       <div
-        className={`space-y-3 border-l py-0.5 pl-3.5 transition-colors ${
-          isDragOver ? 'border-accent bg-progress-bg/20 rounded-r-md pr-2' : 'border-line'
+        className={`space-y-3 rounded-[var(--radius-control)] transition-colors ${
+          isDragOver ? 'bg-progress-bg/25 p-2 ring-1 ring-accent/40' : ''
         }`}
       >
         {/* 1. First-class Subtasks checklist */}
@@ -278,7 +278,7 @@ export function TaskDetailPanel({ task, onUpdateTask }: TaskDetailPanelProps) {
           onChange={(nextSubtasks) => onUpdateTask(task.id, { subtasks: nextSubtasks })}
         />
 
-        {/* 2. Borderless Notion / Linear-style WYSIWYG Markdown Notes */}
+        {/* 2. Borderless Things / Linear-style WYSIWYG Markdown Notes */}
         <div className="group/notes border-t border-line/60 pt-2.5">
           {sourceMode ? (
             <textarea
@@ -291,7 +291,7 @@ export function TaskDetailPanel({ task, onUpdateTask }: TaskDetailPanelProps) {
               onBlur={() => flushSave(rawDraft)}
               placeholder={t.details.sourcePlaceholder}
               rows={3}
-              className="w-full resize-y bg-transparent font-mono text-[12px] leading-relaxed text-ink-primary placeholder:text-ink-muted/75 focus:outline-none"
+              className="w-full resize-y bg-transparent font-mono text-[var(--text-caption)] leading-relaxed text-ink-primary placeholder:text-ink-muted/75 focus:outline-none"
             />
           ) : (
             <div className="task-wysiwyg-editor">
@@ -299,8 +299,8 @@ export function TaskDetailPanel({ task, onUpdateTask }: TaskDetailPanelProps) {
             </div>
           )}
 
-          {/* Quiet single-line bottom utility bar */}
-          <div className="mt-1.5 flex flex-wrap items-center justify-between gap-1.5 opacity-70 transition-opacity focus-within:opacity-100 group-hover/notes:opacity-100">
+          {/* Quiet single-line bottom utility bar — fixed height, fades in cleanly on focus/hover */}
+          <div className="mt-1.5 flex min-h-6 flex-wrap items-center justify-between gap-1.5 opacity-0 transition-opacity duration-150 focus-within:opacity-100 group-hover/notes:opacity-100">
             <div className="flex flex-wrap items-center gap-0.5">
               {!sourceMode && editor && (
                 <>

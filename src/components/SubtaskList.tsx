@@ -83,7 +83,7 @@ export function SubtaskList({ subtasks, onChange }: SubtaskListProps) {
             return (
               <li
                 key={item.id}
-                className="group/sub flex items-center gap-2 rounded-[6px] py-1 pr-1 transition-colors hover:bg-surface-hover/60"
+                className="group/sub flex min-h-[28px] items-center gap-2.5 rounded-[var(--radius-control)] py-0.5 pr-1 transition-colors hover:bg-surface-hover/55"
               >
                 <label className="relative inline-flex shrink-0 cursor-pointer items-center justify-center">
                   <input
@@ -127,7 +127,7 @@ export function SubtaskList({ subtasks, onChange }: SubtaskListProps) {
                       onChange={(event) => setEditingDraft(event.target.value)}
                       onBlur={() => commitEdit(item.id)}
                       onKeyDown={(event) => handleEditKeyDown(event, item.id)}
-                      className="h-6 w-full rounded-[var(--radius-control)] border border-line-strong bg-surface px-1.5 text-[var(--text-caption)] text-ink-primary focus:outline-none"
+                      className="h-6 w-full border-0 bg-transparent p-0 text-[var(--text-caption)] leading-6 text-ink-primary shadow-[inset_0_-1.5px_0_var(--color-accent)] focus:outline-none"
                     />
                   ) : (
                     <button
@@ -136,7 +136,7 @@ export function SubtaskList({ subtasks, onChange }: SubtaskListProps) {
                         setEditingId(item.id);
                         setEditingDraft(item.title);
                       }}
-                      className={`block w-full truncate text-left text-[var(--text-caption)] leading-snug transition-colors ${
+                      className={`block h-6 w-full truncate text-left text-[var(--text-caption)] leading-6 transition-colors ${
                         item.completed ? 'text-ink-muted line-through' : 'text-ink-primary'
                       }`}
                     >
@@ -159,8 +159,10 @@ export function SubtaskList({ subtasks, onChange }: SubtaskListProps) {
         </ul>
       )}
 
-      <form onSubmit={handleAdd} className="flex items-center gap-2 pt-0.5">
-        <Plus className="h-3.5 w-3.5 shrink-0 text-ink-muted" />
+      <form onSubmit={handleAdd} className="flex items-center gap-2.5">
+        <span className="inline-flex h-4 w-4 shrink-0 items-center justify-center text-ink-muted">
+          <Plus className="h-3.5 w-3.5" />
+        </span>
         <input
           ref={addInputRef}
           type="text"

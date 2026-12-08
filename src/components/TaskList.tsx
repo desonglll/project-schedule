@@ -202,7 +202,7 @@ export function TaskList({
   const isDraggingScheduled = draggingTask !== null && !isDraggingQueued;
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-6">
       {(queued.length > 0 || scheduled.length > 0) && (
         <DndContext
           sensors={sensors}
@@ -213,14 +213,14 @@ export function TaskList({
           onDragEnd={handleDragEnd}
           onDragCancel={handleDragCancel}
         >
-          <section className="overflow-hidden rounded-[var(--radius-card)] border border-line bg-surface shadow-[var(--shadow-card)]">
+          <div className="space-y-5">
             {queued.length > 0 && (
-              <DroppableZone id={QUEUE_DROP_ZONE_ID} activeTone="queue">
-                <div className="flex h-9 items-center justify-between gap-3 border-b border-line/70 bg-surface-subtle/50 px-4">
-                  <div className="flex shrink-0 items-center gap-1.5 text-[var(--text-micro)] font-semibold uppercase tracking-[0.04em] text-queue-fg">
-                    <ArrowUpToLine className="h-3 w-3 shrink-0" />
+              <section aria-label={t.list.priorityQueue}>
+                <div className="mb-2 flex h-7 items-center justify-between gap-3 px-1">
+                  <div className="flex shrink-0 items-center gap-1.5 text-[var(--text-micro)] font-semibold uppercase tracking-[0.05em] text-queue-fg">
+                    <ArrowUpToLine className="h-3.5 w-3.5 shrink-0" />
                     <span className="whitespace-nowrap">{t.list.priorityQueue}</span>
-                    <span className="font-normal tabular-nums opacity-70">{queued.length}</span>
+                    <span className="font-normal tabular-nums opacity-75">{queued.length}</span>
                   </div>
                   {draggingId && (
                     <span className="hidden min-w-0 truncate text-[var(--text-micro)] text-queue-fg/80 sm:inline">
@@ -228,16 +228,66 @@ export function TaskList({
                     </span>
                   )}
                 </div>
-                <SortableContext items={queuedIds} strategy={verticalListSortingStrategy}>
+                <DroppableZone
+                  id={QUEUE_DROP_ZONE_ID}
+                  activeTone="queue"
+                  className="overflow-hidden rounded-[var(--radius-card)] border border-line bg-surface shadow-[var(--shadow-card)]"
+                >
+                  <SortableContext items={queuedIds} strategy={verticalListSortingStrategy}>
+                    <ul className="divide-y divide-line/65">
+                      {queued.map((task, index) => (
+                        <TaskRow
+                          key={task.id}
+                          task={task}
+                          now={now}
+                          queuedIndex={index}
+                          queuedCount={queued.length}
+                          dragMode={dragEnabled ? 'sortable' : 'none'}
+                          isHighlighted={highlightedTaskId === task.id}
+                          highlightSeq={highlightSeq}
+                          isSelected={selectedTaskId === task.id}
+                          isExpanded={expandedTaskId === task.id}
+                          renameRequestSeq={
+                            renameRequest?.taskId === task.id ? renameRequest.seq : undefined
+                          }
+                          onSelect={() => onSelectTask(task.id)}
+                          onToggleExpand={() => onToggleExpand(task.id)}
+                          onToggleComplete={onToggleComplete}
+                          onSetStatus={onSetStatus}
+                          onUpdateTask={onUpdateTask}
+                          onDeleteTask={onDeleteTask}
+                          onJumpToFront={onJumpToFront}
+                          onReleaseFromQueue={onReleaseFromQueue}
+                          onMoveInQueue={onMoveInQueue}
+                        />
+                      ))}
+                    </ul>
+                  </SortableContext>
+                </DroppableZone>
+              </section>
+            )}
+
+            {scheduled.length > 0 && (
+              <section aria-label={t.list.scheduledByDeadline}>
+                <ScheduleHeaderDropBar
+                  count={scheduled.length}
+                  dragEnabled={dragEnabled}
+                  isDraggingScheduled={isDraggingScheduled}
+                  isDraggingQueued={isDraggingQueued}
+                  allowDropToQueue={dragEnabled && queued.length === 0}
+                />
+                <DroppableZone
+                  id={SCHEDULE_DROP_ZONE_ID}
+                  activeTone="schedule"
+                  className="overflow-hidden rounded-[var(--radius-card)] border border-line bg-surface shadow-[var(--shadow-card)]"
+                >
                   <ul className="divide-y divide-line/65">
-                    {queued.map((task, index) => (
+                    {scheduled.map((task) => (
                       <TaskRow
                         key={task.id}
                         task={task}
                         now={now}
-                        queuedIndex={index}
-                        queuedCount={queued.length}
-                        dragMode={dragEnabled ? 'sortable' : 'none'}
+                        dragMode={dragEnabled ? 'draggable' : 'none'}
                         isHighlighted={highlightedTaskId === task.id}
                         highlightSeq={highlightSeq}
                         isSelected={selectedTaskId === task.id}
@@ -257,30 +307,56 @@ export function TaskList({
                       />
                     ))}
                   </ul>
-                </SortableContext>
-              </DroppableZone>
+                </DroppableZone>
+              </section>
             )}
+          </div>
 
-            {scheduled.length > 0 && (
-              <DroppableZone
-                id={SCHEDULE_DROP_ZONE_ID}
-                activeTone="schedule"
-                className={queued.length > 0 ? 'border-t border-line/80' : ''}
-              >
-                <ScheduleHeaderDropBar
-                  count={scheduled.length}
-                  dragEnabled={dragEnabled}
-                  isDraggingScheduled={isDraggingScheduled}
-                  isDraggingQueued={isDraggingQueued}
-                  allowDropToQueue={dragEnabled && queued.length === 0}
-                />
-                <ul className="divide-y divide-line/65">
-                  {scheduled.map((task) => (
+          <DragOverlay dropAnimation={DROP_ANIMATION}>
+            {draggingTask ? (
+              <TaskDragPreview task={draggingTask} now={now} locale={locale} intent={dragIntent} />
+            ) : null}
+          </DragOverlay>
+        </DndContext>
+      )}
+
+      {completed.length > 0 && (
+        <section aria-label={t.list.completed}>
+          <button
+            type="button"
+            onClick={onToggleCompletedExpanded}
+            aria-expanded={completedExpanded}
+            className="mb-2 flex h-7 w-full items-center justify-between rounded-[var(--radius-control)] px-1 text-left transition-colors hover:bg-surface-hover/60"
+          >
+            <div className="flex items-center gap-1.5 text-[var(--text-micro)] font-semibold uppercase tracking-[0.05em] text-ink-muted">
+              <ChevronRight
+                className={`h-3.5 w-3.5 text-ink-muted transition-transform duration-200 ease-[var(--ease-spring)] ${
+                  completedExpanded ? 'rotate-90' : ''
+                }`}
+              />
+              <CheckCircle2 className="h-3.5 w-3.5 text-done-fg/80" />
+              <span>{t.list.completed}</span>
+              <span className="font-normal tabular-nums opacity-80">{completed.length}</span>
+            </div>
+            <span className="text-[var(--text-micro)] text-ink-muted">
+              {completedExpanded ? t.list.collapse : t.list.expand}
+            </span>
+          </button>
+
+          <div
+            className={`grid transition-[grid-template-rows,opacity] duration-200 ease-[var(--ease-spring)] ${
+              completedExpanded ? 'grid-rows-[1fr] opacity-100' : 'grid-rows-[0fr] opacity-0'
+            }`}
+          >
+            <div className="overflow-hidden">
+              <div className="overflow-hidden rounded-[var(--radius-card)] border border-line/85 bg-surface/75 shadow-[var(--shadow-card)]">
+                <ul className="divide-y divide-line/60">
+                  {completed.map((task) => (
                     <TaskRow
                       key={task.id}
                       task={task}
                       now={now}
-                      dragMode={dragEnabled ? 'draggable' : 'none'}
+                      dragMode="none"
                       isHighlighted={highlightedTaskId === task.id}
                       highlightSeq={highlightSeq}
                       isSelected={selectedTaskId === task.id}
@@ -300,73 +376,7 @@ export function TaskList({
                     />
                   ))}
                 </ul>
-              </DroppableZone>
-            )}
-          </section>
-
-          <DragOverlay dropAnimation={DROP_ANIMATION}>
-            {draggingTask ? (
-              <TaskDragPreview task={draggingTask} now={now} locale={locale} intent={dragIntent} />
-            ) : null}
-          </DragOverlay>
-        </DndContext>
-      )}
-
-      {completed.length > 0 && (
-        <section className="overflow-hidden rounded-[var(--radius-card)] border border-line/85 bg-surface/75 shadow-[var(--shadow-card)]">
-          <button
-            type="button"
-            onClick={onToggleCompletedExpanded}
-            aria-expanded={completedExpanded}
-            className="flex h-9 w-full items-center justify-between px-4 text-left transition-colors hover:bg-surface-hover/55"
-          >
-            <div className="flex items-center gap-1.5 text-[var(--text-micro)] font-semibold uppercase tracking-[0.04em] text-ink-muted">
-              <ChevronRight
-                className={`h-3.5 w-3.5 text-ink-muted transition-transform duration-200 ease-[var(--ease-spring)] ${
-                  completedExpanded ? 'rotate-90' : ''
-                }`}
-              />
-              <CheckCircle2 className="h-3 w-3 text-done-fg/85" />
-              <span>{t.list.completed}</span>
-              <span className="font-normal tabular-nums opacity-80">{completed.length}</span>
-            </div>
-            <span className="text-[var(--text-micro)] text-ink-muted">
-              {completedExpanded ? t.list.collapse : t.list.expand}
-            </span>
-          </button>
-
-          <div
-            className={`grid transition-[grid-template-rows] duration-250 ease-[var(--ease-spring)] ${
-              completedExpanded ? 'grid-rows-[1fr]' : 'grid-rows-[0fr]'
-            }`}
-          >
-            <div className="overflow-hidden">
-              <ul className="divide-y divide-line/60 border-t border-line/70">
-                {completed.map((task) => (
-                  <TaskRow
-                    key={task.id}
-                    task={task}
-                    now={now}
-                    dragMode="none"
-                    isHighlighted={highlightedTaskId === task.id}
-                    highlightSeq={highlightSeq}
-                    isSelected={selectedTaskId === task.id}
-                    isExpanded={expandedTaskId === task.id}
-                    renameRequestSeq={
-                      renameRequest?.taskId === task.id ? renameRequest.seq : undefined
-                    }
-                    onSelect={() => onSelectTask(task.id)}
-                    onToggleExpand={() => onToggleExpand(task.id)}
-                    onToggleComplete={onToggleComplete}
-                    onSetStatus={onSetStatus}
-                    onUpdateTask={onUpdateTask}
-                    onDeleteTask={onDeleteTask}
-                    onJumpToFront={onJumpToFront}
-                    onReleaseFromQueue={onReleaseFromQueue}
-                    onMoveInQueue={onMoveInQueue}
-                  />
-                ))}
-              </ul>
+              </div>
             </div>
           </div>
         </section>

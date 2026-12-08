@@ -70,11 +70,11 @@ export function DroppableZone({ id, activeTone, className = '', children }: Drop
   const { setNodeRef, isOver } = useDroppable({ id });
   const overClass = isOver
     ? activeTone === 'queue'
-      ? 'bg-queue-bg/35 ring-1 ring-inset ring-queue-fg/35'
-      : 'bg-surface-subtle ring-1 ring-inset ring-ink-primary/15'
+      ? 'ring-2 ring-queue-fg/40 bg-queue-bg/25'
+      : 'ring-2 ring-ink-primary/20 bg-surface-subtle/50'
     : '';
   return (
-    <div ref={setNodeRef} className={`transition-colors ${className} ${overClass}`}>
+    <div ref={setNodeRef} className={`transition-all duration-150 ${className} ${overClass}`}>
       {children}
     </div>
   );
@@ -89,8 +89,8 @@ interface ScheduleHeaderDropBarProps {
 }
 
 /**
- * Fixed-height (h-9) header bar that transforms in-place into a queue drop target
- * when dragging a scheduled task with an empty queue — 0px layout shift on drag start.
+ * Fixed-height (h-7) section heading above the scheduled card that transforms in-place
+ * into a queue drop target when dragging a scheduled task with an empty queue — 0px layout shift.
  */
 export function ScheduleHeaderDropBar({
   count,
@@ -109,7 +109,7 @@ export function ScheduleHeaderDropBar({
     return (
       <div
         ref={setNodeRef}
-        className={`flex h-9 items-center justify-center gap-1.5 border-b px-3.5 text-[var(--text-caption)] font-medium transition-colors ${
+        className={`mb-2 flex h-7 items-center justify-center gap-1.5 rounded-[var(--radius-control)] border border-dashed px-3 text-[var(--text-caption)] font-medium transition-colors ${
           isOver
             ? 'border-queue-fg bg-queue-bg text-queue-fg'
             : 'border-queue-line bg-queue-bg/70 text-queue-fg'
@@ -124,10 +124,10 @@ export function ScheduleHeaderDropBar({
   return (
     <div
       ref={allowDropToQueue ? setNodeRef : undefined}
-      className="flex h-9 items-center justify-between gap-3 border-b border-line/70 bg-surface-subtle/50 px-4"
+      className="mb-2 flex h-7 items-center justify-between gap-3 px-1"
     >
-      <div className="flex shrink-0 items-center gap-1.5 text-[var(--text-micro)] font-semibold uppercase tracking-[0.04em] text-ink-muted">
-        <CalendarClock className="h-3 w-3 shrink-0" />
+      <div className="flex shrink-0 items-center gap-1.5 text-[var(--text-micro)] font-semibold uppercase tracking-[0.05em] text-ink-muted">
+        <CalendarClock className="h-3.5 w-3.5 shrink-0" />
         <span className="whitespace-nowrap">{t.list.scheduledByDeadline}</span>
         <span className="font-normal tabular-nums opacity-80">{count}</span>
       </div>
