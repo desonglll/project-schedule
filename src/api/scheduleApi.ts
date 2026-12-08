@@ -1,3 +1,4 @@
+import type { MilestoneSkillConfig, UpsertMilestoneSkillInput } from '@/domain/skill';
 import type { ScheduleTask, TaskAttachment } from '@/domain/task';
 import type { TaskRevision } from '@/domain/taskHistory';
 
@@ -605,4 +606,62 @@ export async function restoreRemoteRevision(
     tasks: payload.tasks,
     revision: payload.revision ?? null,
   };
+}
+
+export async function fetchRemoteMilestoneSkills(): Promise<MilestoneSkillConfig[] | null> {
+  try {
+    const response = await fetchWithTimeout('/api/v1/milestones/skills');
+    if (!response.ok) {
+      return null;
+    }
+    const payload = (await response.json()) as { items?: MilestoneSkillConfig[] };
+    return Array.isArray(payload.items) ? payload.items : [];
+  } catch {
+    return null;
+  }
+}
+
+export async function upsertRemoteMilestoneSkill(
+  input: UpsertMilestoneSkillInput,
+): Promise<{ item: MilestoneSkillConfig | null; deleted: boolean }> {
+  const response = await fetchWithTimeout('/api/v1/milestones/skills', {
+    method: 'PUT',
+    headers: {
+      'Content-Type': 'application/json',
+      'X-Schedule-Source': 'web',
+    },
+    body: JSON.stringify(input),
+  });
+  const payload = (await response.json().catch(() => ({}))) as {
+    item?: MilestoneSkillConfig | null;
+    deleted?: boolean;
+    error?: { message?: string };
+  };
+  if (!response.ok) {
+    throw new Error(payload.error?.message ?? `HTTP ${response.status}`);
+  }
+  return {
+    item: payload.item ?? null,
+    deleted: Boolean(payload.deleted),
+  };
+}
+
+export async function deleteRemoteMilestoneSkill(
+  project: string | null | undefined,
+  workItem: string,
+): Promise<boolean> {
+  const params = new URLSearchParams();
+  if (project) params.set('project', project);
+  params.set('milestone', workItem);
+  const response = await fetchWithTimeout(`/api/v1/milestones/skills?${params.toString()}`, {
+    method: 'DELETE',
+    headers: {
+      'X-Schedule-Source': 'web',
+    },
+  });
+  if (!response.ok) {
+    return false;
+  }
+  const payload = (await response.json().catch(() => ({}))) as { deleted?: boolean };
+  return Boolean(payload.deleted);
 }

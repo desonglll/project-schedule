@@ -3,6 +3,7 @@ import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { normalizeQueueOrders } from '../domain/scheduleSort.ts';
+import { type MilestoneSkillConfig, normalizeMilestoneSkillConfig } from '../domain/skill.ts';
 import {
   createStarterTasks,
   createTaskId,
@@ -225,8 +226,9 @@ export class FileTaskStore {
     let migrated = false;
     if (migrate && !targetExists && previousPath !== targetPath && existsSync(previousPath)) {
       const existingTasks = await this.readTasks();
+      const existingMilestoneSkills = await this.readMilestoneSkills();
       const targetStore = new FileTaskStore(targetPath);
-      await targetStore.writeTasks(existingTasks);
+      await targetStore.writeData(existingTasks, existingMilestoneSkills);
       migrated = true;
     }
 
@@ -334,8 +336,28 @@ export class FileTaskStore {
     }
   }
 
-  async writeTasks(tasks: readonly ScheduleTask[]): Promise<ScheduleTask[]> {
+  async readMilestoneSkills(): Promise<MilestoneSkillConfig[]> {
+    try {
+      const raw = await readFile(this.filePath, 'utf8');
+      const parsed: unknown = JSON.parse(raw);
+      const result = parseScheduleDataFile(parsed, DATA_FILE_VERSION);
+      if (result.ok && result.data.milestoneSkills) {
+        return result.data.milestoneSkills;
+      }
+      return [];
+    } catch {
+      return [];
+    }
+  }
+
+  private async writeData(
+    tasks: readonly ScheduleTask[],
+    milestoneSkills: readonly MilestoneSkillConfig[],
+  ): Promise<{ tasks: ScheduleTask[]; milestoneSkills: MilestoneSkillConfig[] }> {
     const normalized = normalizeQueueOrders(tasks);
+    const normalizedSkills = milestoneSkills
+      .map((item) => normalizeMilestoneSkillConfig(item))
+      .filter((item): item is MilestoneSkillConfig => item !== null);
     const dir = path.dirname(this.filePath);
     await mkdir(dir, { recursive: true });
 
@@ -343,11 +365,26 @@ export class FileTaskStore {
       version: DATA_FILE_VERSION,
       updatedAt: new Date().toISOString(),
       tasks: normalized,
+      ...(normalizedSkills.length > 0 ? { milestoneSkills: normalizedSkills } : {}),
     };
 
     const tempPath = `${this.filePath}.${process.pid}.${Date.now()}.tmp`;
     await writeFile(tempPath, `${JSON.stringify(payload, null, 2)}\n`, 'utf8');
     await rename(tempPath, this.filePath);
-    return normalized;
+    return { tasks: normalized, milestoneSkills: normalizedSkills };
+  }
+
+  async writeTasks(tasks: readonly ScheduleTask[]): Promise<ScheduleTask[]> {
+    const existingSkills = await this.readMilestoneSkills();
+    const res = await this.writeData(tasks, existingSkills);
+    return res.tasks;
+  }
+
+  async writeMilestoneSkills(
+    configs: readonly MilestoneSkillConfig[],
+  ): Promise<MilestoneSkillConfig[]> {
+    const existingTasks = await this.readTasks();
+    const res = await this.writeData(existingTasks, configs);
+    return res.milestoneSkills;
   }
 }

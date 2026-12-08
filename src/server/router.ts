@@ -3,6 +3,14 @@ import { readFile } from 'node:fs/promises';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import path from 'node:path';
 import {
+  normalizeSkillMode,
+  normalizeSkillRefList,
+  normalizeSkillRules,
+  type SkillRef,
+  type TaskSkillMode,
+  type UpsertMilestoneSkillInput,
+} from '../domain/skill.ts';
+import {
   type ActiveTaskStatus,
   createSubtask,
   type ScheduleTask,
@@ -107,11 +115,36 @@ function parseChildTaskDrafts(input: unknown): {
     if (raw.details !== undefined && typeof raw.details !== 'string') {
       throw new ServiceError('VALIDATION_ERROR', 'subtask details must be a string', 400);
     }
+    if (raw.skills !== undefined && !Array.isArray(raw.skills)) {
+      throw new ServiceError('VALIDATION_ERROR', 'subtask skills must be an array', 400);
+    }
+    if (
+      raw.skillRules !== undefined &&
+      raw.skillRules !== null &&
+      typeof raw.skillRules !== 'string'
+    ) {
+      throw new ServiceError('VALIDATION_ERROR', 'subtask skillRules must be a string', 400);
+    }
+    if (
+      raw.skillMode !== undefined &&
+      raw.skillMode !== null &&
+      !normalizeSkillMode(raw.skillMode)
+    ) {
+      throw new ServiceError(
+        'VALIDATION_ERROR',
+        'subtask skillMode must be inherit or override',
+        400,
+      );
+    }
     drafts.push({
       title: raw.title.trim(),
       deadline: typeof raw.deadline === 'string' ? raw.deadline : undefined,
       status: raw.status as ActiveTaskStatus | undefined,
       details: typeof raw.details === 'string' ? raw.details : undefined,
+      skills: Array.isArray(raw.skills) ? normalizeSkillRefList(raw.skills) : undefined,
+      skillRules:
+        typeof raw.skillRules === 'string' ? normalizeSkillRules(raw.skillRules) : undefined,
+      skillMode: normalizeSkillMode(raw.skillMode),
     });
   }
   return { childTasks: drafts };
@@ -163,6 +196,19 @@ function parseCreateTaskBody(input: unknown): CreateTaskServiceInput {
     }
     attachments = res.data;
   }
+  if (obj.skills !== undefined && !Array.isArray(obj.skills)) {
+    throw new ServiceError('VALIDATION_ERROR', 'skills must be an array', 400);
+  }
+  if (
+    obj.skillRules !== undefined &&
+    obj.skillRules !== null &&
+    typeof obj.skillRules !== 'string'
+  ) {
+    throw new ServiceError('VALIDATION_ERROR', 'skillRules must be a string', 400);
+  }
+  if (obj.skillMode !== undefined && obj.skillMode !== null && !normalizeSkillMode(obj.skillMode)) {
+    throw new ServiceError('VALIDATION_ERROR', 'skillMode must be inherit or override', 400);
+  }
   return {
     title: obj.title,
     deadline: obj.deadline,
@@ -175,10 +221,40 @@ function parseCreateTaskBody(input: unknown): CreateTaskServiceInput {
     subtasks,
     childTasks,
     attachments,
+    skills: Array.isArray(obj.skills) ? normalizeSkillRefList(obj.skills) : undefined,
+    skillRules:
+      typeof obj.skillRules === 'string' ? normalizeSkillRules(obj.skillRules) : undefined,
+    skillMode: normalizeSkillMode(obj.skillMode),
   };
 }
 
-function parseBatchCreateBody(input: unknown): CreateTaskServiceInput[] {
+function parseMilestoneSkillBody(input: unknown): UpsertMilestoneSkillInput {
+  const obj = expectRecord(input);
+  const rawWorkItem = obj.workItem !== undefined ? obj.workItem : obj.milestone;
+  if (typeof rawWorkItem !== 'string' || !rawWorkItem.trim()) {
+    throw new ServiceError('VALIDATION_ERROR', 'milestone / workItem is required', 400);
+  }
+  if (obj.project !== undefined && obj.project !== null && typeof obj.project !== 'string') {
+    throw new ServiceError('VALIDATION_ERROR', 'project must be a string or null', 400);
+  }
+  if (obj.skills !== undefined && !Array.isArray(obj.skills)) {
+    throw new ServiceError('VALIDATION_ERROR', 'skills must be an array', 400);
+  }
+  if (obj.rules !== undefined && obj.rules !== null && typeof obj.rules !== 'string') {
+    throw new ServiceError('VALIDATION_ERROR', 'rules must be a string or null', 400);
+  }
+  return {
+    project: typeof obj.project === 'string' ? obj.project : null,
+    workItem: rawWorkItem,
+    skills: Array.isArray(obj.skills) ? normalizeSkillRefList(obj.skills) : [],
+    rules: typeof obj.rules === 'string' ? obj.rules : null,
+  };
+}
+
+function parseBatchCreateBody(input: unknown): {
+  inputs: CreateTaskServiceInput[];
+  milestoneSkills?: UpsertMilestoneSkillInput[];
+} {
   const list = Array.isArray(input)
     ? input
     : isRecordObj(input) && Array.isArray(input.tasks)
@@ -194,7 +270,25 @@ function parseBatchCreateBody(input: unknown): CreateTaskServiceInput[] {
   if (list.length > 200) {
     throw new ServiceError('VALIDATION_ERROR', 'Batch plan supports up to 200 tasks per call', 400);
   }
-  return list.map((item) => parseCreateTaskBody(item));
+  let milestoneSkills: UpsertMilestoneSkillInput[] | undefined;
+  if (isRecordObj(input) && input.milestoneSkills !== undefined) {
+    const rawMs = input.milestoneSkills;
+    if (Array.isArray(rawMs)) {
+      milestoneSkills = rawMs.map((entry) => parseMilestoneSkillBody(entry));
+    } else if (isRecordObj(rawMs)) {
+      milestoneSkills = [parseMilestoneSkillBody(rawMs)];
+    } else {
+      throw new ServiceError(
+        'VALIDATION_ERROR',
+        'milestoneSkills must be an object or array of objects',
+        400,
+      );
+    }
+  }
+  return {
+    inputs: list.map((item) => parseCreateTaskBody(item)),
+    milestoneSkills,
+  };
 }
 
 function parseUpdateTaskBody(
@@ -211,6 +305,9 @@ function parseUpdateTaskBody(
   appendNote?: string;
   subtasks?: TaskSubtask[];
   attachments?: TaskAttachment[];
+  skills?: SkillRef[] | null;
+  skillRules?: string | null;
+  skillMode?: TaskSkillMode | null;
   ifUnmodifiedSince?: string;
 } {
   const obj = expectRecord(input);
@@ -260,6 +357,35 @@ function parseUpdateTaskBody(
     }
     attachments = res.data;
   }
+  let skills: SkillRef[] | null | undefined;
+  if (obj.skills !== undefined) {
+    if (obj.skills === null) {
+      skills = null;
+    } else if (Array.isArray(obj.skills)) {
+      skills = normalizeSkillRefList(obj.skills);
+    } else {
+      throw new ServiceError('VALIDATION_ERROR', 'skills must be an array or null', 400);
+    }
+  }
+  if (
+    obj.skillRules !== undefined &&
+    obj.skillRules !== null &&
+    typeof obj.skillRules !== 'string'
+  ) {
+    throw new ServiceError('VALIDATION_ERROR', 'skillRules must be a string or null', 400);
+  }
+  let skillMode: TaskSkillMode | null | undefined;
+  if (obj.skillMode !== undefined) {
+    if (obj.skillMode === null) {
+      skillMode = null;
+    } else {
+      const normalizedMode = normalizeSkillMode(obj.skillMode);
+      if (!normalizedMode) {
+        throw new ServiceError('VALIDATION_ERROR', 'skillMode must be inherit or override', 400);
+      }
+      skillMode = normalizedMode;
+    }
+  }
   const ifUnmodifiedSince =
     typeof obj.ifUnmodifiedSince === 'string' && obj.ifUnmodifiedSince.trim()
       ? obj.ifUnmodifiedSince.trim()
@@ -274,11 +400,14 @@ function parseUpdateTaskBody(
     obj.details === undefined &&
     rawNote === undefined &&
     subtasks === undefined &&
-    attachments === undefined
+    attachments === undefined &&
+    skills === undefined &&
+    obj.skillRules === undefined &&
+    skillMode === undefined
   ) {
     throw new ServiceError(
       'VALIDATION_ERROR',
-      'At least one field to update is required (title / deadline / status / parentId / project / milestone / details / note / subtasks / attachments)',
+      'At least one field to update is required (title / deadline / status / parentId / project / milestone / details / note / subtasks / attachments / skills / skillRules / skillMode)',
       400,
     );
   }
@@ -293,6 +422,9 @@ function parseUpdateTaskBody(
     appendNote: typeof rawNote === 'string' ? rawNote : undefined,
     subtasks,
     attachments,
+    skills,
+    skillRules: obj.skillRules as string | null | undefined,
+    skillMode,
     ifUnmodifiedSince,
   };
 }
@@ -970,6 +1102,42 @@ export function createScheduleServer(
         }
       }
 
+      if (pathname === '/api/v1/milestones/skills') {
+        if (method === 'GET') {
+          const project = url.searchParams.get('project') ?? undefined;
+          const workItem =
+            url.searchParams.get('milestone') ?? url.searchParams.get('workItem') ?? undefined;
+          const items = await reqService.listMilestoneSkills({ project, workItem });
+          reply(200, { items, count: items.length });
+          return;
+        }
+        if (method === 'PUT') {
+          const body = parseMilestoneSkillBody(await readJsonBody(req));
+          const result = await reqService.upsertMilestoneSkill(body);
+          emitChange('milestone_skills');
+          reply(200, result);
+          return;
+        }
+        if (method === 'DELETE') {
+          const project = url.searchParams.get('project') ?? undefined;
+          const workItem =
+            url.searchParams.get('milestone') ?? url.searchParams.get('workItem') ?? '';
+          if (!workItem.trim()) {
+            throw new ServiceError(
+              'VALIDATION_ERROR',
+              'milestone / workItem query parameter is required',
+              400,
+            );
+          }
+          const deleted = await reqService.deleteMilestoneSkill(project, workItem);
+          if (deleted) {
+            emitChange('milestone_skills');
+          }
+          reply(200, { deleted });
+          return;
+        }
+      }
+
       if (method === 'GET' && pathname === '/api/v1/tasks/next') {
         const project = url.searchParams.get('project') ?? undefined;
         const workItem =
@@ -987,6 +1155,7 @@ export function createScheduleServer(
         const latestSeq = reqUserStore ? reqUserStore.getLatestRevisionSeq() : null;
         reply(200, {
           task: result.task,
+          effectiveSkills: result.effectiveSkills,
           counts: result.counts,
           cursor: {
             updatedAt: result.task?.updatedAt ?? null,
@@ -998,10 +1167,21 @@ export function createScheduleServer(
       }
 
       if (method === 'POST' && pathname === '/api/v1/tasks/batch') {
-        const inputs = parseBatchCreateBody(await readJsonBody(req));
-        const created = await reqService.createBatchTasks(inputs);
+        const parsedBatch = parseBatchCreateBody(await readJsonBody(req));
+        const created = await reqService.createBatchTasks(parsedBatch.inputs);
+        const savedMilestoneSkills = [];
+        if (parsedBatch.milestoneSkills) {
+          for (const ms of parsedBatch.milestoneSkills) {
+            const resMs = await reqService.upsertMilestoneSkill(ms);
+            if (resMs.item) savedMilestoneSkills.push(resMs.item);
+          }
+        }
         emitChange();
-        reply(201, { created, count: created.length });
+        reply(201, {
+          created,
+          count: created.length,
+          ...(savedMilestoneSkills.length > 0 ? { milestoneSkills: savedMilestoneSkills } : {}),
+        });
         return;
       }
 
@@ -1034,7 +1214,8 @@ export function createScheduleServer(
         if (!action) {
           if (method === 'GET') {
             const task = await reqService.getTask(taskId);
-            reply(200, { task });
+            const effectiveSkills = await reqService.resolveTaskSkills(task);
+            reply(200, { task, effectiveSkills });
             return;
           }
           if (method === 'PATCH') {

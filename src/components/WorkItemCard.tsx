@@ -1,5 +1,6 @@
-import { ChevronRight, Layers, Pencil, Plus } from 'lucide-react';
+import { ChevronRight, Layers, Pencil, Plus, Sparkles } from 'lucide-react';
 import { type FormEvent, type MouseEvent, type ReactNode, useEffect, useRef } from 'react';
+import type { MilestoneSkillConfig } from '@/domain/skill';
 import { useI18n } from '@/i18n/useI18n';
 
 export interface WorkItemCardProps {
@@ -10,11 +11,13 @@ export interface WorkItemCardProps {
   collapsed: boolean;
   isQuickAdding: boolean;
   quickAddDraft: string;
+  skillConfig?: MilestoneSkillConfig;
   onToggleCollapse: () => void;
   onToggleQuickAdd: () => void;
   onQuickAddDraftChange: (value: string) => void;
   onQuickAddCancel: () => void;
   onQuickAddSubmit: (event: FormEvent) => void;
+  onOpenSkills: () => void;
   onOpenManage: (event: MouseEvent<HTMLButtonElement>) => void;
   children: ReactNode;
 }
@@ -27,11 +30,13 @@ export function WorkItemCard({
   collapsed,
   isQuickAdding,
   quickAddDraft,
+  skillConfig,
   onToggleCollapse,
   onToggleQuickAdd,
   onQuickAddDraftChange,
   onQuickAddCancel,
   onQuickAddSubmit,
+  onOpenSkills,
   onOpenManage,
   children,
 }: WorkItemCardProps) {
@@ -105,6 +110,33 @@ export function WorkItemCard({
           >
             <Plus className="h-3 w-3 shrink-0" />
             <span className="hidden sm:inline">{t.workItems.quickAddButton}</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={onOpenSkills}
+            title={t.skills.configureAria(name)}
+            aria-label={t.skills.configureAria(name)}
+            className={`inline-flex h-6 shrink-0 items-center gap-1 whitespace-nowrap rounded-[var(--radius-control)] px-1.5 text-[var(--text-micro)] transition-colors ${
+              skillConfig
+                ? 'border border-accent/25 bg-surface font-medium text-ink-primary hover:border-accent/50'
+                : 'text-ink-muted hover:bg-surface-hover hover:text-ink-primary'
+            }`}
+          >
+            <Sparkles
+              className={`h-3 w-3 shrink-0 ${skillConfig ? 'text-accent' : 'text-ink-muted'}`}
+            />
+            {skillConfig ? (
+              <span className="max-w-[110px] truncate font-mono text-[10px]">
+                {skillConfig.skills.length > 0
+                  ? skillConfig.skills.length === 1
+                    ? skillConfig.skills[0]?.name
+                    : `${skillConfig.skills[0]?.name} +${skillConfig.skills.length - 1}`
+                  : 'rules'}
+              </span>
+            ) : (
+              <span className="hidden sm:inline">{t.skills.buttonLabel}</span>
+            )}
           </button>
 
           <button

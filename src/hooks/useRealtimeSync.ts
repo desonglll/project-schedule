@@ -1,6 +1,10 @@
 import { useEffect } from 'react';
 import { connectScheduleEventStream, fetchRemoteChanges } from '@/api/scheduleApi';
 import { STORAGE_KEY } from '@/storage/taskStorage';
+import {
+  MILESTONE_SKILLS_STORAGE_KEY,
+  useMilestoneSkillStore,
+} from '@/store/useMilestoneSkillStore';
 import { useTaskStore } from '@/store/useTaskStore';
 
 interface UseRealtimeSyncOptions {
@@ -19,6 +23,8 @@ export function useRealtimeSync({ enabled, connectionKey }: UseRealtimeSyncOptio
     const handleStorage = (event: StorageEvent) => {
       if (event.key === STORAGE_KEY) {
         useTaskStore.getState().reloadFromLocalStorage();
+      } else if (event.key === MILESTONE_SKILLS_STORAGE_KEY) {
+        useMilestoneSkillStore.getState().reloadFromLocalStorage();
       }
     };
     window.addEventListener('storage', handleStorage);
@@ -76,6 +82,10 @@ export function useRealtimeSync({ enabled, connectionKey }: UseRealtimeSyncOptio
             }
           },
           onTasksChanged: (event) => {
+            if (event.source === 'milestone_skills') {
+              void useMilestoneSkillStore.getState().hydrateFromApi();
+              return;
+            }
             const currentSeq = useTaskStore.getState().lastServerSeq;
             if (event.seq !== null && currentSeq !== null && event.seq <= currentSeq) {
               return;

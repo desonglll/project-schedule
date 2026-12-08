@@ -350,7 +350,8 @@ export interface MessageCatalog {
       | 'workItem'
       | 'details'
       | 'subtasks'
-      | 'attachments',
+      | 'attachments'
+      | 'skills',
       string
     >;
   };
@@ -439,6 +440,35 @@ export interface MessageCatalog {
     allGroups: string;
     ungroupedLabel: string;
     closeDrawerAria: string;
+  };
+  skills: {
+    buttonLabel: string;
+    configureAria: (milestone: string) => string;
+    modalTitle: (milestone: string) => string;
+    modalSubtitle: string;
+    boundSkillsLabel: string;
+    emptySkillsHint: string;
+    skillNamePlaceholder: string;
+    skillPathPlaceholder: string;
+    skillNotePlaceholder: string;
+    addSkillButton: string;
+    removeSkillAria: (name: string) => string;
+    rulesLabel: string;
+    rulesPlaceholder: string;
+    clearAll: string;
+    save: string;
+    cancel: string;
+    savedToast: string;
+    clearedToast: string;
+    taskSectionTitle: string;
+    inheritedFromMilestone: (milestone: string) => string;
+    modeInherit: string;
+    modeOverride: string;
+    taskExtraSkillsLabel: string;
+    taskRulesPlaceholder: string;
+    editMilestoneSkills: string;
+    noSkillsConfigured: string;
+    countBadge: (count: number) => string;
   };
 }
 

@@ -14,7 +14,8 @@ export interface TaskFieldDelta {
     | 'workItem'
     | 'details'
     | 'subtasks'
-    | 'attachments';
+    | 'attachments'
+    | 'skills';
   before: string;
   after: string;
 }
@@ -69,6 +70,23 @@ function serializeSubtasksForCompare(task: ScheduleTask): string {
 function serializeAttachmentsForCompare(task: ScheduleTask): string {
   const list = task.attachments ?? [];
   return JSON.stringify(list.map((a) => [a.id, a.name, a.size]));
+}
+
+function serializeSkillsForCompare(task: ScheduleTask): string {
+  return JSON.stringify({
+    mode: task.skillMode ?? 'inherit',
+    skills: (task.skills ?? []).map((s) => [s.name, s.path ?? '', s.note ?? '']),
+    rules: task.skillRules ?? '',
+  });
+}
+
+function summarizeSkills(task: ScheduleTask): string {
+  const names = (task.skills ?? []).map((s) => s.name);
+  const parts: string[] = [];
+  if (task.skillMode === 'override') parts.push('override');
+  if (names.length > 0) parts.push(names.join(', '));
+  if (task.skillRules) parts.push(`${task.skillRules.length}c rules`);
+  return parts.length > 0 ? parts.join(' · ') : 'none';
 }
 
 function diffTaskFields(before: ScheduleTask, after: ScheduleTask): TaskFieldDelta[] {
@@ -129,6 +147,13 @@ function diffTaskFields(before: ScheduleTask, after: ScheduleTask): TaskFieldDel
       field: 'attachments',
       before: String(before.attachments?.length ?? 0),
       after: String(after.attachments?.length ?? 0),
+    });
+  }
+  if (serializeSkillsForCompare(before) !== serializeSkillsForCompare(after)) {
+    fields.push({
+      field: 'skills',
+      before: summarizeSkills(before),
+      after: summarizeSkills(after),
     });
   }
   return fields;

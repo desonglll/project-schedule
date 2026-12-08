@@ -7,6 +7,13 @@ import {
   normalizeDeadlineInput,
 } from './deadline.ts';
 import { normalizeProjectName, normalizeWorkItemName } from './project.ts';
+import {
+  normalizeSkillMode,
+  normalizeSkillRefList,
+  normalizeSkillRules,
+  type SkillRef,
+  type TaskSkillMode,
+} from './skill.ts';
 
 export const TASK_STATUSES = ['todo', 'in_progress', 'blocked', 'in_review', 'done'] as const;
 export type TaskStatus = (typeof TASK_STATUSES)[number];
@@ -66,6 +73,12 @@ export interface ScheduleTask {
   subtasks?: TaskSubtask[];
   /** Optional image or file attachments associated with this task */
   attachments?: TaskAttachment[];
+  /** Optional task-level AI skills (merged with milestone skills by default, or overrides when skillMode='override') */
+  skills?: SkillRef[];
+  /** Optional task-level inline execution rules */
+  skillRules?: string;
+  /** 'inherit' (default: merge milestone + task) | 'override' (ignore milestone skills for this task) */
+  skillMode?: TaskSkillMode;
   createdAt: string;
   updatedAt: string;
   completedAt: string | null;
@@ -82,6 +95,9 @@ export interface CreateTaskInput {
   details?: string;
   subtasks?: TaskSubtask[];
   attachments?: TaskAttachment[];
+  skills?: SkillRef[];
+  skillRules?: string;
+  skillMode?: TaskSkillMode;
 }
 
 export interface UpdateTaskPatch {
@@ -93,6 +109,9 @@ export interface UpdateTaskPatch {
   details?: string;
   subtasks?: TaskSubtask[];
   attachments?: TaskAttachment[];
+  skills?: SkillRef[] | null;
+  skillRules?: string | null;
+  skillMode?: TaskSkillMode | null;
 }
 
 export function createSubtask(
@@ -374,6 +393,9 @@ export function createScheduleTask(
   const details = normalizeDetails(input.details);
   const subtasks = normalizeSubtasks(input.subtasks);
   const attachments = normalizeAttachments(input.attachments);
+  const skills = input.skills !== undefined ? normalizeSkillRefList(input.skills) : undefined;
+  const skillRules = normalizeSkillRules(input.skillRules);
+  const skillMode = normalizeSkillMode(input.skillMode);
 
   return {
     id,
@@ -388,6 +410,9 @@ export function createScheduleTask(
     ...(details !== undefined ? { details } : {}),
     ...(subtasks !== undefined ? { subtasks } : {}),
     ...(attachments !== undefined ? { attachments } : {}),
+    ...(skills && skills.length > 0 ? { skills } : {}),
+    ...(skillRules !== undefined ? { skillRules } : {}),
+    ...(skillMode === 'override' ? { skillMode } : {}),
     createdAt: nowIso,
     updatedAt: nowIso,
     completedAt: null,
@@ -419,6 +444,22 @@ export function applyTaskPatch(
     patch.subtasks !== undefined ? normalizeSubtasks(patch.subtasks) : task.subtasks;
   const nextAttachments =
     patch.attachments !== undefined ? normalizeAttachments(patch.attachments) : task.attachments;
+  const nextSkillsRaw =
+    patch.skills !== undefined
+      ? patch.skills === null
+        ? []
+        : normalizeSkillRefList(patch.skills)
+      : task.skills;
+  const nextSkills = nextSkillsRaw && nextSkillsRaw.length > 0 ? nextSkillsRaw : undefined;
+  const nextSkillRules =
+    patch.skillRules !== undefined ? normalizeSkillRules(patch.skillRules) : task.skillRules;
+  const nextSkillModeRaw =
+    patch.skillMode !== undefined
+      ? patch.skillMode === null
+        ? undefined
+        : normalizeSkillMode(patch.skillMode)
+      : task.skillMode;
+  const nextSkillMode = nextSkillModeRaw === 'override' ? 'override' : undefined;
 
   const sameParentId = nextParentId === task.parentId;
   const sameProject = nextProject === task.project;
@@ -430,6 +471,11 @@ export function applyTaskPatch(
   const sameAttachments =
     patch.attachments === undefined ||
     JSON.stringify(nextAttachments ?? []) === JSON.stringify(task.attachments ?? []);
+  const sameSkills =
+    patch.skills === undefined ||
+    JSON.stringify(nextSkills ?? []) === JSON.stringify(task.skills ?? []);
+  const sameSkillRules = nextSkillRules === task.skillRules;
+  const sameSkillMode = nextSkillMode === (task.skillMode === 'override' ? 'override' : undefined);
 
   if (
     nextTitle === task.title &&
@@ -439,7 +485,10 @@ export function applyTaskPatch(
     sameWorkItem &&
     sameDetails &&
     sameSubtasks &&
-    sameAttachments
+    sameAttachments &&
+    sameSkills &&
+    sameSkillRules &&
+    sameSkillMode
   ) {
     return task;
   }
@@ -480,6 +529,21 @@ export function applyTaskPatch(
     nextTask.attachments = nextAttachments;
   } else {
     delete nextTask.attachments;
+  }
+  if (nextSkills !== undefined) {
+    nextTask.skills = nextSkills;
+  } else {
+    delete nextTask.skills;
+  }
+  if (nextSkillRules !== undefined) {
+    nextTask.skillRules = nextSkillRules;
+  } else {
+    delete nextTask.skillRules;
+  }
+  if (nextSkillMode !== undefined) {
+    nextTask.skillMode = nextSkillMode;
+  } else {
+    delete nextTask.skillMode;
   }
   return nextTask;
 }

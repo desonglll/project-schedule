@@ -38,6 +38,16 @@ Cli_Options :: struct {
     has_details:    bool;
     details:        string;
     note:           string;
+    has_skills:     bool;
+    skills:         [..] string;
+    has_skill_rules: bool;
+    skill_rules:    string;
+    has_skill_mode: bool;
+    skill_mode:     string;
+    has_rules:      bool;
+    rules:          string;
+    rules_file:     string;
+    skill_path:     string;
     since:          string;
     if_unmodified_since: string;
     has_deadline:   bool;
@@ -137,6 +147,34 @@ parse_cli_args :: (raw_args: [] string) -> Cli_Options {
             opts.details = raw_args[i];
         } else if arg == "--note" && i + 1 < raw_args.count {
             i += 1; opts.note = raw_args[i];
+        } else if arg == "--skill" && i + 1 < raw_args.count {
+            i += 1;
+            opts.has_skills = true;
+            if trim(raw_args[i]).count > 0 array_add(*opts.skills, trim(raw_args[i]));
+        } else if arg == "--skills" && i + 1 < raw_args.count {
+            i += 1;
+            opts.has_skills = true;
+            parts := split(raw_args[i], ",");
+            for parts {
+                t := trim(it);
+                if t.count > 0 array_add(*opts.skills, t);
+            }
+        } else if arg == "--skill-rules" && i + 1 < raw_args.count {
+            i += 1;
+            opts.has_skill_rules = true;
+            opts.skill_rules = raw_args[i];
+        } else if arg == "--skill-mode" && i + 1 < raw_args.count {
+            i += 1;
+            opts.has_skill_mode = true;
+            opts.skill_mode = raw_args[i];
+        } else if arg == "--rules" && i + 1 < raw_args.count {
+            i += 1;
+            opts.has_rules = true;
+            opts.rules = raw_args[i];
+        } else if arg == "--rules-file" && i + 1 < raw_args.count {
+            i += 1; opts.rules_file = raw_args[i];
+        } else if arg == "--path" && i + 1 < raw_args.count {
+            i += 1; opts.skill_path = raw_args[i];
         } else if arg == "--since" && i + 1 < raw_args.count {
             i += 1; opts.since = raw_args[i];
         } else if arg == "--if-unmodified-since" && i + 1 < raw_args.count {

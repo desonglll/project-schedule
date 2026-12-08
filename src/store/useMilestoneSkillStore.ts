@@ -1,0 +1,175 @@
+import { create } from 'zustand';
+import {
+  deleteRemoteMilestoneSkill,
+  fetchRemoteMilestoneSkills,
+  upsertRemoteMilestoneSkill,
+} from '@/api/scheduleApi';
+import { normalizeProjectName, normalizeWorkItemName } from '@/domain/project';
+import {
+  buildMilestoneSkillKey,
+  findMilestoneSkillConfig,
+  type MilestoneSkillConfig,
+  normalizeMilestoneSkillConfig,
+  normalizeSkillRefList,
+  normalizeSkillRules,
+  type UpsertMilestoneSkillInput,
+} from '@/domain/skill';
+
+export const MILESTONE_SKILLS_STORAGE_KEY = 'project-schedule:milestone-skills:v1';
+
+function loadStoredMilestoneSkills(): MilestoneSkillConfig[] {
+  if (typeof window === 'undefined') {
+    return [];
+  }
+  try {
+    const raw = window.localStorage.getItem(MILESTONE_SKILLS_STORAGE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw) as unknown;
+    if (!Array.isArray(parsed)) return [];
+    return parsed
+      .map((entry) => normalizeMilestoneSkillConfig(entry))
+      .filter((entry): entry is MilestoneSkillConfig => entry !== null);
+  } catch {
+    return [];
+  }
+}
+
+function saveStoredMilestoneSkills(items: readonly MilestoneSkillConfig[]): void {
+  if (typeof window === 'undefined') {
+    return;
+  }
+  try {
+    window.localStorage.setItem(MILESTONE_SKILLS_STORAGE_KEY, JSON.stringify(items));
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
+interface MilestoneSkillStoreState {
+  items: MilestoneSkillConfig[];
+  hydrateFromApi: () => Promise<void>;
+  reloadFromLocalStorage: () => void;
+  getForScope: (
+    project: string | null | undefined,
+    workItem: string | null | undefined,
+  ) => MilestoneSkillConfig | undefined;
+  saveMilestoneSkill: (
+    input: UpsertMilestoneSkillInput,
+    syncToApi: boolean,
+  ) => Promise<MilestoneSkillConfig | null>;
+  deleteMilestoneSkill: (
+    project: string | null | undefined,
+    workItem: string,
+    syncToApi: boolean,
+  ) => Promise<void>;
+  renameMilestoneScope: (
+    project: string | null | undefined,
+    oldWorkItem: string,
+    newWorkItem: string,
+    syncToApi: boolean,
+  ) => Promise<void>;
+}
+
+export const useMilestoneSkillStore = create<MilestoneSkillStoreState>((set, get) => ({
+  items: loadStoredMilestoneSkills(),
+
+  hydrateFromApi: async () => {
+    const remote = await fetchRemoteMilestoneSkills();
+    if (!remote) return;
+    const normalized = remote
+      .map((entry) => normalizeMilestoneSkillConfig(entry))
+      .filter((entry): entry is MilestoneSkillConfig => entry !== null);
+    saveStoredMilestoneSkills(normalized);
+    set({ items: normalized });
+  },
+
+  reloadFromLocalStorage: () => {
+    set({ items: loadStoredMilestoneSkills() });
+  },
+
+  getForScope: (project, workItem) => findMilestoneSkillConfig(get().items, project, workItem),
+
+  saveMilestoneSkill: async (input, syncToApi) => {
+    const workItem = normalizeWorkItemName(input.workItem);
+    if (!workItem) return null;
+    const project = normalizeProjectName(input.project);
+    const key = buildMilestoneSkillKey(project, workItem);
+    if (!key) return null;
+
+    const skills = normalizeSkillRefList(input.skills ?? []);
+    const rules = normalizeSkillRules(input.rules);
+    const prev = get().items;
+    const remaining = prev.filter((item) => item.key !== key);
+
+    let nextItem: MilestoneSkillConfig | null = null;
+    if (skills.length > 0 || rules) {
+      nextItem = {
+        key,
+        ...(project ? { project } : {}),
+        workItem,
+        skills,
+        ...(rules ? { rules } : {}),
+        updatedAt: new Date().toISOString(),
+      };
+    }
+
+    const nextList = nextItem ? [...remaining, nextItem] : remaining;
+    saveStoredMilestoneSkills(nextList);
+    set({ items: nextList });
+
+    if (syncToApi) {
+      try {
+        const res = await upsertRemoteMilestoneSkill({
+          project: project ?? null,
+          workItem,
+          skills,
+          rules: rules ?? null,
+        });
+        if (res.item) {
+          const synced = [...get().items.filter((i) => i.key !== key), res.item];
+          saveStoredMilestoneSkills(synced);
+          set({ items: synced });
+          return res.item;
+        }
+      } catch {
+        // Keep optimistic local state if offline; next hydrate reconciles
+      }
+    }
+    return nextItem;
+  },
+
+  deleteMilestoneSkill: async (project, workItem, syncToApi) => {
+    const key = buildMilestoneSkillKey(project, workItem);
+    if (!key) return;
+    const nextList = get().items.filter((item) => item.key !== key);
+    saveStoredMilestoneSkills(nextList);
+    set({ items: nextList });
+    if (syncToApi) {
+      try {
+        await deleteRemoteMilestoneSkill(project, workItem);
+      } catch {
+        // Ignore transient network errors
+      }
+    }
+  },
+
+  renameMilestoneScope: async (project, oldWorkItem, newWorkItem, syncToApi) => {
+    const oldKey = buildMilestoneSkillKey(project, oldWorkItem);
+    const normalizedNew = normalizeWorkItemName(newWorkItem);
+    if (!oldKey || !normalizedNew) return;
+    const existing = get().items.find((item) => item.key === oldKey);
+    if (!existing) return;
+    await get().saveMilestoneSkill(
+      {
+        project: existing.project ?? project ?? null,
+        workItem: normalizedNew,
+        skills: existing.skills,
+        rules: existing.rules ?? null,
+      },
+      syncToApi,
+    );
+    if (oldKey !== buildMilestoneSkillKey(existing.project ?? project, normalizedNew)) {
+      await get().deleteMilestoneSkill(existing.project ?? project, oldWorkItem, syncToApi);
+    }
+  },
+}));

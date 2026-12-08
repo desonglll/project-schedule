@@ -1,8 +1,10 @@
-import { Check, Layers } from 'lucide-react';
+import { Check, Layers, Sparkles } from 'lucide-react';
 import { useMemo } from 'react';
 import { normalizeProjectName, normalizeWorkItemName } from '@/domain/project';
+import { findMilestoneSkillConfig } from '@/domain/skill';
 import { isTaskCompleted, type ScheduleTask, type TaskStatus } from '@/domain/task';
 import { useI18n } from '@/i18n/useI18n';
+import { useMilestoneSkillStore } from '@/store/useMilestoneSkillStore';
 import { useTaskStore } from '@/store/useTaskStore';
 
 export const UNGROUPED_BOARD_GROUP_KEY = '__ungrouped__';
@@ -106,6 +108,7 @@ export function BoardProgressPanel({
 }: BoardProgressPanelProps) {
   const { t } = useI18n();
   const allTasks = useTaskStore((state) => state.tasks);
+  const milestoneSkills = useMilestoneSkillStore((state) => state.items);
 
   const stats = useMemo(() => {
     const counts: Record<TaskStatus, number> = {
@@ -343,6 +346,11 @@ export function BoardProgressPanel({
                 { id: 'blocked', ratio: group.blocked / gSafe, color: 'var(--color-blocked-fg)' },
               ];
 
+              const skillCfg =
+                groupKind === 'milestone' && group.key !== UNGROUPED_BOARD_GROUP_KEY
+                  ? findMilestoneSkillConfig(milestoneSkills, selectedProject, group.label)
+                  : undefined;
+
               return (
                 <button
                   key={group.key}
@@ -366,16 +374,29 @@ export function BoardProgressPanel({
                   </ProgressRing>
 
                   <div className="min-w-0 flex-1 space-y-1">
-                    <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center justify-between gap-1.5">
                       <span className="truncate text-[12px] font-medium text-ink-primary">
                         {group.label}
                       </span>
-                      <span
-                        className={`shrink-0 text-[11px] font-medium tabular-nums ${
-                          allDone ? 'text-done-fg' : 'text-ink-muted'
-                        }`}
-                      >
-                        {group.done}/{group.total}
+                      <span className="flex shrink-0 items-center gap-1.5">
+                        {skillCfg && (
+                          <span
+                            title={
+                              skillCfg.skills.map((s) => s.name).join(', ') || t.skills.rulesLabel
+                            }
+                            className="inline-flex items-center gap-0.5 rounded-full border border-accent/25 bg-surface px-1.5 py-px font-mono text-[9px] font-medium text-accent"
+                          >
+                            <Sparkles className="h-2.5 w-2.5" />
+                            <span>{skillCfg.skills.length || 'R'}</span>
+                          </span>
+                        )}
+                        <span
+                          className={`text-[11px] font-medium tabular-nums ${
+                            allDone ? 'text-done-fg' : 'text-ink-muted'
+                          }`}
+                        >
+                          {group.done}/{group.total}
+                        </span>
                       </span>
                     </div>
                     <div className="flex h-1 w-full overflow-hidden rounded-full bg-line/70">

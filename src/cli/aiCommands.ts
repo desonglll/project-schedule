@@ -1,5 +1,15 @@
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
+import {
+  type MilestoneSkillConfig,
+  normalizeSkillMode,
+  normalizeSkillRef,
+  normalizeSkillRefList,
+  normalizeSkillRules,
+  type ResolvedSkillContext,
+  type SkillRef,
+  type UpsertMilestoneSkillInput,
+} from '../domain/skill.ts';
 import type { ActiveTaskStatus, ScheduleTask, TaskStatus } from '../domain/task.ts';
 import type { TaskRevision } from '../domain/taskHistory.ts';
 import { isActiveTaskStatus } from '../domain/validators.ts';
@@ -10,12 +20,18 @@ import {
   ServiceError,
   type SubtaskMutationResult,
 } from '../server/service.ts';
-import { formatTaskLine } from './formatters.ts';
+import {
+  formatEffectiveSkillsText,
+  formatMilestoneSkillConfig,
+  formatTaskLine,
+} from './formatters.ts';
+
+export type CliFlagValue = string | boolean | (string | boolean)[] | undefined;
 
 export interface AiCliContext {
   command: string;
   positionals: string[];
-  values: Record<string, string | boolean | undefined>;
+  values: Record<string, CliFlagValue>;
   apiUrl?: string;
   service: ScheduleService;
   callRemoteApi: <T>(endpoint: string, init?: RequestInit) => Promise<T>;
@@ -29,23 +45,50 @@ function requireArg(value: string | undefined, label: string): string {
   return value.trim();
 }
 
-function getWorkItemFlag(values: Record<string, string | boolean | undefined>): string | undefined {
+function getWorkItemFlag(values: Record<string, CliFlagValue>): string | undefined {
   if (typeof values.milestone === 'string') return values.milestone;
   if (typeof values.group === 'string') return values.group;
   if (typeof values['work-item'] === 'string') return values['work-item'];
   return undefined;
 }
 
-function getIfUnmodifiedFlag(
-  values: Record<string, string | boolean | undefined>,
-): string | undefined {
+function getIfUnmodifiedFlag(values: Record<string, CliFlagValue>): string | undefined {
   return typeof values['if-unmodified-since'] === 'string'
     ? values['if-unmodified-since'].trim() || undefined
     : undefined;
 }
 
-function getNoteFlag(values: Record<string, string | boolean | undefined>): string | undefined {
+function getNoteFlag(values: Record<string, CliFlagValue>): string | undefined {
   return typeof values.note === 'string' ? values.note.trim() || undefined : undefined;
+}
+
+export function extractSkillFlags(values: Record<string, CliFlagValue>): {
+  hasSkillsFlag: boolean;
+  skills: SkillRef[];
+} {
+  const rawList: string[] = [];
+  let hasSkillsFlag = false;
+  const repeated = values.skill;
+  if (typeof repeated === 'string') {
+    hasSkillsFlag = true;
+    rawList.push(repeated);
+  } else if (Array.isArray(repeated)) {
+    hasSkillsFlag = true;
+    for (const item of repeated) {
+      if (typeof item === 'string') rawList.push(item);
+    }
+  }
+  const csv = values.skills;
+  if (typeof csv === 'string') {
+    hasSkillsFlag = true;
+    for (const part of csv.split(',')) {
+      if (part.trim()) rawList.push(part.trim());
+    }
+  }
+  return {
+    hasSkillsFlag,
+    skills: normalizeSkillRefList(rawList),
+  };
 }
 
 async function readStdinText(): Promise<string> {
@@ -59,7 +102,11 @@ async function readStdinText(): Promise<string> {
 function parsePlanInputs(
   rawJson: string,
   defaults: { project?: string; workItem?: string },
-): { localInputs: CreateTaskServiceInput[]; remotePayload: Record<string, unknown>[] } {
+): {
+  localInputs: CreateTaskServiceInput[];
+  remotePayload: Record<string, unknown>[];
+  milestoneSkills?: UpsertMilestoneSkillInput[];
+} {
   let parsed: unknown;
   try {
     parsed = JSON.parse(rawJson);
@@ -149,6 +196,10 @@ function parsePlanInputs(
     const deadline = typeof obj.deadline === 'string' ? obj.deadline : undefined;
     const jumpToFront = typeof obj.jumpToFront === 'boolean' ? obj.jumpToFront : undefined;
     const details = typeof obj.details === 'string' ? obj.details : undefined;
+    const skills = Array.isArray(obj.skills) ? normalizeSkillRefList(obj.skills) : undefined;
+    const skillRules =
+      typeof obj.skillRules === 'string' ? normalizeSkillRules(obj.skillRules) : undefined;
+    const skillMode = normalizeSkillMode(obj.skillMode);
 
     localInputs.push({
       title,
@@ -160,6 +211,9 @@ function parsePlanInputs(
       workItem,
       details,
       childTasks,
+      skills,
+      skillRules,
+      skillMode,
     });
 
     remotePayload.push({
@@ -172,10 +226,47 @@ function parsePlanInputs(
       ...(workItem !== undefined ? { workItem } : {}),
       ...(details !== undefined ? { details } : {}),
       ...(childTasks && childTasks.length > 0 ? { subtasks: childTasks } : {}),
+      ...(skills && skills.length > 0 ? { skills } : {}),
+      ...(skillRules !== undefined ? { skillRules } : {}),
+      ...(skillMode !== undefined ? { skillMode } : {}),
     });
   });
 
-  return { localInputs, remotePayload };
+  let milestoneSkills: UpsertMilestoneSkillInput[] | undefined;
+  if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+    const rawMs = (parsed as { milestoneSkills?: unknown }).milestoneSkills;
+    const msEntries = Array.isArray(rawMs)
+      ? rawMs
+      : rawMs && typeof rawMs === 'object'
+        ? [rawMs]
+        : [];
+    if (msEntries.length > 0) {
+      milestoneSkills = [];
+      for (const rawEntry of msEntries) {
+        if (!rawEntry || typeof rawEntry !== 'object' || Array.isArray(rawEntry)) continue;
+        const mObj = rawEntry as Record<string, unknown>;
+        const mWorkItem =
+          typeof mObj.workItem === 'string'
+            ? mObj.workItem.trim()
+            : typeof mObj.milestone === 'string'
+              ? mObj.milestone.trim()
+              : (defaults.workItem ?? '');
+        if (!mWorkItem) continue;
+        const mProject =
+          typeof mObj.project === 'string' && mObj.project.trim()
+            ? mObj.project.trim()
+            : defaults.project;
+        milestoneSkills.push({
+          project: mProject ?? null,
+          workItem: mWorkItem,
+          skills: Array.isArray(mObj.skills) ? normalizeSkillRefList(mObj.skills) : [],
+          rules: typeof mObj.rules === 'string' ? mObj.rules : null,
+        });
+      }
+    }
+  }
+
+  return { localInputs, remotePayload, milestoneSkills };
 }
 
 export async function handleAiCliCommand(ctx: AiCliContext): Promise<boolean> {
@@ -196,11 +287,17 @@ export async function handleAiCliCommand(ctx: AiCliContext): Promise<boolean> {
       const query = params.toString();
       const res = await callRemoteApi<{
         task: ScheduleTask | null;
+        effectiveSkills?: ResolvedSkillContext | null;
         counts: { todo: number; inProgress: number; blocked: number; inReview: number };
         cursor: { updatedAt: string | null; revisionSeq: number | null; checkedAt: string };
       }>(`/api/v1/tasks/next${query ? `?${query}` : ''}`);
+      const skillsBlock = formatEffectiveSkillsText(res.effectiveSkills);
       const text = res.task
-        ? `Next: ${formatTaskLine(res.task)}\nCursor: seq=${res.cursor.revisionSeq ?? 'local'} updatedAt=${res.cursor.updatedAt ?? ''}`
+        ? [
+            `Next: ${formatTaskLine(res.task)}`,
+            ...(skillsBlock ? [skillsBlock] : []),
+            `Cursor: seq=${res.cursor.revisionSeq ?? 'local'} updatedAt=${res.cursor.updatedAt ?? ''}`,
+          ].join('\n')
         : `No actionable tasks (blocked: ${res.counts.blocked}, in_review: ${res.counts.inReview}).`;
       emit(res, text);
       return true;
@@ -209,6 +306,7 @@ export async function handleAiCliCommand(ctx: AiCliContext): Promise<boolean> {
     const res = await service.getNextTask({ project, workItem, parentId, includeInProgress });
     const payload = {
       task: res.task,
+      effectiveSkills: res.effectiveSkills,
       counts: res.counts,
       cursor: {
         updatedAt: res.task?.updatedAt ?? null,
@@ -216,11 +314,202 @@ export async function handleAiCliCommand(ctx: AiCliContext): Promise<boolean> {
         checkedAt: new Date().toISOString(),
       },
     };
+    const skillsBlock = formatEffectiveSkillsText(res.effectiveSkills);
     const text = res.task
-      ? `Next: ${formatTaskLine(res.task)}\nUpdated: ${res.task.updatedAt}`
+      ? [
+          `Next: ${formatTaskLine(res.task)}`,
+          ...(skillsBlock ? [skillsBlock] : []),
+          `Updated: ${res.task.updatedAt}`,
+        ].join('\n')
       : `No actionable tasks (blocked: ${res.counts.blocked}, in_review: ${res.counts.inReview}).`;
     emit(payload, text);
     return true;
+  }
+
+  if (command === 'skill' || command === 'skills') {
+    const sub = (positionals[1] ?? 'list').toLowerCase();
+    const project =
+      typeof values.project === 'string' ? values.project.trim() || undefined : undefined;
+    const workItem = getWorkItemFlag(values)?.trim() || undefined;
+
+    if (sub === 'list' || sub === 'ls') {
+      const items = apiUrl
+        ? (
+            await callRemoteApi<{ items: MilestoneSkillConfig[] }>(
+              `/api/v1/milestones/skills${
+                project || workItem
+                  ? `?${new URLSearchParams({
+                      ...(project ? { project } : {}),
+                      ...(workItem ? { milestone: workItem } : {}),
+                    }).toString()}`
+                  : ''
+              }`,
+            )
+          ).items
+        : await service.listMilestoneSkills({ project, workItem });
+      const text =
+        items.length > 0
+          ? items.map((cfg) => formatMilestoneSkillConfig(cfg)).join('\n\n')
+          : 'No milestone skills configured.';
+      emit({ items, count: items.length }, text);
+      return true;
+    }
+
+    const requiredMilestone = requireArg(workItem ?? positionals[2], 'milestone (-M <name>)');
+
+    if (sub === 'show' || sub === 'get') {
+      const item = apiUrl
+        ? ((
+            await callRemoteApi<{ items: MilestoneSkillConfig[] }>(
+              `/api/v1/milestones/skills?${new URLSearchParams({
+                ...(project ? { project } : {}),
+                milestone: requiredMilestone,
+              }).toString()}`,
+            )
+          ).items[0] ?? null)
+        : await service.getMilestoneSkill(project, requiredMilestone);
+      emit(
+        { item },
+        item
+          ? formatMilestoneSkillConfig(item)
+          : `No skills configured for "${requiredMilestone}".`,
+      );
+      return true;
+    }
+
+    if (sub === 'clear' || sub === 'rm-all' || sub === 'delete') {
+      const deleted = apiUrl
+        ? (
+            await callRemoteApi<{ deleted: boolean }>(
+              `/api/v1/milestones/skills?${new URLSearchParams({
+                ...(project ? { project } : {}),
+                milestone: requiredMilestone,
+              }).toString()}`,
+              { method: 'DELETE' },
+            )
+          ).deleted
+        : await service.deleteMilestoneSkill(project, requiredMilestone);
+      emit(
+        { deleted },
+        deleted
+          ? `Cleared skills for milestone "${requiredMilestone}".`
+          : `No skills were configured for "${requiredMilestone}".`,
+      );
+      return true;
+    }
+
+    if (sub === 'set') {
+      const { hasSkillsFlag, skills } = extractSkillFlags(values);
+      let rulesText =
+        typeof values.rules === 'string'
+          ? values.rules
+          : typeof values['skill-rules'] === 'string'
+            ? values['skill-rules']
+            : undefined;
+      if (typeof values['rules-file'] === 'string' && values['rules-file'].trim()) {
+        rulesText = await readFile(path.resolve(values['rules-file'].trim()), 'utf8');
+      }
+      if (!hasSkillsFlag && rulesText === undefined) {
+        throw new ServiceError(
+          'MISSING_ARGUMENT',
+          'Provide at least one of --skill, --skills, --rules, or --rules-file',
+          400,
+        );
+      }
+      const existing = apiUrl
+        ? ((
+            await callRemoteApi<{ items: MilestoneSkillConfig[] }>(
+              `/api/v1/milestones/skills?${new URLSearchParams({
+                ...(project ? { project } : {}),
+                milestone: requiredMilestone,
+              }).toString()}`,
+            )
+          ).items[0] ?? null)
+        : await service.getMilestoneSkill(project, requiredMilestone);
+
+      const payload: UpsertMilestoneSkillInput = {
+        project: project ?? null,
+        workItem: requiredMilestone,
+        skills: hasSkillsFlag ? skills : (existing?.skills ?? []),
+        rules: rulesText !== undefined ? rulesText : (existing?.rules ?? null),
+      };
+      const res = apiUrl
+        ? await callRemoteApi<{ item: MilestoneSkillConfig | null; deleted: boolean }>(
+            '/api/v1/milestones/skills',
+            { method: 'PUT', body: JSON.stringify(payload) },
+          )
+        : await service.upsertMilestoneSkill(payload);
+      emit(
+        res,
+        res.item
+          ? `Updated milestone skills:\n${formatMilestoneSkillConfig(res.item)}`
+          : `Cleared skills for milestone "${requiredMilestone}".`,
+      );
+      return true;
+    }
+
+    if (sub === 'add' || sub === 'remove' || sub === 'rm') {
+      const skillNameArg = requireArg(workItem ? positionals[2] : positionals[3], 'skill name');
+      const existing = apiUrl
+        ? ((
+            await callRemoteApi<{ items: MilestoneSkillConfig[] }>(
+              `/api/v1/milestones/skills?${new URLSearchParams({
+                ...(project ? { project } : {}),
+                milestone: requiredMilestone,
+              }).toString()}`,
+            )
+          ).items[0] ?? null)
+        : await service.getMilestoneSkill(project, requiredMilestone);
+
+      const currentSkills = existing?.skills ?? [];
+      let nextSkills: SkillRef[];
+      if (sub === 'add') {
+        const ref =
+          typeof values.path === 'string' || typeof values.note === 'string'
+            ? normalizeSkillRef({
+                name: skillNameArg,
+                path: typeof values.path === 'string' ? values.path : undefined,
+                note: typeof values.note === 'string' ? values.note : undefined,
+              })
+            : normalizeSkillRef(skillNameArg);
+        if (!ref) {
+          throw new ServiceError('VALIDATION_ERROR', 'Invalid skill name', 400);
+        }
+        nextSkills = [
+          ...currentSkills.filter((s) => s.name.toLowerCase() !== ref.name.toLowerCase()),
+          ref,
+        ];
+      } else {
+        const targetLower = skillNameArg.toLowerCase();
+        nextSkills = currentSkills.filter((s) => s.name.toLowerCase() !== targetLower);
+      }
+
+      const payload: UpsertMilestoneSkillInput = {
+        project: project ?? null,
+        workItem: requiredMilestone,
+        skills: nextSkills,
+        rules: existing?.rules ?? null,
+      };
+      const res = apiUrl
+        ? await callRemoteApi<{ item: MilestoneSkillConfig | null; deleted: boolean }>(
+            '/api/v1/milestones/skills',
+            { method: 'PUT', body: JSON.stringify(payload) },
+          )
+        : await service.upsertMilestoneSkill(payload);
+      emit(
+        res,
+        res.item
+          ? `Updated milestone skills:\n${formatMilestoneSkillConfig(res.item)}`
+          : `Cleared skills for milestone "${requiredMilestone}".`,
+      );
+      return true;
+    }
+
+    throw new ServiceError(
+      'UNKNOWN_COMMAND',
+      `Unknown skill subcommand "${sub}". Use: list, show, set, add, remove, clear`,
+      400,
+    );
   }
 
   if (command === 'start' || command === 'block' || command === 'review') {
@@ -387,16 +676,46 @@ export async function handleAiCliCommand(ctx: AiCliContext): Promise<boolean> {
       project: typeof values.project === 'string' ? values.project.trim() || undefined : undefined,
       workItem: getWorkItemFlag(values)?.trim() || undefined,
     };
-    const { localInputs, remotePayload } = parsePlanInputs(rawJson, defaults);
+    const {
+      localInputs,
+      remotePayload,
+      milestoneSkills: parsedMs,
+    } = parsePlanInputs(rawJson, defaults);
 
-    const created = apiUrl
-      ? (
-          await callRemoteApi<{ created: ScheduleTask[]; count: number }>('/api/v1/tasks/batch', {
-            method: 'POST',
-            body: JSON.stringify({ tasks: remotePayload }),
-          })
-        ).created
-      : await service.createBatchTasks(localInputs);
+    const { hasSkillsFlag, skills: flagSkills } = extractSkillFlags(values);
+    const flagRules =
+      typeof values.rules === 'string'
+        ? values.rules
+        : typeof values['skill-rules'] === 'string'
+          ? values['skill-rules']
+          : undefined;
+    const allMilestoneSkills: UpsertMilestoneSkillInput[] = [...(parsedMs ?? [])];
+    if (defaults.workItem && (hasSkillsFlag || flagRules !== undefined)) {
+      allMilestoneSkills.push({
+        project: defaults.project ?? null,
+        workItem: defaults.workItem,
+        skills: flagSkills,
+        rules: flagRules ?? null,
+      });
+    }
+
+    let created: ScheduleTask[];
+    if (apiUrl) {
+      created = (
+        await callRemoteApi<{ created: ScheduleTask[]; count: number }>('/api/v1/tasks/batch', {
+          method: 'POST',
+          body: JSON.stringify({
+            tasks: remotePayload,
+            ...(allMilestoneSkills.length > 0 ? { milestoneSkills: allMilestoneSkills } : {}),
+          }),
+        })
+      ).created;
+    } else {
+      created = await service.createBatchTasks(localInputs);
+      for (const ms of allMilestoneSkills) {
+        await service.upsertMilestoneSkill(ms);
+      }
+    }
 
     emit(
       { created, count: created.length },

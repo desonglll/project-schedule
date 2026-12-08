@@ -8,13 +8,14 @@ import {
 } from '../domain/markdownSchedule.ts';
 import { summarizeProjects } from '../domain/project.ts';
 import { normalizeQueueOrders } from '../domain/scheduleSort.ts';
+import { normalizeSkillMode, type ResolvedSkillContext } from '../domain/skill.ts';
 import type { ScheduleTask, TaskFilter, TaskStatus } from '../domain/task.ts';
 import { APP_NAME, APP_VERSION, CLI_NAME } from '../domain/version.ts';
 import { FileTaskStore, inspectDataFileLocation } from '../server/fileStore.ts';
 import { startScheduleServer } from '../server/index.ts';
 import { buildOpenApiSpec } from '../server/openapi.ts';
 import { ScheduleService, type ScheduleStats, ServiceError } from '../server/service.ts';
-import { handleAiCliCommand } from './aiCommands.ts';
+import { extractSkillFlags, handleAiCliCommand } from './aiCommands.ts';
 import { handleAuthCliCommand, callRemoteApi as rawCallRemoteApi } from './authCommands.ts';
 import { resolveRemoteConnection } from './authStore.ts';
 import {
@@ -25,7 +26,13 @@ import {
   startServerDaemon,
   stopServerDaemon,
 } from './daemon.ts';
-import { CLI_HELP_TEXT, formatStatsText, formatTaskLine, formatTaskList } from './formatters.ts';
+import {
+  CLI_HELP_TEXT,
+  formatEffectiveSkillsText,
+  formatStatsText,
+  formatTaskLine,
+  formatTaskList,
+} from './formatters.ts';
 import { performSelfUpdate } from './selfUpdate.ts';
 
 interface CliRuntime {
@@ -89,6 +96,13 @@ export async function runCli(
         details: { type: 'string' },
         desc: { type: 'string' },
         note: { type: 'string' },
+        skill: { type: 'string', multiple: true },
+        skills: { type: 'string' },
+        'skill-rules': { type: 'string' },
+        'skill-mode': { type: 'string' },
+        rules: { type: 'string' },
+        'rules-file': { type: 'string' },
+        path: { type: 'string' },
         since: { type: 'string' },
         'if-unmodified-since': { type: 'string' },
         'todo-only': { type: 'boolean' },
@@ -417,6 +431,12 @@ export async function runCli(
               : undefined;
         const jumpToFront = Boolean(values.jump);
 
+        const { hasSkillsFlag, skills } = extractSkillFlags(values);
+        const skillRules =
+          typeof values['skill-rules'] === 'string'
+            ? values['skill-rules'].trim() || undefined
+            : undefined;
+        const skillMode = normalizeSkillMode(values['skill-mode']);
         const task = runtime.apiUrl
           ? (
               await callRemoteApi<{ task: ScheduleTask }>(runtime.apiUrl, '/api/v1/tasks', {
@@ -430,6 +450,9 @@ export async function runCli(
                   workItem,
                   details,
                   jumpToFront,
+                  ...(hasSkillsFlag ? { skills } : {}),
+                  ...(skillRules !== undefined ? { skillRules } : {}),
+                  ...(skillMode !== undefined ? { skillMode } : {}),
                 }),
               })
             ).task
@@ -442,23 +465,36 @@ export async function runCli(
               workItem,
               details,
               jumpToFront,
+              ...(hasSkillsFlag ? { skills } : {}),
+              ...(skillRules !== undefined ? { skillRules } : {}),
+              ...(skillMode !== undefined ? { skillMode } : {}),
             });
 
         emit({ task }, `Created: ${formatTaskLine(task)}`);
         return 0;
       }
 
+      case 'show':
       case 'get': {
         const id = requireArg(positionals[1], 'id');
-        const task = runtime.apiUrl
-          ? (
-              await callRemoteApi<{ task: ScheduleTask }>(
-                runtime.apiUrl,
-                `/api/v1/tasks/${encodeURIComponent(id)}`,
-              )
-            ).task
-          : await service.getTask(id);
-        emit({ task }, formatTaskLine(task));
+        let task: ScheduleTask;
+        let effectiveSkills: ResolvedSkillContext | null = null;
+        if (runtime.apiUrl) {
+          const res = await callRemoteApi<{
+            task: ScheduleTask;
+            effectiveSkills?: ResolvedSkillContext | null;
+          }>(runtime.apiUrl, `/api/v1/tasks/${encodeURIComponent(id)}`);
+          task = res.task;
+          effectiveSkills = res.effectiveSkills ?? null;
+        } else {
+          task = await service.getTask(id);
+          effectiveSkills = await service.resolveTaskSkills(task);
+        }
+        const skillsBlock = formatEffectiveSkillsText(effectiveSkills);
+        const lines = [formatTaskLine(task)];
+        if (skillsBlock) lines.push(skillsBlock);
+        if (task.details) lines.push(`Details:\n${task.details}`);
+        emit({ task, effectiveSkills }, lines.join('\n'));
         return 0;
       }
 
@@ -549,6 +585,15 @@ export async function runCli(
           typeof values['if-unmodified-since'] === 'string'
             ? values['if-unmodified-since'].trim() || undefined
             : undefined;
+        const { hasSkillsFlag, skills: parsedSkills } = extractSkillFlags(values);
+        const hasSkillRulesFlag = typeof values['skill-rules'] === 'string';
+        const hasSkillModeFlag = typeof values['skill-mode'] === 'string';
+        const parsedSkillMode = hasSkillModeFlag
+          ? normalizeSkillMode((values['skill-mode'] as string).trim())
+          : undefined;
+        if (hasSkillModeFlag && (values['skill-mode'] as string).trim() && !parsedSkillMode) {
+          throw new ServiceError('VALIDATION_ERROR', 'skill-mode must be inherit or override', 400);
+        }
         const patch = {
           title: typeof values.title === 'string' ? values.title : undefined,
           deadline: typeof values.deadline === 'string' ? values.deadline : undefined,
@@ -558,6 +603,11 @@ export async function runCli(
           workItem: hasWorkItemFlag ? rawWorkItem.trim() || null : undefined,
           details: hasDetailsFlag ? rawDetails : undefined,
           appendNote,
+          skills: hasSkillsFlag ? (parsedSkills.length > 0 ? parsedSkills : null) : undefined,
+          skillRules: hasSkillRulesFlag
+            ? (values['skill-rules'] as string).trim() || null
+            : undefined,
+          skillMode: hasSkillModeFlag ? (parsedSkillMode ?? null) : undefined,
           ifUnmodifiedSince,
         };
         if (
@@ -568,11 +618,14 @@ export async function runCli(
           !hasProjectFlag &&
           !hasWorkItemFlag &&
           !hasDetailsFlag &&
-          !appendNote
+          !appendNote &&
+          !hasSkillsFlag &&
+          !hasSkillRulesFlag &&
+          !hasSkillModeFlag
         ) {
           throw new ServiceError(
             'MISSING_ARGUMENT',
-            'Specify at least one of --title, --deadline, --status, --parent, --project, --milestone, --details, or --note',
+            'Specify at least one of --title, --deadline, --status, --parent, --project, --milestone, --details, --note, --skill/--skills, --skill-rules, or --skill-mode',
             400,
           );
         }

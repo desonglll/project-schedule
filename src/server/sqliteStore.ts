@@ -5,6 +5,13 @@ import { createRequire } from 'node:module';
 import path from 'node:path';
 import { normalizeQueueOrders } from '../domain/scheduleSort.ts';
 import {
+  type MilestoneSkillConfig,
+  normalizeMilestoneSkillConfig,
+  normalizeSkillMode,
+  normalizeSkillRefList,
+  type SkillRef,
+} from '../domain/skill.ts';
+import {
   type ActiveTaskStatus,
   createTaskId,
   migrateLegacySubtasks,
@@ -95,6 +102,9 @@ interface RawTaskRow {
   details: string | null;
   subtasks_json: string | null;
   attachments_json: string | null;
+  skills_json: string | null;
+  skill_rules: string | null;
+  skill_mode: string | null;
   created_at: string;
   updated_at: string;
   completed_at: string | null;
@@ -154,6 +164,9 @@ function parseJsonColumn<T>(raw: string | null): T | undefined {
 function rowToScheduleTask(row: RawTaskRow): ScheduleTask {
   const subtasks = parseJsonColumn<TaskSubtask[]>(row.subtasks_json);
   const attachments = parseJsonColumn<TaskAttachment[]>(row.attachments_json);
+  const rawSkills = parseJsonColumn<SkillRef[]>(row.skills_json);
+  const skills = rawSkills ? normalizeSkillRefList(rawSkills) : undefined;
+  const skillMode = normalizeSkillMode(row.skill_mode);
   return {
     id: row.id,
     title: row.title,
@@ -167,6 +180,9 @@ function rowToScheduleTask(row: RawTaskRow): ScheduleTask {
     ...(row.details ? { details: row.details } : {}),
     ...(subtasks && subtasks.length > 0 ? { subtasks } : {}),
     ...(attachments && attachments.length > 0 ? { attachments } : {}),
+    ...(skills && skills.length > 0 ? { skills } : {}),
+    ...(row.skill_rules ? { skillRules: row.skill_rules } : {}),
+    ...(skillMode === 'override' ? { skillMode } : {}),
     createdAt: row.created_at,
     updatedAt: row.updated_at,
     completedAt: row.completed_at,
@@ -219,6 +235,9 @@ export class SqliteScheduleStore {
         details TEXT,
         subtasks_json TEXT,
         attachments_json TEXT,
+        skills_json TEXT,
+        skill_rules TEXT,
+        skill_mode TEXT,
         created_at TEXT NOT NULL,
         updated_at TEXT NOT NULL,
         completed_at TEXT,
@@ -226,6 +245,19 @@ export class SqliteScheduleStore {
       );
 
       CREATE INDEX IF NOT EXISTS idx_tasks_user_status ON tasks(user_id, status);
+
+      CREATE TABLE IF NOT EXISTS milestone_skills (
+        user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        scope_key TEXT NOT NULL,
+        project TEXT,
+        work_item TEXT NOT NULL,
+        skills_json TEXT NOT NULL DEFAULT '[]',
+        rules TEXT,
+        updated_at TEXT NOT NULL,
+        PRIMARY KEY (user_id, scope_key)
+      );
+
+      CREATE INDEX IF NOT EXISTS idx_milestone_skills_user ON milestone_skills(user_id);
 
       CREATE TABLE IF NOT EXISTS task_revisions (
         user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -255,6 +287,15 @@ export class SqliteScheduleStore {
     }
     if (!cols.some((c) => c.name === 'parent_id')) {
       this.db.exec('ALTER TABLE tasks ADD COLUMN parent_id TEXT');
+    }
+    if (!cols.some((c) => c.name === 'skills_json')) {
+      this.db.exec('ALTER TABLE tasks ADD COLUMN skills_json TEXT');
+    }
+    if (!cols.some((c) => c.name === 'skill_rules')) {
+      this.db.exec('ALTER TABLE tasks ADD COLUMN skill_rules TEXT');
+    }
+    if (!cols.some((c) => c.name === 'skill_mode')) {
+      this.db.exec('ALTER TABLE tasks ADD COLUMN skill_mode TEXT');
     }
   }
 
@@ -398,7 +439,8 @@ export class SqliteScheduleStore {
     const rows = this.db
       .prepare(
         `SELECT id, title, deadline, status, previous_active_status, queue_order,
-                parent_id, project, work_item, details, subtasks_json, attachments_json, created_at, updated_at, completed_at
+                parent_id, project, work_item, details, subtasks_json, attachments_json,
+                skills_json, skill_rules, skill_mode, created_at, updated_at, completed_at
          FROM tasks
          WHERE user_id = ?`,
       )
@@ -406,6 +448,73 @@ export class SqliteScheduleStore {
 
     const migrated = migrateLegacySubtasks(rows.map(rowToScheduleTask));
     return normalizeQueueOrders(migrated.tasks);
+  }
+
+  readUserMilestoneSkills(userId: string): MilestoneSkillConfig[] {
+    const rows = this.db
+      .prepare(
+        `SELECT scope_key, project, work_item, skills_json, rules, updated_at
+         FROM milestone_skills
+         WHERE user_id = ?
+         ORDER BY COALESCE(project, ''), work_item`,
+      )
+      .all(userId) as Array<{
+      scope_key: string;
+      project: string | null;
+      work_item: string;
+      skills_json: string;
+      rules: string | null;
+      updated_at: string;
+    }>;
+
+    const list: MilestoneSkillConfig[] = [];
+    for (const row of rows) {
+      const normalized = normalizeMilestoneSkillConfig({
+        project: row.project ?? undefined,
+        workItem: row.work_item,
+        skills: parseJsonColumn<SkillRef[]>(row.skills_json) ?? [],
+        rules: row.rules ?? undefined,
+        updatedAt: row.updated_at,
+      });
+      if (normalized) {
+        list.push(normalized);
+      }
+    }
+    return list;
+  }
+
+  writeUserMilestoneSkills(
+    userId: string,
+    configs: readonly MilestoneSkillConfig[],
+  ): MilestoneSkillConfig[] {
+    const normalized = configs
+      .map((item) => normalizeMilestoneSkillConfig(item))
+      .filter((item): item is MilestoneSkillConfig => item !== null);
+    this.db.exec('BEGIN IMMEDIATE');
+    try {
+      this.db.prepare('DELETE FROM milestone_skills WHERE user_id = ?').run(userId);
+      const insert = this.db.prepare(
+        `INSERT INTO milestone_skills (
+          user_id, scope_key, project, work_item, skills_json, rules, updated_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+      );
+      for (const cfg of normalized) {
+        insert.run(
+          userId,
+          cfg.key,
+          cfg.project ?? null,
+          cfg.workItem,
+          JSON.stringify(cfg.skills),
+          cfg.rules ?? null,
+          cfg.updatedAt,
+        );
+      }
+      this.db.exec('COMMIT');
+      return normalized;
+    } catch (error) {
+      this.db.exec('ROLLBACK');
+      throw error;
+    }
   }
 
   writeUserTasks(
@@ -423,8 +532,9 @@ export class SqliteScheduleStore {
       const insert = this.db.prepare(
         `INSERT INTO tasks (
           id, user_id, title, deadline, status, previous_active_status, queue_order,
-          parent_id, project, work_item, details, subtasks_json, attachments_json, created_at, updated_at, completed_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          parent_id, project, work_item, details, subtasks_json, attachments_json,
+          skills_json, skill_rules, skill_mode, created_at, updated_at, completed_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       );
       for (const task of normalized) {
         insert.run(
@@ -441,6 +551,9 @@ export class SqliteScheduleStore {
           task.details ?? null,
           task.subtasks && task.subtasks.length > 0 ? JSON.stringify(task.subtasks) : null,
           task.attachments && task.attachments.length > 0 ? JSON.stringify(task.attachments) : null,
+          task.skills && task.skills.length > 0 ? JSON.stringify(task.skills) : null,
+          task.skillRules ?? null,
+          task.skillMode ?? null,
           task.createdAt,
           task.updatedAt,
           task.completedAt,
@@ -670,6 +783,8 @@ export class SqliteScheduleStore {
       filePath: this.dbPath,
       readTasks: async () => this.readUserTasks(userId),
       writeTasks: async (tasks) => this.writeUserTasks(userId, tasks, { source }),
+      readMilestoneSkills: async () => this.readUserMilestoneSkills(userId),
+      writeMilestoneSkills: async (configs) => this.writeUserMilestoneSkills(userId, configs),
       countTasks: () => this.countUserTasks(userId),
       getLatestRevisionSeq: () => this.getLatestUserRevisionSeq(userId),
       listRevisionsSince: (since, limit) => this.listUserRevisionsSince(userId, since, limit),

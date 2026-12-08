@@ -5,6 +5,13 @@
 
 import { isValidDeadline, normalizeDeadlineInput } from './deadline.ts';
 import { normalizeProjectName, normalizeWorkItemName } from './project.ts';
+import {
+  type MilestoneSkillConfig,
+  normalizeMilestoneSkillConfig,
+  normalizeSkillMode,
+  normalizeSkillRefList,
+  normalizeSkillRules,
+} from './skill.ts';
 import type {
   ActiveTaskStatus,
   ScheduleTask,
@@ -161,6 +168,9 @@ export function parseScheduleTask(input: unknown): ParseResult<ScheduleTask> {
     details,
     subtasks,
     attachments,
+    skills,
+    skillRules,
+    skillMode,
     createdAt,
     updatedAt,
     completedAt,
@@ -255,6 +265,33 @@ export function parseScheduleTask(input: unknown): ParseResult<ScheduleTask> {
   if (parsedAttachments !== undefined) {
     task.attachments = parsedAttachments;
   }
+  if (skills !== undefined) {
+    if (!Array.isArray(skills)) {
+      return { ok: false, error: 'Invalid skills' };
+    }
+    const normalizedSkills = normalizeSkillRefList(skills);
+    if (normalizedSkills.length > 0) {
+      task.skills = normalizedSkills;
+    }
+  }
+  if (skillRules !== undefined && skillRules !== null) {
+    if (typeof skillRules !== 'string') {
+      return { ok: false, error: 'Invalid skillRules' };
+    }
+    const normalizedRules = normalizeSkillRules(skillRules);
+    if (normalizedRules !== undefined) {
+      task.skillRules = normalizedRules;
+    }
+  }
+  if (skillMode !== undefined && skillMode !== null) {
+    const normalizedMode = normalizeSkillMode(skillMode);
+    if (!normalizedMode) {
+      return { ok: false, error: 'Invalid skillMode' };
+    }
+    if (normalizedMode === 'override') {
+      task.skillMode = 'override';
+    }
+  }
   return { ok: true, data: task };
 }
 
@@ -276,7 +313,12 @@ export function parseScheduleTaskArray(input: unknown): ParseResult<ScheduleTask
 export function parseScheduleDataFile(
   input: unknown,
   expectedVersion: number,
-): ParseResult<{ version: number; updatedAt?: string; tasks: ScheduleTask[] }> {
+): ParseResult<{
+  version: number;
+  updatedAt?: string;
+  tasks: ScheduleTask[];
+  milestoneSkills?: MilestoneSkillConfig[];
+}> {
   if (!isRecord(input)) {
     return { ok: false, error: 'Data file root must be an object' };
   }
@@ -290,12 +332,26 @@ export function parseScheduleDataFile(
   if (!tasksRes.ok) {
     return tasksRes;
   }
+  let milestoneSkills: MilestoneSkillConfig[] | undefined;
+  if (input.milestoneSkills !== undefined) {
+    if (!Array.isArray(input.milestoneSkills)) {
+      return { ok: false, error: 'milestoneSkills must be an array' };
+    }
+    milestoneSkills = [];
+    for (const rawConfig of input.milestoneSkills) {
+      const normalized = normalizeMilestoneSkillConfig(rawConfig);
+      if (normalized) {
+        milestoneSkills.push(normalized);
+      }
+    }
+  }
   return {
     ok: true,
     data: {
       version: expectedVersion,
       updatedAt: input.updatedAt,
       tasks: tasksRes.data,
+      ...(milestoneSkills !== undefined ? { milestoneSkills } : {}),
     },
   };
 }

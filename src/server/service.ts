@@ -16,6 +16,18 @@ import {
   sortTasksForSchedule,
 } from '../domain/scheduleSort.ts';
 import {
+  buildMilestoneSkillKey,
+  findMilestoneSkillConfig,
+  type MilestoneSkillConfig,
+  normalizeSkillRefList,
+  normalizeSkillRules,
+  type ResolvedSkillContext,
+  resolveEffectiveSkills,
+  type SkillRef,
+  type TaskSkillMode,
+  type UpsertMilestoneSkillInput,
+} from '../domain/skill.ts';
+import {
   type ActiveTaskStatus,
   appendTaskNote,
   applyTaskPatch,
@@ -61,6 +73,9 @@ export interface CreateSubtaskDraftInput {
   deadline?: string;
   status?: ActiveTaskStatus;
   details?: string;
+  skills?: SkillRef[];
+  skillRules?: string;
+  skillMode?: TaskSkillMode;
 }
 
 export interface CreateTaskServiceInput extends CreateTaskInput {
@@ -146,6 +161,8 @@ export interface TaskStore {
   readonly filePath: string;
   readTasks(): Promise<ScheduleTask[]>;
   writeTasks(tasks: readonly ScheduleTask[]): Promise<ScheduleTask[]>;
+  readMilestoneSkills?(): Promise<MilestoneSkillConfig[]>;
+  writeMilestoneSkills?(configs: readonly MilestoneSkillConfig[]): Promise<MilestoneSkillConfig[]>;
 }
 
 export class ScheduleService {
@@ -272,6 +289,9 @@ export class ScheduleService {
           workItem: input.workItem ?? resolvedParent?.workItem,
           details: input.details,
           attachments: input.attachments,
+          skills: input.skills,
+          skillRules: input.skillRules,
+          skillMode: input.skillMode,
         },
         now,
       );
@@ -310,6 +330,9 @@ export class ScheduleService {
             project: created.project,
             workItem: created.workItem,
             details: draft.details,
+            skills: draft.skills,
+            skillRules: draft.skillRules,
+            skillMode: draft.skillMode,
           },
           childNow,
         );
@@ -358,6 +381,101 @@ export class ScheduleService {
     return sortTasksForSchedule(saved.filter((t) => idSet.has(t.id)));
   }
 
+  async listMilestoneSkills(
+    options: { project?: string; workItem?: string } = {},
+  ): Promise<MilestoneSkillConfig[]> {
+    const list = (await this.store.readMilestoneSkills?.()) ?? [];
+    const projectFilter = options.project?.trim();
+    const workItemFilter = options.workItem?.trim();
+    return list.filter((cfg) => {
+      if (projectFilter === UNASSIGNED_PROJECT_FILTER) {
+        if (cfg.project) return false;
+      } else if (projectFilter) {
+        if ((cfg.project ?? '').toLowerCase() !== projectFilter.toLowerCase()) return false;
+      }
+      if (workItemFilter && cfg.workItem.toLowerCase() !== workItemFilter.toLowerCase()) {
+        return false;
+      }
+      return true;
+    });
+  }
+
+  async getMilestoneSkill(
+    project: string | null | undefined,
+    workItem: string,
+  ): Promise<MilestoneSkillConfig | null> {
+    const list = (await this.store.readMilestoneSkills?.()) ?? [];
+    return findMilestoneSkillConfig(list, project, workItem) ?? null;
+  }
+
+  async upsertMilestoneSkill(
+    input: UpsertMilestoneSkillInput,
+  ): Promise<{ item: MilestoneSkillConfig | null; deleted: boolean }> {
+    const workItem = normalizeWorkItemName(input.workItem);
+    if (!workItem) {
+      throw new ServiceError('VALIDATION_ERROR', 'Milestone (workItem) name is required', 400);
+    }
+    const project = normalizeProjectName(input.project);
+    const key = buildMilestoneSkillKey(project, workItem);
+    if (!key) {
+      throw new ServiceError('VALIDATION_ERROR', 'Invalid milestone scope', 400);
+    }
+    const skills = normalizeSkillRefList(input.skills ?? []);
+    const rules = normalizeSkillRules(input.rules);
+    const existing = (await this.store.readMilestoneSkills?.()) ?? [];
+    const remaining = existing.filter((item) => item.key !== key);
+
+    if (skills.length === 0 && !rules) {
+      await this.store.writeMilestoneSkills?.(remaining);
+      return { item: null, deleted: remaining.length !== existing.length };
+    }
+
+    const nextConfig: MilestoneSkillConfig = {
+      key,
+      ...(project ? { project } : {}),
+      workItem,
+      skills,
+      ...(rules ? { rules } : {}),
+      updatedAt: new Date().toISOString(),
+    };
+    await this.store.writeMilestoneSkills?.([...remaining, nextConfig]);
+    return { item: nextConfig, deleted: false };
+  }
+
+  async deleteMilestoneSkill(
+    project: string | null | undefined,
+    workItem: string,
+  ): Promise<boolean> {
+    const key = buildMilestoneSkillKey(project, workItem);
+    if (!key) {
+      return false;
+    }
+    const existing = (await this.store.readMilestoneSkills?.()) ?? [];
+    const remaining = existing.filter((item) => item.key !== key);
+    if (remaining.length === existing.length) {
+      return false;
+    }
+    await this.store.writeMilestoneSkills?.(remaining);
+    return true;
+  }
+
+  async resolveTaskSkills(
+    task: ScheduleTask,
+    allTasks?: readonly ScheduleTask[],
+  ): Promise<ResolvedSkillContext> {
+    const milestoneSkills = (await this.store.readMilestoneSkills?.()) ?? [];
+    let parentTask: ScheduleTask | undefined;
+    if (task.parentId) {
+      const sourceTasks = allTasks ?? (await this.store.readTasks());
+      parentTask = sourceTasks.find((item) => item.id === task.parentId);
+    }
+    return resolveEffectiveSkills({
+      task,
+      parentTask,
+      milestoneSkills,
+    });
+  }
+
   async getNextTask(
     options: {
       project?: string;
@@ -367,6 +485,7 @@ export class ScheduleService {
     } = {},
   ): Promise<{
     task: ScheduleTask | null;
+    effectiveSkills: ResolvedSkillContext | null;
     counts: { todo: number; inProgress: number; blocked: number; inReview: number };
   }> {
     const allTasks = await this.store.readTasks();
@@ -393,7 +512,8 @@ export class ScheduleService {
       else if (task.status === 'blocked') blocked += 1;
       else if (task.status === 'in_review') inReview += 1;
     }
-    return { task: next, counts: { todo, inProgress, blocked, inReview } };
+    const effectiveSkills = next ? await this.resolveTaskSkills(next, allTasks) : null;
+    return { task: next, effectiveSkills, counts: { todo, inProgress, blocked, inReview } };
   }
 
   async updateTask(
@@ -409,6 +529,9 @@ export class ScheduleService {
       appendNote?: string;
       subtasks?: ScheduleTask['subtasks'];
       attachments?: ScheduleTask['attachments'];
+      skills?: SkillRef[] | null;
+      skillRules?: string | null;
+      skillMode?: TaskSkillMode | null;
       ifUnmodifiedSince?: string;
     },
   ): Promise<ScheduleTask> {
@@ -462,6 +585,9 @@ export class ScheduleService {
           details: patch.details,
           subtasks: patch.subtasks,
           attachments: patch.attachments,
+          skills: patch.skills,
+          skillRules: patch.skillRules,
+          skillMode: patch.skillMode,
         },
         now,
       );

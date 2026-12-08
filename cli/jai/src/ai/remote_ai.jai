@@ -68,8 +68,11 @@ handle_remote_ai_command :: (
         resp, _, _ := remote_http_request(conn.api_url, "GET", sprint("/api/v1/tasks/next%", builder_to_string(*q_sb)), "", conn.token, opts.json);
         if opts.json { print("%\n", resp); return true; }
         task, ok := parse_single_task_envelope(resp, "task", now_ms, tz_offset_min);
-        if ok print("Next: %\nUpdated: %\n", format_task_line(task, now_ms, tz_offset_min), task.updated_at);
-        else print("No actionable tasks.\n");
+        if ok {
+            print("Next: %\n", format_task_line(task, now_ms, tz_offset_min));
+            print_effective_skills_from_envelope(resp);
+            print("Updated: %\n", task.updated_at);
+        } else print("No actionable tasks.\n");
         return true;
     }
 

@@ -30,6 +30,7 @@ import { useTaskStore } from '@/store/useTaskStore';
 import { ProjectPicker } from './ProjectPicker';
 import { SubtaskList } from './SubtaskList';
 import { TaskAttachmentStrip } from './TaskAttachmentStrip';
+import { TaskSkillsSection } from './TaskSkillsSection';
 import { WorkItemPicker } from './WorkItemPicker';
 
 interface TaskDetailPanelProps {
@@ -326,6 +327,9 @@ export function TaskDetailPanel({
             />
           </>
         )}
+
+        {/* 1.5. Milestone-inherited & task-level AI Skills / execution rules */}
+        <TaskSkillsSection task={task} onUpdateTask={onUpdateTask} />
 
         {/* 2. Borderless Things / Linear-style WYSIWYG Markdown Notes */}
         <div className={`group/notes ${isNestedSubtask ? '' : 'border-t border-line/55 pt-2.5'}`}>

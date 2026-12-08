@@ -110,6 +110,18 @@ handle_remote_task_command :: (
             append(*body_sb, ",\"details\":");
             json_append_escaped_string(*body_sb, trim(opts.details));
         }
+        if opts.has_skills && opts.skills.count > 0 {
+            append(*body_sb, ",\"skills\":");
+            append_skill_list_json(*body_sb, opts.skills);
+        }
+        if opts.has_skill_rules && trim(opts.skill_rules).count > 0 {
+            append(*body_sb, ",\"skillRules\":");
+            json_append_escaped_string(*body_sb, trim(opts.skill_rules));
+        }
+        if opts.has_skill_mode && trim(opts.skill_mode).count > 0 {
+            append(*body_sb, ",\"skillMode\":");
+            json_append_escaped_string(*body_sb, trim(opts.skill_mode));
+        }
         if opts.jump append(*body_sb, ",\"jumpToFront\":true");
         append(*body_sb, "}");
 
@@ -121,20 +133,23 @@ handle_remote_task_command :: (
         return true;
     }
 
-    if cmd == "get" {
+    if cmd == "get" || cmd == "show" {
         if opts.positionals.count < 2 emit_error_and_exit("MISSING_ARGUMENT", "Missing required argument: id", opts.json);
         resp, _, _ := remote_http_request(conn.api_url, "GET", sprint("/api/v1/tasks/%", url_encode_component(opts.positionals[1])), "", conn.token, opts.json);
         if opts.json { print("%\n", resp); return true; }
         task, ok := parse_single_task_envelope(resp, "task", now_ms, tz_offset_min);
-        if ok print("%\n", format_task_line(task, now_ms, tz_offset_min));
-        else print("%\n", resp);
+        if ok {
+            print("%\n", format_task_line(task, now_ms, tz_offset_min));
+            print_effective_skills_from_envelope(resp);
+            if task.details.count > 0 print("Details:\n%\n", task.details);
+        } else print("%\n", resp);
         return true;
     }
 
     if cmd == "edit" {
         if opts.positionals.count < 2 emit_error_and_exit("MISSING_ARGUMENT", "Missing required argument: id", opts.json);
-        if opts.title.count == 0 && !opts.has_deadline && opts.status.count == 0 && !opts.has_parent && !opts.has_project && !opts.has_work_item && !opts.has_details && trim(opts.note).count == 0 {
-            emit_error_and_exit("MISSING_ARGUMENT", "Specify at least one of --title, --deadline, --status, --parent, --project, --milestone, --details, or --note", opts.json);
+        if opts.title.count == 0 && !opts.has_deadline && opts.status.count == 0 && !opts.has_parent && !opts.has_project && !opts.has_work_item && !opts.has_details && trim(opts.note).count == 0 && !opts.has_skills && !opts.has_skill_rules && !opts.has_skill_mode {
+            emit_error_and_exit("MISSING_ARGUMENT", "Specify at least one of --title, --deadline, --status, --parent, --project, --milestone, --details, --note, --skill/--skills, --skill-rules, or --skill-mode", opts.json);
         }
         body_sb: String_Builder;
         append(*body_sb, "{");
@@ -187,6 +202,36 @@ handle_remote_task_command :: (
             if !first append(*body_sb, ",");
             append(*body_sb, "\"note\":");
             json_append_escaped_string(*body_sb, trim(opts.note));
+            first = false;
+        }
+        if opts.has_skills {
+            if !first append(*body_sb, ",");
+            if opts.skills.count > 0 {
+                append(*body_sb, "\"skills\":");
+                append_skill_list_json(*body_sb, opts.skills);
+            } else {
+                append(*body_sb, "\"skills\":null");
+            }
+            first = false;
+        }
+        if opts.has_skill_rules {
+            if !first append(*body_sb, ",");
+            if trim(opts.skill_rules).count > 0 {
+                append(*body_sb, "\"skillRules\":");
+                json_append_escaped_string(*body_sb, trim(opts.skill_rules));
+            } else {
+                append(*body_sb, "\"skillRules\":null");
+            }
+            first = false;
+        }
+        if opts.has_skill_mode {
+            if !first append(*body_sb, ",");
+            if trim(opts.skill_mode).count > 0 {
+                append(*body_sb, "\"skillMode\":");
+                json_append_escaped_string(*body_sb, trim(opts.skill_mode));
+            } else {
+                append(*body_sb, "\"skillMode\":null");
+            }
             first = false;
         }
         if trim(opts.if_unmodified_since).count > 0 {
