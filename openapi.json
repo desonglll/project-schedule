@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Project Schedule API",
-    "version": "1.5.0",
+    "version": "1.7.1",
     "description": "项目排期 To Do List REST API。支持精确到时间的截止日期排序、插队优先队列、任务状态流转与统计查询，适合 AI Agent 与自动化脚本调用。"
   },
   "servers": [
@@ -305,6 +305,22 @@
             "description": "true 仅返回插队任务，false 仅返回非插队任务"
           },
           {
+            "name": "project",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "description": "按项目筛选（传 __none__ 筛选未归类任务）"
+          },
+          {
+            "name": "milestone",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "description": "按里程碑筛选（别名 workItem；传 __none__ 筛选直挂项目的任务）"
+          },
+          {
             "name": "q",
             "in": "query",
             "schema": {
@@ -365,6 +381,18 @@
                     "type": "string",
                     "enum": ["todo", "in_progress"],
                     "default": "todo"
+                  },
+                  "project": {
+                    "type": "string",
+                    "description": "可选所属项目"
+                  },
+                  "milestone": {
+                    "type": "string",
+                    "description": "可选所属里程碑（与 workItem 等价，建议格式 M1 Auth）"
+                  },
+                  "workItem": {
+                    "type": "string",
+                    "description": "milestone 字段兼容别名"
                   },
                   "jumpToFront": {
                     "type": "boolean",
@@ -509,6 +537,15 @@
                   "status": {
                     "type": "string",
                     "enum": ["todo", "in_progress", "done"]
+                  },
+                  "project": {
+                    "type": ["string", "null"]
+                  },
+                  "milestone": {
+                    "type": ["string", "null"]
+                  },
+                  "workItem": {
+                    "type": ["string", "null"]
                   }
                 }
               }
@@ -770,6 +807,14 @@
             "type": ["integer", "null"],
             "minimum": 0,
             "description": "插队优先顺位（0 为首位）；null 表示按截止时间自动排序"
+          },
+          "project": {
+            "type": "string",
+            "description": "可选所属项目名称（Project -> Milestone -> Task -> Subtask）"
+          },
+          "workItem": {
+            "type": "string",
+            "description": "可选所属里程碑名称（API 同时接受 milestone 作为别名，建议格式如 M1 Auth）"
           },
           "details": {
             "type": "string",
