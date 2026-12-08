@@ -17,9 +17,11 @@ import {
   parseTaskAttachments,
   parseTaskSubtasks,
 } from '../domain/validators.ts';
+import { authenticateRequest, handleAuthRoute } from './authRoutes.ts';
 import { FileTaskStore, getDefaultDataDir, inspectDataFileLocation } from './fileStore.ts';
 import { buildOpenApiSpec, renderApiDocsHtml } from './openapi.ts';
 import { ScheduleService, ServiceError } from './service.ts';
+import { SqliteScheduleStore } from './sqliteStore.ts';
 
 function expectRecord(input: unknown): Record<string, unknown> {
   if (!input || typeof input !== 'object' || Array.isArray(input)) {
@@ -276,13 +278,36 @@ async function tryServeWebAsset(
   return true;
 }
 
-function sendJson(res: ServerResponse, statusCode: number, data: unknown): void {
-  const body = JSON.stringify(data);
-  res.writeHead(statusCode, {
-    'Content-Type': 'application/json; charset=utf-8',
+function buildCorsHeaders(req: IncomingMessage): Record<string, string> {
+  const origin = req.headers.origin;
+  if (typeof origin === 'string' && origin.trim()) {
+    return {
+      'Access-Control-Allow-Origin': origin,
+      'Access-Control-Allow-Credentials': 'true',
+      Vary: 'Origin',
+      'Access-Control-Allow-Methods': 'GET,POST,PATCH,PUT,DELETE,OPTIONS',
+      'Access-Control-Allow-Headers': 'Content-Type,Authorization',
+    };
+  }
+  return {
     'Access-Control-Allow-Origin': '*',
     'Access-Control-Allow-Methods': 'GET,POST,PATCH,PUT,DELETE,OPTIONS',
     'Access-Control-Allow-Headers': 'Content-Type,Authorization',
+  };
+}
+
+function sendJson(
+  req: IncomingMessage,
+  res: ServerResponse,
+  statusCode: number,
+  data: unknown,
+  extraHeaders: Record<string, string> = {},
+): void {
+  const body = JSON.stringify(data);
+  res.writeHead(statusCode, {
+    'Content-Type': 'application/json; charset=utf-8',
+    ...buildCorsHeaders(req),
+    ...extraHeaders,
   });
   res.end(body);
 }
@@ -311,24 +336,35 @@ async function readJsonBody(req: IncomingMessage): Promise<unknown> {
   }
 }
 
-export function createScheduleServer(options: { dataFile?: string; webDir?: string } = {}): {
+export function createScheduleServer(
+  options: { dataFile?: string; dbFile?: string; authEnabled?: boolean; webDir?: string } = {},
+): {
   server: Server;
   service: ScheduleService;
+  sqliteStore: SqliteScheduleStore | null;
+  authEnabled: boolean;
   webDir: string | undefined;
 } {
+  const authEnabled = Boolean(
+    options.authEnabled ||
+      options.dbFile?.trim() ||
+      process.env.SCHEDULE_AUTH_ENABLED === '1' ||
+      process.env.SCHEDULE_AUTH_ENABLED === 'true' ||
+      process.env.SCHEDULE_DB_FILE?.trim(),
+  );
   const store = new FileTaskStore(options.dataFile);
   const service = new ScheduleService(store);
+  const sqliteStore = authEnabled ? new SqliteScheduleStore(options.dbFile) : null;
   const webDir = resolveWebDistDir(options.webDir);
 
   const server = createServer(async (req, res) => {
+    const reply = (statusCode: number, data: unknown, extraHeaders?: Record<string, string>) =>
+      sendJson(req, res, statusCode, data, extraHeaders);
+
     try {
       const method = req.method ?? 'GET';
       if (method === 'OPTIONS') {
-        res.writeHead(204, {
-          'Access-Control-Allow-Origin': '*',
-          'Access-Control-Allow-Methods': 'GET,POST,PATCH,PUT,DELETE,OPTIONS',
-          'Access-Control-Allow-Headers': 'Content-Type,Authorization',
-        });
+        res.writeHead(204, buildCorsHeaders(req));
         res.end();
         return;
       }
@@ -338,18 +374,20 @@ export function createScheduleServer(options: { dataFile?: string; webDir?: stri
       const pathname = url.pathname.replace(/\/+$/, '') || '/';
 
       if (method === 'GET' && pathname === '/health') {
-        sendJson(res, 200, {
+        reply(200, {
           ok: true,
           timestamp: new Date().toISOString(),
-          dataFile: store.filePath,
-          defaultDataFile: store.defaultFilePath,
-          storageSource: store.source,
+          authRequired: authEnabled,
+          storageEngine: sqliteStore ? 'sqlite' : 'file',
+          dataFile: sqliteStore ? sqliteStore.dbPath : store.filePath,
+          defaultDataFile: sqliteStore ? sqliteStore.dbPath : store.defaultFilePath,
+          storageSource: sqliteStore ? 'default' : store.source,
         });
         return;
       }
 
       if (method === 'GET' && pathname === '/openapi.json') {
-        sendJson(res, 200, buildOpenApiSpec(`http://${host}`));
+        reply(200, buildOpenApiSpec(`http://${host}`));
         return;
       }
 
@@ -368,21 +406,68 @@ export function createScheduleServer(options: { dataFile?: string; webDir?: stri
         return;
       }
 
+      if (
+        await handleAuthRoute({
+          req,
+          res,
+          method,
+          pathname,
+          sqliteStore,
+          readJsonBody,
+          sendJson: (_res, code, data, extraHeaders) => reply(code, data, extraHeaders),
+        })
+      ) {
+        return;
+      }
+
+      // Resolve scoped service & attachment store (per-user SQLite when auth enabled, else local file)
+      let reqService = service;
+      let reqFilePath = store.filePath;
+      const reqUserStore = sqliteStore
+        ? sqliteStore.forUser(authenticateRequest(req, sqliteStore).id)
+        : null;
+      if (reqUserStore) {
+        reqService = new ScheduleService(reqUserStore);
+        reqFilePath = reqUserStore.filePath;
+      }
+
       if (method === 'GET' && pathname === '/api/v1/stats') {
-        const stats = await service.getStats();
-        sendJson(res, 200, { stats });
+        const stats = await reqService.getStats();
+        reply(200, { stats });
         return;
       }
 
       if (pathname === '/api/v1/storage') {
+        if (sqliteStore && reqUserStore) {
+          if (method === 'GET') {
+            reply(200, {
+              dataFile: sqliteStore.dbPath,
+              defaultDataFile: sqliteStore.dbPath,
+              configFile: store.configFilePath,
+              source: options.dbFile ? 'flag' : process.env.SCHEDULE_DB_FILE ? 'env' : 'default',
+              exists: true,
+              taskCount: reqUserStore.countTasks(),
+              storageEngine: 'sqlite',
+            });
+            return;
+          }
+          if (method === 'PUT') {
+            throw new ServiceError(
+              'UNSUPPORTED_IN_SQLITE_MODE',
+              'Storage file switching is not available in multi-user SQLite mode',
+              400,
+            );
+          }
+        }
         if (method === 'GET') {
           const inspected = await inspectDataFileLocation(
             store.source === 'flag' ? store.filePath : undefined,
           );
-          sendJson(res, 200, {
+          reply(200, {
             ...inspected,
             dataFile: store.filePath,
             source: store.source,
+            storageEngine: 'file',
           });
           return;
         }
@@ -392,7 +477,7 @@ export function createScheduleServer(options: { dataFile?: string; webDir?: stri
             migrate: body.migrate ?? true,
             persistConfig: !options.dataFile,
           });
-          sendJson(res, 200, {
+          reply(200, {
             ...switched,
             count: switched.tasks.length,
           });
@@ -404,22 +489,30 @@ export function createScheduleServer(options: { dataFile?: string; webDir?: stri
         const body = parseUploadAttachmentBody(await readJsonBody(req));
         const base64Clean = body.dataBase64.replace(/^data:[^;]+;base64,/, '');
         const bytes = Buffer.from(base64Clean, 'base64');
-        const attachment = await store.saveAttachment({
-          name: body.name,
-          mimeType: body.mimeType ?? 'application/octet-stream',
-          bytes,
-        });
-        sendJson(res, 201, { attachment });
+        const attachment = reqUserStore
+          ? await reqUserStore.saveAttachment({
+              name: body.name,
+              mimeType: body.mimeType ?? 'application/octet-stream',
+              bytes,
+            })
+          : await store.saveAttachment({
+              name: body.name,
+              mimeType: body.mimeType ?? 'application/octet-stream',
+              bytes,
+            });
+        reply(201, { attachment });
         return;
       }
 
       const attachmentGetMatch = /^\/api\/v1\/attachments\/([^/]+)$/.exec(pathname);
       if (method === 'GET' && attachmentGetMatch) {
         const fileName = decodeURIComponent(attachmentGetMatch[1] ?? '');
-        const bytes = await store.readAttachmentBytes(fileName);
+        const bytes = reqUserStore
+          ? await reqUserStore.readAttachmentBytes(fileName)
+          : await store.readAttachmentBytes(fileName);
         if (!bytes) {
-          sendJson(res, 404, {
-            error: { code: 'ATTACHMENT_NOT_FOUND', message: `附件不存在：${fileName}` },
+          reply(404, {
+            error: { code: 'ATTACHMENT_NOT_FOUND', message: `Attachment not found: ${fileName}` },
           });
           return;
         }
@@ -427,8 +520,8 @@ export function createScheduleServer(options: { dataFile?: string; webDir?: stri
         const contentType = STATIC_MIME_TYPES[ext] ?? 'application/octet-stream';
         res.writeHead(200, {
           'Content-Type': contentType,
-          'Access-Control-Allow-Origin': '*',
-          'Cache-Control': 'public, max-age=31536000, immutable',
+          ...buildCorsHeaders(req),
+          'Cache-Control': 'private, max-age=31536000, immutable',
         });
         res.end(bytes);
         return;
@@ -442,34 +535,34 @@ export function createScheduleServer(options: { dataFile?: string; webDir?: stri
           const queued =
             queuedParam === 'true' ? true : queuedParam === 'false' ? false : undefined;
           const q = url.searchParams.get('q') ?? undefined;
-          const tasks = await service.listTasks({
+          const tasks = await reqService.listTasks({
             filter: filter ?? undefined,
             status: status ?? undefined,
             queued,
             q,
           });
-          sendJson(res, 200, { tasks, count: tasks.length, dataFile: store.filePath });
+          reply(200, { tasks, count: tasks.length, dataFile: reqFilePath });
           return;
         }
 
         if (method === 'POST') {
           const body = parseCreateTaskBody(await readJsonBody(req));
-          const task = await service.createTask(body);
-          sendJson(res, 201, { task });
+          const task = await reqService.createTask(body);
+          reply(201, { task });
           return;
         }
       }
 
       if (method === 'POST' && pathname === '/api/v1/tasks/clear-completed') {
-        const result = await service.clearCompleted();
-        sendJson(res, 200, result);
+        const result = await reqService.clearCompleted();
+        reply(200, result);
         return;
       }
 
       if (method === 'PUT' && pathname === '/api/v1/tasks/sync') {
         const body = parseSyncTasksBody(await readJsonBody(req));
-        const tasks = await service.replaceAllTasks(body.tasks);
-        sendJson(res, 200, { tasks, count: tasks.length, dataFile: store.filePath });
+        const tasks = await reqService.replaceAllTasks(body.tasks);
+        reply(200, { tasks, count: tasks.length, dataFile: reqFilePath });
         return;
       }
 
@@ -480,53 +573,53 @@ export function createScheduleServer(options: { dataFile?: string; webDir?: stri
 
         if (!action) {
           if (method === 'GET') {
-            const task = await service.getTask(taskId);
-            sendJson(res, 200, { task });
+            const task = await reqService.getTask(taskId);
+            reply(200, { task });
             return;
           }
           if (method === 'PATCH') {
             const body = parseUpdateTaskBody(await readJsonBody(req));
-            const task = await service.updateTask(taskId, body);
-            sendJson(res, 200, { task });
+            const task = await reqService.updateTask(taskId, body);
+            reply(200, { task });
             return;
           }
           if (method === 'DELETE') {
-            const deleted = await service.deleteTask(taskId);
-            sendJson(res, 200, { deleted });
+            const deleted = await reqService.deleteTask(taskId);
+            reply(200, { deleted });
             return;
           }
         }
 
         if (method === 'POST' && action === 'status') {
           const body = parseSetStatusBody(await readJsonBody(req));
-          const task = await service.setTaskStatus(taskId, body.status);
-          sendJson(res, 200, { task });
+          const task = await reqService.setTaskStatus(taskId, body.status);
+          reply(200, { task });
           return;
         }
 
         if (method === 'POST' && action === 'toggle') {
-          const task = await service.toggleTask(taskId);
-          sendJson(res, 200, { task });
+          const task = await reqService.toggleTask(taskId);
+          reply(200, { task });
           return;
         }
 
         if (method === 'POST' && action === 'jump') {
           const body = parseJumpBody(await readJsonBody(req));
-          const task = await service.jumpTask(taskId, body.position ?? 0);
-          sendJson(res, 200, { task });
+          const task = await reqService.jumpTask(taskId, body.position ?? 0);
+          reply(200, { task });
           return;
         }
 
         if (method === 'POST' && action === 'release') {
-          const task = await service.releaseTask(taskId);
-          sendJson(res, 200, { task });
+          const task = await reqService.releaseTask(taskId);
+          reply(200, { task });
           return;
         }
 
         if (method === 'POST' && action === 'move') {
           const body = parseMoveBody(await readJsonBody(req));
-          const task = await service.moveTask(taskId, body.delta);
-          sendJson(res, 200, { task });
+          const task = await reqService.moveTask(taskId, body.delta);
+          reply(200, { task });
           return;
         }
       }
@@ -537,24 +630,30 @@ export function createScheduleServer(options: { dataFile?: string; webDir?: stri
         }
       }
 
-      sendJson(res, 404, {
-        error: { code: 'NOT_FOUND', message: `未找到路由：${method} ${pathname}` },
+      reply(404, {
+        error: { code: 'NOT_FOUND', message: `Route not found: ${method} ${pathname}` },
       });
     } catch (error) {
       if (error instanceof ServiceError) {
-        sendJson(res, error.statusCode, {
+        reply(error.statusCode, {
           error: { code: error.code, message: error.message, details: error.details },
         });
         return;
       }
-      sendJson(res, 500, {
+      reply(500, {
         error: {
           code: 'INTERNAL_ERROR',
-          message: error instanceof Error ? error.message : '服务器内部错误',
+          message: error instanceof Error ? error.message : 'Internal server error',
         },
       });
     }
   });
 
-  return { server, service, webDir };
+  if (sqliteStore) {
+    server.once('close', () => {
+      sqliteStore.close();
+    });
+  }
+
+  return { server, service, sqliteStore, authEnabled, webDir };
 }

@@ -19,6 +19,7 @@ Socket :: #import "Socket";
 #load "update.jai";
 #load "server.jai";
 #load "daemon.jai";
+#load "remote.jai";
 
 Cli_Options :: struct {
     help:           bool;
@@ -31,6 +32,7 @@ Cli_Options :: struct {
     daemon:         bool;
     stop_daemon:    bool;
     open_browser:   bool;
+    set_default:    bool;
     has_position:   bool;
     position:       s64;
     has_port:       bool;
@@ -38,6 +40,10 @@ Cli_Options :: struct {
     host:           string;
     web_dir:        string;
     data_file:      string;
+    remote_url:     string;
+    token:          string;
+    username:       string;
+    password:       string;
     filter:         string;
     status:         string;
     query:          string;
@@ -75,6 +81,8 @@ parse_cli_args :: (raw_args: [] string) -> Cli_Options {
             opts.stop_daemon = true;
         } else if arg == "--open" {
             opts.open_browser = true;
+        } else if arg == "--default" {
+            opts.set_default = true;
         } else if arg == "--port" && i + 1 < raw_args.count {
             i += 1;
             pval, pok := string_to_int(raw_args[i]);
@@ -89,6 +97,14 @@ parse_cli_args :: (raw_args: [] string) -> Cli_Options {
             i += 1; opts.web_dir = raw_args[i];
         } else if arg == "--data" && i + 1 < raw_args.count {
             i += 1; opts.data_file = raw_args[i];
+        } else if (arg == "-u" || arg == "--url" || arg == "--api") && i + 1 < raw_args.count {
+            i += 1; opts.remote_url = raw_args[i];
+        } else if arg == "--token" && i + 1 < raw_args.count {
+            i += 1; opts.token = raw_args[i];
+        } else if arg == "--username" && i + 1 < raw_args.count {
+            i += 1; opts.username = raw_args[i];
+        } else if arg == "--password" && i + 1 < raw_args.count {
+            i += 1; opts.password = raw_args[i];
         } else if arg == "--filter" && i + 1 < raw_args.count {
             i += 1; opts.filter = raw_args[i];
         } else if arg == "--status" && i + 1 < raw_args.count {
@@ -210,6 +226,15 @@ main :: () {
     now_iso := format_utc_iso_from_ms(now_ms);
     loc := resolve_data_file_location(opts.data_file);
     data_file := loc.data_file;
+    conn := resolve_remote_connection(opts);
+
+    if handle_auth_cli_command(cmd, opts, conn, now_ms) {
+        return;
+    }
+
+    if conn.enabled && handle_remote_task_command(cmd, opts, conn, now_ms, tz_offset_min) {
+        return;
+    }
 
     if cmd == "serve" {
         sub := ifx opts.positionals.count > 1 then to_lower_copy(opts.positionals[1]) else "";

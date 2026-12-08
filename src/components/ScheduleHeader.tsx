@@ -2,6 +2,7 @@ import {
   Check,
   ClipboardCopy,
   ClipboardPaste,
+  Cloud,
   Download,
   FileDown,
   FolderDown,
@@ -47,6 +48,13 @@ interface ScheduleHeaderProps {
   onImportMarkdown: (rawMarkdown: string, mode?: 'append' | 'replace') => number;
   onResetStarter: () => void;
   onOpenShortcuts: () => void;
+  onOpenAuth: () => void;
+  authSummary: {
+    showHeaderButton: boolean;
+    authenticated: boolean;
+    authRequired: boolean;
+    username: string | null;
+  };
   onNotify: (message: string, tone?: 'default' | 'success' | 'warning') => void;
 }
 
@@ -65,6 +73,8 @@ export function ScheduleHeader({
   onImportMarkdown,
   onResetStarter,
   onOpenShortcuts,
+  onOpenAuth,
+  authSummary,
   onNotify,
 }: ScheduleHeaderProps) {
   const { locale, t, setLocale } = useI18n();
@@ -200,6 +210,20 @@ export function ScheduleHeader({
         </h1>
 
         <div className="flex shrink-0 items-center gap-1">
+          {authSummary.showHeaderButton && (
+            <button
+              type="button"
+              onClick={onOpenAuth}
+              className="inline-flex h-8 items-center gap-1.5 rounded-[var(--radius-control)] border border-line bg-surface px-2.5 text-[var(--text-micro)] font-medium text-ink-secondary transition-colors hover:border-line-strong hover:text-ink-primary active:scale-[0.97]"
+            >
+              <span
+                className={`h-1.5 w-1.5 rounded-full ${authSummary.authenticated ? 'bg-done-fg' : 'bg-ink-muted/60'}`}
+              />
+              <span className="max-w-[100px] truncate">
+                {authSummary.username ?? t.auth.signInButton}
+              </span>
+            </button>
+          )}
           <button
             type="button"
             onClick={toggleLightDark}
@@ -294,6 +318,23 @@ export function ScheduleHeader({
                 <div className="my-1 border-t border-line/70" />
 
                 {/* Storage & Data */}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMenuOpen(false);
+                    onOpenAuth();
+                  }}
+                  className="flex w-full items-center justify-between gap-2 rounded-[var(--radius-control)] px-2 py-1.5 text-left text-[var(--text-caption)] text-ink-primary transition-colors hover:bg-surface-hover"
+                >
+                  <span className="flex min-w-0 items-center gap-2">
+                    <Cloud className="h-3.5 w-3.5 shrink-0 text-ink-secondary" />
+                    <span className="truncate">{t.auth.menuItem}</span>
+                  </span>
+                  <span className="max-w-[84px] truncate text-[var(--text-micro)] text-ink-muted">
+                    {authSummary.username ??
+                      (authSummary.authRequired ? t.auth.statusSignedOut : t.auth.statusNoAuth)}
+                  </span>
+                </button>
                 <button
                   type="button"
                   onClick={() => {

@@ -3,12 +3,21 @@ import path from 'node:path';
 import { createScheduleServer } from './router.ts';
 
 export function startScheduleServer(
-  options: { port?: number; host?: string; dataFile?: string; webDir?: string } = {},
+  options: {
+    port?: number;
+    host?: string;
+    dataFile?: string;
+    dbFile?: string;
+    authEnabled?: boolean;
+    webDir?: string;
+  } = {},
 ): void {
   const port = options.port ?? Number(process.env.PORT ?? 3456);
   const host = options.host ?? process.env.HOST ?? '127.0.0.1';
-  const { server, service, webDir } = createScheduleServer({
+  const { server, service, sqliteStore, authEnabled, webDir } = createScheduleServer({
     dataFile: options.dataFile,
+    dbFile: options.dbFile,
+    authEnabled: options.authEnabled,
     webDir: options.webDir,
   });
 
@@ -29,7 +38,12 @@ export function startScheduleServer(
     }
     console.log(`OpenAPI 3.1 spec: ${baseUrl}/openapi.json`);
     console.log(`API docs:         ${baseUrl}/docs`);
-    console.log(`Data file:        ${service.store.filePath}`);
+    if (authEnabled && sqliteStore) {
+      console.log(`Auth mode:        enabled (SQLite)`);
+      console.log(`SQLite database:  ${sqliteStore.dbPath}`);
+    } else {
+      console.log(`Data file:        ${service.store.filePath}`);
+    }
   });
 }
 

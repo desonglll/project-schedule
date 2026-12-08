@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { AuthModal } from '@/components/AuthModal';
 import { FilterBar, type FilterCounts } from '@/components/FilterBar';
 import { ScheduleHeader } from '@/components/ScheduleHeader';
 import { ShortcutHelpModal } from '@/components/ShortcutHelpModal';
@@ -9,6 +10,7 @@ import { partitionScheduleTasks } from '@/domain/scheduleSort';
 import { isTaskCompleted, type ScheduleTask } from '@/domain/task';
 import { useTaskKeyboardNav } from '@/hooks/useTaskKeyboardNav';
 import { useAppearanceStore } from '@/store/useAppearanceStore';
+import { useAuthStore } from '@/store/useAuthStore';
 import { useTaskStore } from '@/store/useTaskStore';
 
 export function App() {
@@ -48,6 +50,14 @@ export function App() {
   const dismissToast = useTaskStore((state) => state.dismissToast);
   const showNotice = useTaskStore((state) => state.showNotice);
   const syncSystemPreference = useAppearanceStore((state) => state.syncSystemPreference);
+  const authBackendUrl = useAuthStore((state) => state.backendUrl);
+  const authRequired = useAuthStore((state) => state.authRequired);
+  const authenticated = useAuthStore((state) => state.authenticated);
+  const authUser = useAuthStore((state) => state.user);
+  const authModalOpen = useAuthStore((state) => state.modalOpen);
+  const openAuthModal = useAuthStore((state) => state.openModal);
+  const closeAuthModal = useAuthStore((state) => state.closeModal);
+  const refreshAuthStatus = useAuthStore((state) => state.refreshStatus);
 
   const composerInputRef = useRef<HTMLInputElement>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
@@ -59,10 +69,10 @@ export function App() {
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
 
   useEffect(() => {
-    void hydrateFromApi();
+    void refreshAuthStatus().then(() => hydrateFromApi());
     const handleFocus = () => {
       setNow(new Date());
-      void hydrateFromApi();
+      void refreshAuthStatus().then(() => hydrateFromApi());
     };
     const timer = window.setInterval(() => setNow(new Date()), 30_000);
     const mediaQuery = window.matchMedia('(prefers-color-scheme: dark)');
@@ -74,7 +84,7 @@ export function App() {
       window.removeEventListener('focus', handleFocus);
       mediaQuery.removeEventListener('change', handleSchemeChange);
     };
-  }, [hydrateFromApi, syncSystemPreference]);
+  }, [hydrateFromApi, refreshAuthStatus, syncSystemPreference]);
 
   const filterCounts = useMemo<FilterCounts>(() => {
     let done = 0;
@@ -182,6 +192,13 @@ export function App() {
           onImportMarkdown={importTasksMarkdown}
           onResetStarter={resetToStarterTasks}
           onOpenShortcuts={() => setShortcutsOpen(true)}
+          onOpenAuth={openAuthModal}
+          authSummary={{
+            showHeaderButton: authRequired || Boolean(authBackendUrl),
+            authenticated,
+            authRequired,
+            username: authUser?.username ?? null,
+          }}
           onNotify={showNotice}
         />
 
@@ -224,6 +241,14 @@ export function App() {
 
       <ToastBar toast={toast} onUndo={undoLastAction} onDismiss={dismissToast} />
       {shortcutsOpen && <ShortcutHelpModal onClose={() => setShortcutsOpen(false)} />}
+      {authModalOpen && (
+        <AuthModal
+          onSynced={hydrateFromApi}
+          onSignedOut={() => useTaskStore.setState({ syncMode: 'local', dirtySinceApiSync: false })}
+          onNotify={showNotice}
+          onClose={closeAuthModal}
+        />
+      )}
     </div>
   );
 }

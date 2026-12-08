@@ -39,8 +39,9 @@ Usage:
 
 Global options:
   --json                 Output structured JSON (recommended for scripts & AI agents)
-  --data <path>          Use a custom local data file (default: ~/.project-schedule/schedule.json or SCHEDULE_DATA_FILE)
-  --api <url>            Execute against a remote/local HTTP API (e.g. http://127.0.0.1:3456 or SCHEDULE_API_URL)
+  --url, -u <url>        Connect to a remote/local backend API (alias: --api; env: SCHEDULE_URL / SCHEDULE_API_URL)
+  --token <token>        Bearer token override for remote backend (env: SCHEDULE_TOKEN)
+  --data <path>          Use a custom local data file (overrides default remote; default: ~/.project-schedule/schedule.json)
   -v, --version          Print version
   -h, --help             Show this help message
 
@@ -65,13 +66,20 @@ Commands:
   export md [--out <p>]  Export Markdown (copies attachments into attachments/ when --out is set)
   import md <file>       Import tasks from a Markdown file (appends by default; --replace overwrites)
   openapi                Print or export OpenAPI 3.1.0 JSON (optional --out <path>)
-  serve                  Start the local Web UI & REST API server (--port 3456 --host 127.0.0.1)
+  login                  Log in to a remote backend and save token (--url <url> [--username <u>] [--password <p>] [--default])
+  register               Create an account on a remote backend and save token (--url <url> [--username <u>] [--password <p>] [--default])
+  logout                 Revoke & remove saved session (--url <url>)
+  whoami                 Show current remote backend & authenticated user
+  remote [use|clear]     List saved backends, set default remote (remote use <url>), or revert to local (remote clear)
+  serve                  Start the local Web UI & REST API server (--port 3456 --host 127.0.0.1 [--auth] [--db <sqlite>])
                          Daemon: sch serve --daemon [--open] | sch serve status | stop | restart | logs
   update [vX.Y.Z]        Check for and install sch updates (--check / --force / --out <path>)
 
 Examples:
   sch add "Review PR #42"
   sch add "Finish payment webhook integration" --deadline +2h --jump --json
+  sch list --url https://todo.sd-machine.online --json
+  sch login --url https://todo.sd-machine.online --default
   sch list --filter active --json
   sch status starter-2 in_progress --json
   sch jump starter-3 --json

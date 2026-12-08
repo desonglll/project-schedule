@@ -74,10 +74,16 @@ function resolveTaskOrThrow(tasks: readonly ScheduleTask[], idOrPrefix: string):
   throw new ServiceError('TASK_NOT_FOUND', `Task not found: ${key}`, 404);
 }
 
-export class ScheduleService {
-  readonly store: FileTaskStore;
+export interface TaskStore {
+  readonly filePath: string;
+  readTasks(): Promise<ScheduleTask[]>;
+  writeTasks(tasks: readonly ScheduleTask[]): Promise<ScheduleTask[]>;
+}
 
-  constructor(store: FileTaskStore = new FileTaskStore()) {
+export class ScheduleService {
+  readonly store: TaskStore;
+
+  constructor(store: TaskStore = new FileTaskStore()) {
     this.store = store;
   }
 

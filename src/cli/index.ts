@@ -13,6 +13,8 @@ import { FileTaskStore, inspectDataFileLocation } from '../server/fileStore.ts';
 import { startScheduleServer } from '../server/index.ts';
 import { buildOpenApiSpec } from '../server/openapi.ts';
 import { ScheduleService, type ScheduleStats, ServiceError } from '../server/service.ts';
+import { handleAuthCliCommand, callRemoteApi as rawCallRemoteApi } from './authCommands.ts';
+import { resolveRemoteConnection } from './authStore.ts';
 import {
   getDaemonLogFilePath,
   getServerDaemonStatus,
@@ -28,28 +30,9 @@ interface CliRuntime {
   json: boolean;
   dataFile?: string;
   apiUrl?: string;
+  token?: string;
   stdout: (text: string) => void;
   stderr: (text: string) => void;
-}
-
-async function callRemoteApi<T>(apiUrl: string, endpoint: string, init?: RequestInit): Promise<T> {
-  const base = apiUrl.replace(/\/+$/, '');
-  const response = await fetch(`${base}${endpoint}`, {
-    ...init,
-    headers: {
-      'Content-Type': 'application/json',
-      ...(init?.headers ?? {}),
-    },
-  });
-  const payload = (await response.json()) as { error?: { code?: string; message?: string } } & T;
-  if (!response.ok) {
-    throw new ServiceError(
-      payload.error?.code ?? 'API_ERROR',
-      payload.error?.message ?? `HTTP ${response.status}`,
-      response.status,
-    );
-  }
-  return payload;
 }
 
 function requireArg(value: string | undefined, label: string): string {
@@ -81,7 +64,14 @@ export async function runCli(
         repo: { type: 'string' },
         json: { type: 'boolean' },
         data: { type: 'string' },
+        url: { type: 'string', short: 'u' },
         api: { type: 'string' },
+        token: { type: 'string' },
+        username: { type: 'string' },
+        password: { type: 'string' },
+        default: { type: 'boolean' },
+        auth: { type: 'boolean' },
+        db: { type: 'string' },
         filter: { type: 'string' },
         status: { type: 'string' },
         queued: { type: 'boolean' },
@@ -123,16 +113,34 @@ export async function runCli(
     return 0;
   }
 
+  const dataFlag = typeof values.data === 'string' ? values.data : undefined;
+  let remoteConn: ReturnType<typeof resolveRemoteConnection> = {};
+  try {
+    remoteConn = resolveRemoteConnection({
+      urlFlag: typeof values.url === 'string' ? values.url : undefined,
+      apiFlag: typeof values.api === 'string' ? values.api : undefined,
+      tokenFlag: typeof values.token === 'string' ? values.token : undefined,
+      dataFlag,
+    });
+  } catch (error) {
+    const code = error instanceof ServiceError ? error.code : 'VALIDATION_ERROR';
+    const message = error instanceof Error ? error.message : 'Invalid remote URL';
+    stderr(
+      values.json ? JSON.stringify({ error: { code, message } }) : `Error [${code}]: ${message}`,
+    );
+    return 1;
+  }
+
   const runtime: CliRuntime = {
     json: Boolean(values.json),
-    dataFile: typeof values.data === 'string' ? values.data : undefined,
-    apiUrl:
-      typeof values.api === 'string'
-        ? values.api
-        : process.env.SCHEDULE_API_URL?.trim() || undefined,
+    dataFile: dataFlag,
+    apiUrl: remoteConn.apiUrl,
+    token: remoteConn.token,
     stdout,
     stderr,
   };
+  const callRemoteApi = <T>(apiUrl: string, endpoint: string, init?: RequestInit) =>
+    rawCallRemoteApi<T>(apiUrl, endpoint, init, runtime.token);
 
   if (command === 'serve') {
     const sub = positionals[1]?.toLowerCase();
@@ -230,6 +238,8 @@ export async function runCli(
       port,
       host,
       dataFile: runtime.dataFile,
+      dbFile: typeof values.db === 'string' ? values.db : undefined,
+      authEnabled: Boolean(values.auth),
       webDir,
     });
     if (shouldOpen) {
@@ -257,12 +267,26 @@ export async function runCli(
     return 0;
   }
 
-  const service = new ScheduleService(new FileTaskStore(runtime.dataFile));
+  const localStore = new FileTaskStore(runtime.dataFile);
+  const service = new ScheduleService(localStore);
   const emit = (data: unknown, text: string) => {
     runtime.stdout(runtime.json ? JSON.stringify(data, null, 2) : text);
   };
 
   try {
+    if (
+      await handleAuthCliCommand({
+        command,
+        positionals,
+        values: values as Record<string, string | boolean | undefined>,
+        apiUrl: runtime.apiUrl,
+        token: runtime.token,
+        emit,
+      })
+    ) {
+      return 0;
+    }
+
     switch (command) {
       case 'list': {
         const filter =
@@ -692,7 +716,7 @@ export async function runCli(
         if (bundle.attachments.length > 0) {
           const attOutDir = path.join(outDir, 'attachments');
           await mkdir(attOutDir, { recursive: true });
-          const sourceAttDir = service.store.getAttachmentsDir();
+          const sourceAttDir = localStore.getAttachmentsDir();
           for (const item of bundle.attachments) {
             const destPath = path.join(attOutDir, item.fileName);
             if (item.attachment.storageFileName) {

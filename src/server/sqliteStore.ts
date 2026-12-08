@@ -1,0 +1,414 @@
+import { createHash, randomBytes, randomUUID, scryptSync, timingSafeEqual } from 'node:crypto';
+import { mkdirSync } from 'node:fs';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import path from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
+import { normalizeQueueOrders } from '../domain/scheduleSort.ts';
+import {
+  type ActiveTaskStatus,
+  createTaskId,
+  type ScheduleTask,
+  sanitizeAttachmentFileName,
+  type TaskAttachment,
+  type TaskStatus,
+  type TaskSubtask,
+} from '../domain/task.ts';
+import { expandUserPath, getDefaultDataDir } from './fileStore.ts';
+import { ServiceError, type TaskStore } from './service.ts';
+
+export const STANDARD_DB_FILE_NAME = 'schedule.db';
+const SESSION_TTL_MS = 90 * 24 * 60 * 60 * 1000;
+const USERNAME_PATTERN = /^[a-zA-Z0-9._@+-]{2,64}$/;
+
+export interface AuthUser {
+  id: string;
+  username: string;
+  createdAt: string;
+}
+
+export interface AuthSessionResult {
+  user: AuthUser;
+  token: string;
+  expiresAt: string;
+}
+
+export interface UserTaskStore extends TaskStore {
+  readonly userId: string;
+  readonly filePath: string;
+  countTasks(): number;
+  saveAttachment(input: { name: string; mimeType: string; bytes: Buffer }): Promise<TaskAttachment>;
+  readAttachmentBytes(fileName: string): Promise<Buffer | null>;
+}
+
+interface RawTaskRow {
+  id: string;
+  title: string;
+  deadline: string;
+  status: string;
+  previous_active_status: string;
+  queue_order: number | null;
+  details: string | null;
+  subtasks_json: string | null;
+  attachments_json: string | null;
+  created_at: string;
+  updated_at: string;
+  completed_at: string | null;
+}
+
+export function getDefaultDbFilePath(): string {
+  const fromEnv = process.env.SCHEDULE_DB_FILE?.trim();
+  if (fromEnv) {
+    return expandUserPath(fromEnv);
+  }
+  return path.join(getDefaultDataDir(), STANDARD_DB_FILE_NAME);
+}
+
+function hashPassword(password: string): string {
+  const salt = randomBytes(16).toString('hex');
+  const derived = scryptSync(password, salt, 64).toString('hex');
+  return `scrypt$${salt}$${derived}`;
+}
+
+function verifyPassword(password: string, storedHash: string): boolean {
+  const parts = storedHash.split('$');
+  if (parts.length !== 3 || parts[0] !== 'scrypt') {
+    return false;
+  }
+  const salt = parts[1];
+  const expectedHex = parts[2];
+  if (!salt || !expectedHex) {
+    return false;
+  }
+  const expected = Buffer.from(expectedHex, 'hex');
+  const actual = scryptSync(password, salt, 64);
+  if (expected.length !== actual.length) {
+    return false;
+  }
+  return timingSafeEqual(expected, actual);
+}
+
+function hashToken(token: string): string {
+  return createHash('sha256').update(token).digest('hex');
+}
+
+function generateSessionToken(): string {
+  return `sch_tok_${randomBytes(32).toString('base64url')}`;
+}
+
+function parseJsonColumn<T>(raw: string | null): T | undefined {
+  if (!raw) {
+    return undefined;
+  }
+  try {
+    return JSON.parse(raw) as T;
+  } catch {
+    return undefined;
+  }
+}
+
+function rowToScheduleTask(row: RawTaskRow): ScheduleTask {
+  const subtasks = parseJsonColumn<TaskSubtask[]>(row.subtasks_json);
+  const attachments = parseJsonColumn<TaskAttachment[]>(row.attachments_json);
+  return {
+    id: row.id,
+    title: row.title,
+    deadline: row.deadline,
+    status: row.status as TaskStatus,
+    previousActiveStatus: row.previous_active_status as ActiveTaskStatus,
+    queueOrder: row.queue_order,
+    ...(row.details ? { details: row.details } : {}),
+    ...(subtasks && subtasks.length > 0 ? { subtasks } : {}),
+    ...(attachments && attachments.length > 0 ? { attachments } : {}),
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+    completedAt: row.completed_at,
+  };
+}
+
+export class SqliteScheduleStore {
+  readonly dbPath: string;
+  private readonly db: DatabaseSync;
+
+  constructor(dbPath?: string) {
+    this.dbPath = dbPath?.trim() ? expandUserPath(dbPath) : getDefaultDbFilePath();
+    mkdirSync(path.dirname(this.dbPath), { recursive: true });
+    this.db = new DatabaseSync(this.dbPath);
+    this.db.exec(`
+      PRAGMA journal_mode = WAL;
+      PRAGMA foreign_keys = ON;
+      PRAGMA busy_timeout = 5000;
+
+      CREATE TABLE IF NOT EXISTS users (
+        id TEXT PRIMARY KEY,
+        username TEXT NOT NULL UNIQUE COLLATE NOCASE,
+        password_hash TEXT NOT NULL,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      );
+
+      CREATE TABLE IF NOT EXISTS sessions (
+        token_hash TEXT PRIMARY KEY,
+        user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        label TEXT,
+        created_at TEXT NOT NULL,
+        expires_at TEXT NOT NULL,
+        last_used_at TEXT NOT NULL
+      );
+
+      CREATE INDEX IF NOT EXISTS idx_sessions_user_id ON sessions(user_id);
+
+      CREATE TABLE IF NOT EXISTS tasks (
+        id TEXT NOT NULL,
+        user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        title TEXT NOT NULL,
+        deadline TEXT NOT NULL,
+        status TEXT NOT NULL,
+        previous_active_status TEXT NOT NULL,
+        queue_order INTEGER,
+        details TEXT,
+        subtasks_json TEXT,
+        attachments_json TEXT,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        completed_at TEXT,
+        PRIMARY KEY (user_id, id)
+      );
+
+      CREATE INDEX IF NOT EXISTS idx_tasks_user_status ON tasks(user_id, status);
+    `);
+  }
+
+  close(): void {
+    this.db.close();
+  }
+
+  registerUser(input: { username: string; password: string; label?: string }): AuthSessionResult {
+    const username = input.username.trim();
+    const password = input.password;
+    if (!USERNAME_PATTERN.test(username)) {
+      throw new ServiceError(
+        'VALIDATION_ERROR',
+        'Username must be 2–64 characters (letters, digits, ., _, -, +, @)',
+        400,
+      );
+    }
+    if (password.length < 6 || password.length > 128) {
+      throw new ServiceError(
+        'VALIDATION_ERROR',
+        'Password must be between 6 and 128 characters',
+        400,
+      );
+    }
+
+    const existing = this.db.prepare('SELECT id FROM users WHERE username = ?').get(username) as
+      | { id: string }
+      | undefined;
+    if (existing) {
+      throw new ServiceError('USERNAME_TAKEN', `Username "${username}" is already registered`, 409);
+    }
+
+    const nowIso = new Date().toISOString();
+    const user: AuthUser = {
+      id: randomUUID(),
+      username,
+      createdAt: nowIso,
+    };
+    const passwordHash = hashPassword(password);
+
+    this.db
+      .prepare(
+        'INSERT INTO users (id, username, password_hash, created_at, updated_at) VALUES (?, ?, ?, ?, ?)',
+      )
+      .run(user.id, user.username, passwordHash, nowIso, nowIso);
+
+    return this.createSession(user, input.label);
+  }
+
+  loginUser(input: { username: string; password: string; label?: string }): AuthSessionResult {
+    const username = input.username.trim();
+    const password = input.password;
+    if (!username || !password) {
+      throw new ServiceError('VALIDATION_ERROR', 'Username and password are required', 400);
+    }
+
+    const row = this.db
+      .prepare('SELECT id, username, password_hash, created_at FROM users WHERE username = ?')
+      .get(username) as
+      | { id: string; username: string; password_hash: string; created_at: string }
+      | undefined;
+
+    if (!row || !verifyPassword(password, row.password_hash)) {
+      throw new ServiceError('INVALID_CREDENTIALS', 'Invalid username or password', 401);
+    }
+
+    return this.createSession(
+      { id: row.id, username: row.username, createdAt: row.created_at },
+      input.label,
+    );
+  }
+
+  authenticateToken(rawToken: string): AuthUser | null {
+    const token = rawToken.trim();
+    if (!token) {
+      return null;
+    }
+    const tokenHash = hashToken(token);
+    const nowIso = new Date().toISOString();
+    const row = this.db
+      .prepare(
+        `SELECT u.id, u.username, u.created_at, s.expires_at
+         FROM sessions s
+         INNER JOIN users u ON u.id = s.user_id
+         WHERE s.token_hash = ?`,
+      )
+      .get(tokenHash) as
+      | { id: string; username: string; created_at: string; expires_at: string }
+      | undefined;
+
+    if (!row) {
+      return null;
+    }
+    if (row.expires_at <= nowIso) {
+      this.db.prepare('DELETE FROM sessions WHERE token_hash = ?').run(tokenHash);
+      return null;
+    }
+
+    this.db
+      .prepare('UPDATE sessions SET last_used_at = ? WHERE token_hash = ?')
+      .run(nowIso, tokenHash);
+
+    return {
+      id: row.id,
+      username: row.username,
+      createdAt: row.created_at,
+    };
+  }
+
+  revokeToken(rawToken: string): boolean {
+    const token = rawToken.trim();
+    if (!token) {
+      return false;
+    }
+    const res = this.db.prepare('DELETE FROM sessions WHERE token_hash = ?').run(hashToken(token));
+    return Number(res.changes) > 0;
+  }
+
+  private createSession(user: AuthUser, label?: string): AuthSessionResult {
+    const nowMs = Date.now();
+    const nowIso = new Date(nowMs).toISOString();
+    const expiresAt = new Date(nowMs + SESSION_TTL_MS).toISOString();
+    const token = generateSessionToken();
+
+    // Prune expired sessions for this user opportunistically
+    this.db
+      .prepare('DELETE FROM sessions WHERE user_id = ? AND expires_at <= ?')
+      .run(user.id, nowIso);
+
+    this.db
+      .prepare(
+        `INSERT INTO sessions (token_hash, user_id, label, created_at, expires_at, last_used_at)
+         VALUES (?, ?, ?, ?, ?, ?)`,
+      )
+      .run(hashToken(token), user.id, label?.trim() || null, nowIso, expiresAt, nowIso);
+
+    return { user, token, expiresAt };
+  }
+
+  readUserTasks(userId: string): ScheduleTask[] {
+    const rows = this.db
+      .prepare(
+        `SELECT id, title, deadline, status, previous_active_status, queue_order,
+                details, subtasks_json, attachments_json, created_at, updated_at, completed_at
+         FROM tasks
+         WHERE user_id = ?`,
+      )
+      .all(userId) as unknown as RawTaskRow[];
+
+    return normalizeQueueOrders(rows.map(rowToScheduleTask));
+  }
+
+  writeUserTasks(userId: string, tasks: readonly ScheduleTask[]): ScheduleTask[] {
+    const normalized = normalizeQueueOrders(tasks);
+    this.db.exec('BEGIN IMMEDIATE');
+    try {
+      this.db.prepare('DELETE FROM tasks WHERE user_id = ?').run(userId);
+      const insert = this.db.prepare(
+        `INSERT INTO tasks (
+          id, user_id, title, deadline, status, previous_active_status, queue_order,
+          details, subtasks_json, attachments_json, created_at, updated_at, completed_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      );
+      for (const task of normalized) {
+        insert.run(
+          task.id,
+          userId,
+          task.title,
+          task.deadline,
+          task.status,
+          task.previousActiveStatus,
+          task.queueOrder,
+          task.details ?? null,
+          task.subtasks && task.subtasks.length > 0 ? JSON.stringify(task.subtasks) : null,
+          task.attachments && task.attachments.length > 0 ? JSON.stringify(task.attachments) : null,
+          task.createdAt,
+          task.updatedAt,
+          task.completedAt,
+        );
+      }
+      this.db.exec('COMMIT');
+      return normalized;
+    } catch (error) {
+      this.db.exec('ROLLBACK');
+      throw error;
+    }
+  }
+
+  countUserTasks(userId: string): number {
+    const row = this.db
+      .prepare('SELECT COUNT(*) AS cnt FROM tasks WHERE user_id = ?')
+      .get(userId) as { cnt: number } | undefined;
+    return Number(row?.cnt ?? 0);
+  }
+
+  private getUserAttachmentsDir(userId: string): string {
+    return path.join(path.dirname(this.dbPath), 'attachments', userId);
+  }
+
+  forUser(userId: string): UserTaskStore {
+    return {
+      userId,
+      filePath: this.dbPath,
+      readTasks: async () => this.readUserTasks(userId),
+      writeTasks: async (tasks) => this.writeUserTasks(userId, tasks),
+      countTasks: () => this.countUserTasks(userId),
+      saveAttachment: async ({ name, mimeType, bytes }) => {
+        const dir = this.getUserAttachmentsDir(userId);
+        await mkdir(dir, { recursive: true });
+        const id = `att-${createTaskId().slice(0, 12)}`;
+        const safeName = sanitizeAttachmentFileName(name);
+        const storageFileName = `${id}-${safeName}`;
+        await writeFile(path.join(dir, storageFileName), bytes);
+        return {
+          id,
+          name: safeName,
+          mimeType: mimeType || 'application/octet-stream',
+          size: bytes.length,
+          url: `/api/v1/attachments/${encodeURIComponent(storageFileName)}`,
+          storageFileName,
+          createdAt: new Date().toISOString(),
+        };
+      },
+      readAttachmentBytes: async (fileName) => {
+        const base = path.basename(fileName);
+        if (!base || base !== fileName || base.includes('..')) {
+          return null;
+        }
+        try {
+          return await readFile(path.join(this.getUserAttachmentsDir(userId), base));
+        } catch {
+          return null;
+        }
+      },
+    };
+  }
+}

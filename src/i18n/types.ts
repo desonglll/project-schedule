@@ -282,6 +282,37 @@ export interface MessageCatalog {
     clearCompletedConfirm: (completedCount: number) => string;
     markdownReplaceWarning: (currentCount: number, importCount: number) => string;
   };
+  auth: {
+    menuItem: string;
+    signInButton: string;
+    modalTitle: string;
+    closeAria: string;
+    tabLogin: string;
+    tabRegister: string;
+    backendLabel: string;
+    backendPlaceholder: string;
+    backendSameOrigin: string;
+    backendApply: string;
+    backendChecking: string;
+    backendConnectedNoAuth: string;
+    backendConnectedAuth: string;
+    backendUnreachable: string;
+    usernameLabel: string;
+    usernamePlaceholder: string;
+    passwordLabel: string;
+    passwordPlaceholder: string;
+    submitLogin: string;
+    submitRegister: string;
+    submitting: string;
+    signedInAs: (username: string) => string;
+    cliTip: string;
+    logout: string;
+    loggedInToast: (username: string) => string;
+    registeredToast: (username: string) => string;
+    loggedOutToast: string;
+    statusSignedOut: string;
+    statusNoAuth: string;
+  };
 }
 
 export function isSupportedLocale(value: unknown): value is Locale {

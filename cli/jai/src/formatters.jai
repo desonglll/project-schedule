@@ -159,7 +159,9 @@ Usage:
 
 Global options:
   --json                 Output structured JSON (recommended for scripts & AI agents)
-  --data <path>          Use a custom local data file (default: ~/.project-schedule/schedule.json or SCHEDULE_DATA_FILE)
+  --url, -u <url>        Connect to a remote/local backend API (alias: --api; env: SCHEDULE_URL / SCHEDULE_API_URL)
+  --token <token>        Bearer token override for remote backend (env: SCHEDULE_TOKEN)
+  --data <path>          Use a custom local data file (overrides default remote; default: ~/.project-schedule/schedule.json)
   -v, --version          Print version
   -h, --help             Show this help message
 
@@ -181,6 +183,11 @@ Commands:
   clear-completed        Remove all completed tasks
   stats                  Show schedule summary statistics
   path [set <p>|reset]   Inspect, set, or reset the data file path (persisted in config.json)
+  login                  Log in to a remote backend and save token (--url <url> [--username <u>] [--password <p>] [--default])
+  register               Create an account on a remote backend and save token (--url <url> [--username <u>] [--password <p>] [--default])
+  logout                 Revoke & remove saved session (--url <url>)
+  whoami                 Show current remote backend & authenticated user
+  remote [use|clear]     List saved backends, set default remote (`remote use <url>`), or revert to local (`remote clear`)
   serve                  Start the local Web UI & REST API server (--port 3456 --host 127.0.0.1 --web <dir>)
                          Daemon: sch --daemon [--open] | sch serve status | stop | restart | logs
   update [vX.Y.Z]        Check for and install sch updates (--check / --force / --out <path>)
@@ -188,6 +195,8 @@ Commands:
 Examples:
   sch add "Review PR #42"
   sch add "Finish payment webhook integration" --deadline +2h --jump --json
+  sch list --url https://todo.sd-machine.online --json
+  sch login --url https://todo.sd-machine.online --default
   sch add "Submit weekly report" --deadline 2026-12-12 --json
   sch list --filter active --json
   sch status starter-2 in_progress --json
