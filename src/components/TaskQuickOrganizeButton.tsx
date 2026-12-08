@@ -10,7 +10,12 @@ import {
   useState,
 } from 'react';
 import { createPortal } from 'react-dom';
-import { getProjectColor, normalizeProjectName, normalizeWorkItemName } from '@/domain/project';
+import {
+  compareNaturalNames,
+  getProjectColor,
+  normalizeProjectName,
+  normalizeWorkItemName,
+} from '@/domain/project';
 import type { ScheduleTask, UpdateTaskPatch } from '@/domain/task';
 import { useI18n } from '@/i18n/useI18n';
 import { useProjectStore } from '@/store/useProjectStore';
@@ -371,7 +376,7 @@ export function QuickOrganizePopoverContent({
       seen.set(draftProjectNorm.toLowerCase(), draftProjectNorm);
     }
     return {
-      projectNames: [...seen.values()].sort((a, b) => a.localeCompare(b)),
+      projectNames: [...seen.values()].sort(compareNaturalNames),
       colorMap: colors,
     };
   }, [draftProjectNorm, savedProjects, tasks]);
@@ -400,7 +405,7 @@ export function QuickOrganizePopoverContent({
     if (draftWorkItemNorm && !seen.has(draftWorkItemNorm.toLowerCase())) {
       seen.set(draftWorkItemNorm.toLowerCase(), draftWorkItemNorm);
     }
-    return [...seen.values()].sort((a, b) => a.localeCompare(b));
+    return [...seen.values()].sort(compareNaturalNames);
   }, [draftProjectNorm, draftWorkItemNorm, savedWorkItems, tasks]);
 
   const handleCreateProject = (event: FormEvent) => {

@@ -3,6 +3,7 @@ import { type FormEvent, useCallback, useEffect, useMemo, useRef, useState } fro
 import { createPortal } from 'react-dom';
 import { formatLocalIsoDate } from '@/domain/deadline';
 import {
+  compareNaturalNames,
   normalizeProjectName,
   normalizeWorkItemName,
   UNASSIGNED_PROJECT_FILTER,
@@ -235,7 +236,7 @@ export function WorkItemGroupList({
       const activeB = b.total - b.done;
       if (activeA === 0 && activeB > 0) return 1;
       if (activeB === 0 && activeA > 0) return -1;
-      return a.name.localeCompare(b.name);
+      return compareNaturalNames(a.name, b.name);
     });
 
     return {

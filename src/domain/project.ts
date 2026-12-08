@@ -29,6 +29,19 @@ export const PROJECT_COLORS: readonly ProjectColorSpec[] = [
 export const UNASSIGNED_PROJECT_FILTER = '__none__';
 export const UNASSIGNED_WORK_ITEM_FILTER = '__none__';
 
+const naturalNameCollator = new Intl.Collator(undefined, {
+  numeric: true,
+  sensitivity: 'base',
+});
+
+/**
+ * Natural human-friendly sorting for project & milestone names so that
+ * `M2` precedes `M10`, `M9` precedes `M10`, `v1.9` precedes `v1.10`, etc.
+ */
+export function compareNaturalNames(a: string, b: string): number {
+  return naturalNameCollator.compare(a, b);
+}
+
 export function normalizeProjectName(value: string | null | undefined): string | undefined {
   if (typeof value !== 'string') {
     return undefined;
@@ -87,7 +100,7 @@ export function summarizeProjects(tasks: readonly ScheduleTask[]): ProjectSummar
     if (b.active !== a.active) {
       return b.active - a.active;
     }
-    return a.name.localeCompare(b.name);
+    return compareNaturalNames(a.name, b.name);
   });
 }
 
@@ -130,6 +143,6 @@ export function summarizeWorkItems(
     if (b.active !== a.active) {
       return b.active - a.active;
     }
-    return a.name.localeCompare(b.name);
+    return compareNaturalNames(a.name, b.name);
   });
 }

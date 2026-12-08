@@ -1,7 +1,7 @@
 import { Check, Layers, Plus, X } from 'lucide-react';
 import { type FormEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { normalizeProjectName, normalizeWorkItemName } from '@/domain/project';
+import { compareNaturalNames, normalizeProjectName, normalizeWorkItemName } from '@/domain/project';
 import { useI18n } from '@/i18n/useI18n';
 import { useProjectStore } from '@/store/useProjectStore';
 import { useTaskStore } from '@/store/useTaskStore';
@@ -80,7 +80,7 @@ export function WorkItemPicker({
         seen.set(key, value);
       }
     }
-    return [...seen.values()].sort((a, b) => a.localeCompare(b));
+    return [...seen.values()].sort(compareNaturalNames);
   }, [project, savedWorkItems, tasks, value]);
 
   useEffect(() => {
