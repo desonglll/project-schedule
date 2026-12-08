@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Project Schedule API",
-    "version": "1.8.0",
+    "version": "1.9.0",
     "description": "项目排期 To Do List REST API。支持精确到时间的截止日期排序、插队优先队列、任务状态流转与统计查询，适合 AI Agent 与自动化脚本调用。"
   },
   "servers": [
@@ -206,6 +206,24 @@
         }
       }
     },
+    "/api/v1/events": {
+      "get": {
+        "operationId": "streamTaskEvents",
+        "summary": "订阅实时变更事件流（Server-Sent Events），任一端修改任务时即时推送",
+        "responses": {
+          "200": {
+            "description": "SSE 事件流（event: connected / tasks_changed）",
+            "content": {
+              "text/event-stream": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/attachments": {
       "post": {
         "operationId": "uploadAttachment",
@@ -285,7 +303,7 @@
             "in": "query",
             "schema": {
               "type": "string",
-              "enum": ["all", "active", "in_progress", "todo", "done"]
+              "enum": ["all", "active", "in_progress", "blocked", "in_review", "todo", "done"]
             }
           },
           {
@@ -293,7 +311,7 @@
             "in": "query",
             "schema": {
               "type": "string",
-              "enum": ["todo", "in_progress", "done"]
+              "enum": ["todo", "in_progress", "blocked", "in_review", "done"]
             }
           },
           {
@@ -379,7 +397,7 @@
                   },
                   "status": {
                     "type": "string",
-                    "enum": ["todo", "in_progress"],
+                    "enum": ["todo", "in_progress", "blocked", "in_review"],
                     "default": "todo"
                   },
                   "project": {
@@ -536,7 +554,7 @@
                   },
                   "status": {
                     "type": "string",
-                    "enum": ["todo", "in_progress", "done"]
+                    "enum": ["todo", "in_progress", "blocked", "in_review", "done"]
                   },
                   "project": {
                     "type": ["string", "null"]
@@ -628,7 +646,15 @@
                 "properties": {
                   "status": {
                     "type": "string",
-                    "enum": ["todo", "in_progress", "done"]
+                    "enum": ["todo", "in_progress", "blocked", "in_review", "done"]
+                  },
+                  "note": {
+                    "type": "string",
+                    "description": "可选状态变更说明（追加到任务详情日志）"
+                  },
+                  "ifUnmodifiedSince": {
+                    "type": "string",
+                    "description": "乐观锁 updatedAt，防止覆盖人工修改（冲突返回 409 CONFLICT_MODIFIED）"
                   }
                 }
               }
@@ -795,12 +821,12 @@
           },
           "status": {
             "type": "string",
-            "enum": ["todo", "in_progress", "done"],
-            "description": "任务状态：待开始 / 进行中 / 已完成"
+            "enum": ["todo", "in_progress", "blocked", "in_review", "done"],
+            "description": "任务状态：待开始 / 进行中 / 阻塞 / 待验收 / 已完成"
           },
           "previousActiveStatus": {
             "type": "string",
-            "enum": ["todo", "in_progress"],
+            "enum": ["todo", "in_progress", "blocked", "in_review"],
             "description": "完成前的活跃状态，取消完成时自动恢复"
           },
           "queueOrder": {
