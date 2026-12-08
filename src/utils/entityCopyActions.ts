@@ -4,6 +4,7 @@ import {
   collectShareTaskBundle,
   formatShareCleanMarkdown,
   formatSharePlainText,
+  formatSharePlainTitles,
   formatShareTitlesOnly,
 } from '@/domain/shareFormat';
 import { findMilestoneSkillConfig } from '@/domain/skill';
@@ -20,21 +21,42 @@ function tCtx() {
   return getMessages(useLocaleStore.getState().locale).contextMenu;
 }
 
-export async function copyTaskTitleAction(task: ScheduleTask): Promise<void> {
+export type TitleCopyMode = 'plain-l1' | 'plain-l12' | 'md-l1' | 'md-l12';
+
+function formatByTitleCopyMode(bundle: ScheduleTask[], mode: TitleCopyMode): string {
+  switch (mode) {
+    case 'plain-l1':
+      return formatSharePlainTitles({ tasks: bundle }, { includeSubtasks: false });
+    case 'plain-l12':
+      return formatSharePlainTitles({ tasks: bundle }, { includeSubtasks: true });
+    case 'md-l1':
+      return formatShareTitlesOnly({ tasks: bundle }, { includeSubtasks: false });
+    case 'md-l12':
+      return formatShareTitlesOnly({ tasks: bundle }, { includeSubtasks: true });
+  }
+}
+
+export async function copyTaskTitleAction(
+  task: ScheduleTask,
+  mode: TitleCopyMode = 'md-l12',
+): Promise<void> {
   const { tasks, showNotice } = useTaskStore.getState();
   const { bundle } = collectShareTaskBundle([task], tasks);
-  const text = formatShareTitlesOnly({ tasks: bundle }, { includeSubtasks: true });
+  const text = formatByTitleCopyMode(bundle, mode);
   const ok = await copyTextToClipboard(text);
   showNotice(ok ? tCtx().copiedTitleToast : tCtx().copyFailedToast, ok ? 'success' : 'warning');
 }
 
-export async function copyMultipleTaskTitlesAction(taskIds: readonly string[]): Promise<void> {
+export async function copyMultipleTaskTitlesAction(
+  taskIds: readonly string[],
+  mode: TitleCopyMode = 'md-l12',
+): Promise<void> {
   const { tasks, showNotice } = useTaskStore.getState();
   const idSet = new Set(taskIds);
   const selected = tasks.filter((t) => idSet.has(t.id));
   if (selected.length === 0) return;
   const { roots, bundle } = collectShareTaskBundle(selected, tasks);
-  const text = formatShareTitlesOnly({ tasks: bundle }, { includeSubtasks: true });
+  const text = formatByTitleCopyMode(bundle, mode);
   const ok = await copyTextToClipboard(text);
   showNotice(
     ok ? tCtx().copiedTitlesToast(roots.length) : tCtx().copyFailedToast,
@@ -45,6 +67,7 @@ export async function copyMultipleTaskTitlesAction(taskIds: readonly string[]): 
 export async function copyMilestoneTitlesAction(
   project: string | undefined,
   workItem: string,
+  mode: TitleCopyMode = 'md-l12',
 ): Promise<void> {
   const { tasks, showNotice } = useTaskStore.getState();
   const normProject = normalizeProjectName(project)?.toLowerCase();
@@ -57,7 +80,7 @@ export async function copyMilestoneTitlesAction(
   });
   if (matching.length === 0) return;
   const { bundle } = collectShareTaskBundle(matching, tasks);
-  const text = formatShareTitlesOnly({ tasks: bundle }, { includeSubtasks: true });
+  const text = formatByTitleCopyMode(bundle, mode);
   const ok = await copyTextToClipboard(text);
   showNotice(
     ok ? tCtx().copiedTitlesToast(matching.length) : tCtx().copyFailedToast,
@@ -65,7 +88,10 @@ export async function copyMilestoneTitlesAction(
   );
 }
 
-export async function copyProjectTitlesAction(project: string): Promise<void> {
+export async function copyProjectTitlesAction(
+  project: string,
+  mode: TitleCopyMode = 'md-l12',
+): Promise<void> {
   const { tasks, showNotice } = useTaskStore.getState();
   const normProject = project.trim().toLowerCase();
   const matching = tasks.filter(
@@ -73,7 +99,7 @@ export async function copyProjectTitlesAction(project: string): Promise<void> {
   );
   if (matching.length === 0) return;
   const { bundle } = collectShareTaskBundle(matching, tasks);
-  const text = formatShareTitlesOnly({ tasks: bundle }, { includeSubtasks: true });
+  const text = formatByTitleCopyMode(bundle, mode);
   const ok = await copyTextToClipboard(text);
   showNotice(
     ok ? tCtx().copiedTitlesToast(matching.length) : tCtx().copyFailedToast,

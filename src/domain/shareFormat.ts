@@ -442,6 +442,38 @@ export function formatShareCleanMarkdown(
 }
 
 /**
+ * Format tasks (and optionally their child subtasks) as pure plain-text title lines
+ * (zero Markdown checkboxes, zero status/deadline metadata).
+ */
+export function formatSharePlainTitles(
+  snapshot: Pick<ShareSnapshotPayload, 'tasks'>,
+  options: { includeSubtasks?: boolean } = {},
+): string {
+  const { includeSubtasks = false } = options;
+  const allTasks = snapshot.tasks;
+  const taskIds = new Set(allTasks.map((t) => t.id));
+  const roots = allTasks.filter((t) => !t.parentId || !taskIds.has(t.parentId));
+  const lines: string[] = [];
+
+  for (const root of roots) {
+    const title = root.title.trim();
+    if (!title) continue;
+    lines.push(title);
+
+    if (includeSubtasks) {
+      const children = getChildTasks(allTasks, root.id);
+      for (const child of children) {
+        const childTitle = child.title.trim();
+        if (!childTitle) continue;
+        lines.push(`  ${childTitle}`);
+      }
+    }
+  }
+
+  return lines.join('\n');
+}
+
+/**
  * Format tasks (and optionally their child subtasks) as clean Markdown checkboxes
  * with titles only (`- [ ] Title` / `- [x] Title`, subtasks indented by 2 spaces).
  */
