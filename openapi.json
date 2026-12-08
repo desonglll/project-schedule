@@ -350,7 +350,7 @@
             "application/json": {
               "schema": {
                 "type": "object",
-                "required": ["title", "deadline"],
+                "required": ["title"],
                 "properties": {
                   "title": {
                     "type": "string",
@@ -358,7 +358,7 @@
                   },
                   "deadline": {
                     "type": "string",
-                    "description": "支持 ISO 8601 时间（2026-12-08T18:00+08:00 / 2026-12-08T18:00）、日期（2026-12-08）或相对时间（+30m / +2h / +3d）",
+                    "description": "可选（不传默认当天 YYYY-MM-DD）；支持 ISO 8601 时间（2026-12-08T18:00+08:00 / 2026-12-08T18:00）、日期（2026-12-08）或相对时间（+30m / +2h / +3d）",
                     "example": "+2h"
                   },
                   "status": {

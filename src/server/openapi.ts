@@ -348,13 +348,13 @@ export function buildOpenApiSpec(serverUrl: string = 'http://127.0.0.1:3456') {
               'application/json': {
                 schema: {
                   type: 'object',
-                  required: ['title', 'deadline'],
+                  required: ['title'],
                   properties: {
                     title: { type: 'string', minLength: 1 },
                     deadline: {
                       type: 'string',
                       description:
-                        '支持 ISO 8601 时间（2026-12-08T18:00+08:00 / 2026-12-08T18:00）、日期（2026-12-08）或相对时间（+30m / +2h / +3d）',
+                        '可选（不传默认当天 YYYY-MM-DD）；支持 ISO 8601 时间（2026-12-08T18:00+08:00 / 2026-12-08T18:00）、日期（2026-12-08）或相对时间（+30m / +2h / +3d）',
                       example: '+2h',
                     },
                     status: { type: 'string', enum: ['todo', 'in_progress'], default: 'todo' },

@@ -658,16 +658,26 @@ handle_http_request :: (client: Socket.Socket, rt: *Server_Runtime, req: Http_Re
                 return;
             }
             raw_title, ok_t := json_get_string(root, "title");
-            raw_dl, ok_d := json_get_string(root, "deadline");
             title := trim(raw_title);
-            if !ok_t || title.count == 0 || !ok_d || trim(raw_dl).count == 0 {
-                http_send_error(client, 400, "VALIDATION_ERROR", "title and deadline are required");
+            if !ok_t || title.count == 0 {
+                http_send_error(client, 400, "VALIDATION_ERROR", "title is required");
                 return;
             }
-            norm_dl, dl_ok := normalize_deadline_input(raw_dl, now_ms, tz_offset_min);
-            if !dl_ok {
-                http_send_error(client, 400, "VALIDATION_ERROR", "Invalid deadline format");
-                return;
+            norm_dl: string;
+            dl_val := json_get(root, "deadline");
+            if dl_val && dl_val.kind != .NULL {
+                if dl_val.kind != .STRING || trim(dl_val.string_value).count == 0 {
+                    http_send_error(client, 400, "VALIDATION_ERROR", "Invalid deadline format");
+                    return;
+                }
+                dl_ok: bool;
+                norm_dl, dl_ok = normalize_deadline_input(dl_val.string_value, now_ms, tz_offset_min);
+                if !dl_ok {
+                    http_send_error(client, 400, "VALIDATION_ERROR", "Invalid deadline format");
+                    return;
+                }
+            } else {
+                norm_dl = format_local_iso_date_from_ms(now_ms, tz_offset_min);
             }
             active_status := Task_Status.TODO;
             st_str, st_has := json_get_string(root, "status");

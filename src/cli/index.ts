@@ -1,6 +1,7 @@
 import { copyFile, mkdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
+import { formatLocalIsoDate } from '../domain/deadline.ts';
 import {
   buildMarkdownExportBundle,
   parseScheduleFromMarkdown,
@@ -296,10 +297,8 @@ export async function runCli(
           positionals.slice(1).join(' ') || (typeof values.title === 'string' ? values.title : ''),
           'title',
         );
-        const deadline = requireArg(
-          typeof values.deadline === 'string' ? values.deadline : undefined,
-          '--deadline',
-        );
+        const deadline =
+          typeof values.deadline === 'string' ? values.deadline : formatLocalIsoDate();
         const status =
           typeof values.status === 'string' ? (values.status as 'todo' | 'in_progress') : undefined;
         const jumpToFront = Boolean(values.jump);

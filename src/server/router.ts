@@ -30,7 +30,7 @@ function expectRecord(input: unknown): Record<string, unknown> {
 
 function parseCreateTaskBody(input: unknown): {
   title: string;
-  deadline: string;
+  deadline?: string;
   status?: ActiveTaskStatus;
   jumpToFront?: boolean;
   details?: string;
@@ -41,7 +41,7 @@ function parseCreateTaskBody(input: unknown): {
   if (typeof obj.title !== 'string' || !obj.title.trim()) {
     throw new ServiceError('VALIDATION_ERROR', '标题不能为空', 400);
   }
-  if (typeof obj.deadline !== 'string' || !obj.deadline.trim()) {
+  if (obj.deadline !== undefined && (typeof obj.deadline !== 'string' || !obj.deadline.trim())) {
     throw new ServiceError('VALIDATION_ERROR', '截止时间不能为空', 400);
   }
   if (obj.status !== undefined && !isActiveTaskStatus(obj.status)) {

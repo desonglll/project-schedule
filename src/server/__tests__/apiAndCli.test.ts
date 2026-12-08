@@ -173,6 +173,15 @@ describe('REST API, OpenAPI 3.1, and CLI integration', () => {
     expect(pathBefore.exists).toBe(false);
     expect(pathBefore.taskCount).toBe(0);
 
+    const quickAddCode = await runCli(['add', 'Quick CLI task', '--data', dataFile, '--json'], io);
+    expect(quickAddCode).toBe(0);
+    const quickAdded = JSON.parse(out.pop() ?? '{}') as {
+      task: { title: string; deadline: string; queueOrder: number | null };
+    };
+    expect(quickAdded.task.title).toBe('Quick CLI task');
+    expect(quickAdded.task.deadline).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+    expect(quickAdded.task.queueOrder).toBeNull();
+
     const addCode = await runCli(
       ['add', 'CLI 创建的任务', '--deadline', '+3h', '--jump', '--data', dataFile, '--json'],
       io,

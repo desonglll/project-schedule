@@ -59,7 +59,7 @@ export interface ScheduleTask {
 
 export interface CreateTaskInput {
   title: string;
-  deadline: string;
+  deadline?: string;
   status?: ActiveTaskStatus;
   jumpToFront?: boolean;
   details?: string;
@@ -180,7 +180,10 @@ export function createScheduleTask(
   if (!title) {
     throw new Error('Task title cannot be empty');
   }
-  const normalizedDeadline = normalizeDeadlineInput(input.deadline, nowDate);
+  const normalizedDeadline =
+    input.deadline !== undefined
+      ? normalizeDeadlineInput(input.deadline, nowDate)
+      : formatLocalIsoDate(nowDate);
   const activeStatus: ActiveTaskStatus = input.status ?? 'todo';
 
   const details = normalizeDetails(input.details);

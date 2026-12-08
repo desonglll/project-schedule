@@ -41,6 +41,7 @@ Cli_Options :: struct {
     filter:         string;
     status:         string;
     query:          string;
+    has_deadline:   bool;
     deadline:       string;
     title:          string;
     target_version: string;
@@ -95,7 +96,9 @@ parse_cli_args :: (raw_args: [] string) -> Cli_Options {
         } else if arg == "--q" && i + 1 < raw_args.count {
             i += 1; opts.query = raw_args[i];
         } else if (arg == "-d" || arg == "--deadline") && i + 1 < raw_args.count {
-            i += 1; opts.deadline = raw_args[i];
+            i += 1;
+            opts.has_deadline = true;
+            opts.deadline = raw_args[i];
         } else if (arg == "-t" || arg == "--title") && i + 1 < raw_args.count {
             i += 1; opts.title = raw_args[i];
         } else if (arg == "-p" || arg == "--position") && i + 1 < raw_args.count {
@@ -365,10 +368,16 @@ main :: () {
             title = trim(builder_to_string(*sb));
         }
         if title.count == 0 emit_error_and_exit("MISSING_ARGUMENT", "Missing required argument: title", opts.json);
-        if trim(opts.deadline).count == 0 emit_error_and_exit("MISSING_ARGUMENT", "Missing required option: --deadline", opts.json);
 
-        norm_dl, dl_ok := normalize_deadline_input(opts.deadline, now_ms, tz_offset_min);
-        if !dl_ok emit_error_and_exit("VALIDATION_ERROR", "Invalid deadline format", opts.json);
+        norm_dl: string;
+        if opts.has_deadline {
+            if trim(opts.deadline).count == 0 emit_error_and_exit("VALIDATION_ERROR", "Deadline cannot be empty", opts.json);
+            dl_ok: bool;
+            norm_dl, dl_ok = normalize_deadline_input(opts.deadline, now_ms, tz_offset_min);
+            if !dl_ok emit_error_and_exit("VALIDATION_ERROR", "Invalid deadline format", opts.json);
+        } else {
+            norm_dl = format_local_iso_date_from_ms(now_ms, tz_offset_min);
+        }
 
         active_status := Task_Status.TODO;
         if opts.status.count > 0 {

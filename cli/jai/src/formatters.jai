@@ -167,7 +167,7 @@ Commands:
   list                   List tasks (sorted by priority queue first, then earliest deadline)
                          Options: --filter all|active|in_progress|todo|done  --status <status>  --queued  --q <query>
   add <title>            Create a task
-                         Options: --deadline <YYYY-MM-DD|iso|+2h|+30m|+3d> (required)  --status todo|in_progress  --jump
+                         Options: --deadline <YYYY-MM-DD|iso|+2h|+30m|+3d> (optional, default: today)  --status todo|in_progress  --jump
   get <id>               Show a single task (supports unique ID prefix)
   edit <id>              Update a task (--title <text>  --deadline <when>  --status <status>)
   status <id> <status>   Set task status (todo | in_progress | done)
@@ -186,6 +186,7 @@ Commands:
   update [vX.Y.Z]        Check for and install sch updates (--check / --force / --out <path>)
 
 Examples:
+  sch add "Review PR #42"
   sch add "Finish payment webhook integration" --deadline +2h --jump --json
   sch add "Submit weekly report" --deadline 2026-12-12 --json
   sch list --filter active --json

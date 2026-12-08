@@ -52,7 +52,11 @@ try {
   assert.equal(pathBefore.exists, false);
   assert.equal(pathBefore.taskCount, 0);
 
-  // 2. Add tasks (date-only, timed, jumped)
+  // 2. Add tasks (default deadline = today, date-only, timed, jumped)
+  const tDefault = runJson(['add', 'Quick task without deadline']);
+  assert.match(tDefault.task.deadline, /^\d{4}-\d{2}-\d{2}$/);
+  assert.equal(tDefault.task.queueOrder, null);
+
   const tLate = runJson(['add', '远期规划任务', '--deadline', '2026-12-28']);
   assert.equal(tLate.task.deadline, '2026-12-28');
   assert.equal(tLate.task.queueOrder, null);
