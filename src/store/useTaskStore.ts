@@ -104,6 +104,7 @@ interface TaskStoreState {
   unlinkLocalFile: () => void;
   addTask: (input: CreateTaskInput) => void;
   updateTask: (taskId: string, patch: UpdateTaskPatch) => void;
+  bulkUpdateTasks: (taskIds: readonly string[], patch: UpdateTaskPatch, notice?: string) => number;
   deleteTask: (taskId: string) => void;
   toggleComplete: (taskId: string) => void;
   setTaskStatus: (taskId: string, status: TaskStatus) => void;
@@ -491,6 +492,31 @@ export const useTaskStore = create<TaskStoreState>((set, get) => ({
       highlightSeq: deadlineChanged ? state.highlightSeq + 1 : state.highlightSeq,
       toast: deadlineChanged ? makeToast(tToast().deadlineUpdated) : state.toast,
     }));
+  },
+
+  bulkUpdateTasks: (taskIds, patch, notice) => {
+    const idSet = new Set(taskIds);
+    if (idSet.size === 0) return 0;
+    const prevTasks = get().tasks;
+    const nowIso = new Date().toISOString();
+    let updatedCount = 0;
+    const nextTasks = prevTasks.map((task) => {
+      if (!idSet.has(task.id)) return task;
+      const next = applyTaskPatch(task, patch, nowIso);
+      if (next !== task) {
+        updatedCount += 1;
+      }
+      return next;
+    });
+    if (updatedCount === 0) return 0;
+    const lastSavedAt = persistAndStamp(nextTasks, get().filter);
+    set({
+      tasks: nextTasks,
+      lastSavedAt,
+      undoSnapshot: prevTasks,
+      toast: notice ? makeToast(notice, { tone: 'success', canUndo: true }) : null,
+    });
+    return updatedCount;
   },
 
   deleteTask: (taskId) => {

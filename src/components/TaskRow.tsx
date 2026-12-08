@@ -39,12 +39,15 @@ export interface TaskRowProps {
   queuedCount?: number;
   dragMode?: 'none' | 'sortable' | 'draggable';
   hideWorkItemBadge?: boolean;
+  multiSelectMode?: boolean;
+  isMultiSelected?: boolean;
   isHighlighted?: boolean;
   highlightSeq?: number;
   isSelected?: boolean;
   isExpanded?: boolean;
   renameRequestSeq?: number;
   onSelect: () => void;
+  onToggleMultiSelect?: (taskId: string, shiftKey: boolean) => void;
   onToggleExpand: () => void;
   onToggleComplete: (taskId: string) => void;
   onSetStatus: (taskId: string, status: TaskStatus) => void;
@@ -65,7 +68,7 @@ interface DragBindings {
 
 export const TaskRow = memo(function TaskRow(props: TaskRowProps) {
   const completed = isTaskCompleted(props.task);
-  if (completed || props.dragMode === 'none' || !props.dragMode) {
+  if (completed || props.multiSelectMode || props.dragMode === 'none' || !props.dragMode) {
     return <TaskRowBody {...props} />;
   }
   if (props.dragMode === 'sortable') {
@@ -123,6 +126,8 @@ function TaskRowBody({
   queuedIndex = -1,
   queuedCount = 0,
   hideWorkItemBadge = false,
+  multiSelectMode = false,
+  isMultiSelected = false,
   isHighlighted = false,
   highlightSeq = 0,
   isSelected = false,
@@ -130,6 +135,7 @@ function TaskRowBody({
   renameRequestSeq,
   drag,
   onSelect,
+  onToggleMultiSelect,
   onToggleExpand,
   onToggleComplete,
   onSetStatus,
@@ -219,19 +225,37 @@ function TaskRowBody({
       ref={setCombinedRef}
       style={drag?.style}
       data-selected={isSelected ? 'true' : undefined}
-      onMouseDown={() => {
-        if (!isSelected) {
+      onMouseDown={(event) => {
+        if (!multiSelectMode && !isSelected) {
           onSelect();
+        }
+        if (event.button !== 0 || !onToggleMultiSelect) return;
+        const targetEl = event.target as HTMLElement | null;
+        if (multiSelectMode) {
+          if (event.shiftKey) event.preventDefault();
+          if (!targetEl?.closest('button, input, a, label')) {
+            onToggleMultiSelect(task.id, event.shiftKey);
+          }
+        } else if (event.metaKey || event.ctrlKey || event.shiftKey) {
+          if (event.shiftKey) event.preventDefault();
+          if (!targetEl?.closest('input, textarea')) {
+            event.preventDefault();
+            onToggleMultiSelect(task.id, event.shiftKey);
+          }
         }
       }}
       className={`group relative flex flex-col px-3.5 py-3 transition-colors md:pl-5 md:pr-4 ${
+        multiSelectMode ? 'cursor-pointer select-none' : ''
+      } ${
         isDragging
           ? 'bg-surface-subtle/90 opacity-30'
-          : isExpanded
-            ? 'bg-surface-subtle/45'
-            : isSelected
-              ? 'bg-surface-hover/55'
-              : 'hover:bg-surface-hover/55'
+          : isMultiSelected
+            ? 'bg-progress-bg/45'
+            : isExpanded
+              ? 'bg-surface-subtle/45'
+              : isSelected
+                ? 'bg-surface-hover/55'
+                : 'hover:bg-surface-hover/55'
       }`}
     >
       {isHighlighted && (
@@ -242,7 +266,12 @@ function TaskRowBody({
         />
       )}
 
-      {showProgressBar ? (
+      {isMultiSelected ? (
+        <span
+          aria-hidden="true"
+          className="pointer-events-none absolute left-0 top-[15px] h-5 w-[3px] rounded-r-full bg-accent"
+        />
+      ) : showProgressBar ? (
         <span
           aria-hidden="true"
           className="pointer-events-none absolute left-0 top-[15px] h-5 w-[2.5px] rounded-r-full bg-progress-fg/85"
@@ -256,14 +285,14 @@ function TaskRowBody({
         )
       )}
 
-      {drag && (
+      {drag && !multiSelectMode && (
         <button
           type="button"
           {...drag.attributes}
           {...drag.listeners}
           aria-label={t.row.dragAria}
           title={t.row.dragTitle}
-          className="hidden cursor-grab touch-none rounded p-0.5 text-ink-muted opacity-0 transition-opacity hover:text-ink-primary focus:opacity-100 group-hover:opacity-60 active:cursor-grabbing md:absolute md:left-0.5 md:top-[17px] md:inline-flex"
+          className="hidden cursor-grab touch-none rounded p-0.5 text-ink-muted opacity-0 transition-opacity hover:text-ink-primary focus:opacity-100 group-hover:opacity-60 active:cursor-grabbing md:absolute md:left-1 md:top-[17px] md:inline-flex"
         >
           <GripVertical className="h-3 w-3" />
         </button>
@@ -284,39 +313,68 @@ function TaskRowBody({
             </button>
           )}
 
-          <label className="relative -m-1 mt-0.5 inline-flex shrink-0 cursor-pointer items-center justify-center p-1 md:m-0 md:p-0">
-            <input
-              type="checkbox"
-              checked={completed}
-              onChange={() => onToggleComplete(task.id)}
-              aria-label={
-                completed ? t.row.markUndoneAria(task.title) : t.row.markDoneAria(task.title)
-              }
-              className="peer sr-only"
-            />
-            <span
-              className={`flex h-[19px] w-[19px] items-center justify-center rounded-[var(--radius-checkbox)] border transition-all duration-150 peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-progress-fg active:scale-90 sm:h-[18px] sm:w-[18px] ${
-                completed
-                  ? 'animate-check-pop border-done-fg bg-done-fg text-white'
-                  : inProgress
-                    ? 'border-progress-fg/75 bg-progress-bg/50 hover:border-progress-fg'
-                    : 'border-line-strong bg-surface hover:border-ink-secondary'
+          {multiSelectMode ? (
+            <button
+              type="button"
+              aria-pressed={isMultiSelected}
+              aria-label={task.title}
+              onClick={(event) => {
+                event.stopPropagation();
+                onToggleMultiSelect?.(task.id, event.shiftKey);
+              }}
+              className={`mt-0.5 flex h-[19px] w-[19px] shrink-0 items-center justify-center rounded-[5px] border transition-all duration-150 md:mt-0 sm:h-[18px] sm:w-[18px] ${
+                isMultiSelected
+                  ? 'border-accent bg-accent text-accent-fg'
+                  : 'border-line-strong bg-surface hover:border-ink-secondary'
               }`}
             >
-              {completed && (
+              {isMultiSelected && (
                 <svg viewBox="0 0 12 12" fill="none" aria-hidden="true" className="h-3 w-3">
                   <path
                     d="M2.5 6.2L5 8.7L9.5 3.6"
                     stroke="currentColor"
-                    strokeWidth="1.9"
+                    strokeWidth="2"
                     strokeLinecap="round"
                     strokeLinejoin="round"
-                    className="animate-check-draw"
                   />
                 </svg>
               )}
-            </span>
-          </label>
+            </button>
+          ) : (
+            <label className="relative -m-1 mt-0.5 inline-flex shrink-0 cursor-pointer items-center justify-center p-1 md:m-0 md:p-0">
+              <input
+                type="checkbox"
+                checked={completed}
+                onChange={() => onToggleComplete(task.id)}
+                aria-label={
+                  completed ? t.row.markUndoneAria(task.title) : t.row.markDoneAria(task.title)
+                }
+                className="peer sr-only"
+              />
+              <span
+                className={`flex h-[19px] w-[19px] items-center justify-center rounded-[var(--radius-checkbox)] border transition-all duration-150 peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-progress-fg active:scale-90 sm:h-[18px] sm:w-[18px] ${
+                  completed
+                    ? 'animate-check-pop border-done-fg bg-done-fg text-white'
+                    : inProgress
+                      ? 'border-progress-fg/75 bg-progress-bg/50 hover:border-progress-fg'
+                      : 'border-line-strong bg-surface hover:border-ink-secondary'
+                }`}
+              >
+                {completed && (
+                  <svg viewBox="0 0 12 12" fill="none" aria-hidden="true" className="h-3 w-3">
+                    <path
+                      d="M2.5 6.2L5 8.7L9.5 3.6"
+                      stroke="currentColor"
+                      strokeWidth="1.9"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      className="animate-check-draw"
+                    />
+                  </svg>
+                )}
+              </span>
+            </label>
+          )}
 
           {queued && (
             <QueueRankBadge
@@ -344,18 +402,28 @@ function TaskRowBody({
                 />
               </div>
             ) : (
-              <div className="flex min-h-[26px] items-start gap-1.5 md:items-center">
+              <div className="flex min-h-[26px] min-w-0 items-start gap-1.5 md:items-center">
                 <button
                   type="button"
-                  onClick={onToggleExpand}
+                  onClick={(event) => {
+                    if (multiSelectMode) {
+                      onToggleMultiSelect?.(task.id, event.shiftKey);
+                      return;
+                    }
+                    if (event.metaKey || event.ctrlKey || event.shiftKey) {
+                      return;
+                    }
+                    onToggleExpand();
+                  }}
                   onDoubleClick={(event) => {
+                    if (multiSelectMode) return;
                     event.stopPropagation();
                     if (!completed) {
                       setEditingTitle(true);
                     }
                   }}
                   title={t.row.doubleClickToEdit}
-                  className={`line-clamp-2 break-words text-left text-[var(--text-body)] leading-[26px] transition-colors md:line-clamp-none md:truncate ${
+                  className={`min-w-0 line-clamp-2 break-words text-left text-[var(--text-body)] leading-[26px] transition-colors md:line-clamp-none md:truncate ${
                     completed ? 'text-ink-muted line-through' : 'font-[450] text-ink-primary'
                   }`}
                 >
@@ -440,9 +508,9 @@ function TaskRowBody({
           <TaskRowActions
             task={task}
             now={now}
-            selected={isSelected}
             expanded={isExpanded}
             editing={editingTitle}
+            hideActions={multiSelectMode}
             onToggleExpand={onToggleExpand}
             onEditTitle={() => setEditingTitle(true)}
             onSetStatus={onSetStatus}
@@ -454,7 +522,7 @@ function TaskRowBody({
         </div>
       </div>
 
-      {isExpanded && (
+      {isExpanded && !multiSelectMode && (
         <div className="animate-detail-enter">
           <Suspense
             fallback={

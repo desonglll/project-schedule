@@ -395,6 +395,24 @@ export interface MessageCatalog {
     emptyViewTitle: string;
     emptyViewHint: string;
     countLabel: (count: number) => string;
+    quickOrganizeAria: string;
+    quickOrganizeTitle: string;
+    projectSectionLabel: string;
+    workItemSectionLabel: string;
+  };
+  bulk: {
+    toggleSelect: string;
+    toggleSelectExit: string;
+    selectedCount: (count: number) => string;
+    pickHint: string;
+    selectAll: string;
+    clearSelection: string;
+    moveButton: string;
+    moveTitle: (count: number) => string;
+    keepUnchanged: string;
+    applyMove: (count: number) => string;
+    movedToast: (count: number) => string;
+    doneButton: string;
   };
 }
 

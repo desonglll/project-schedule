@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AuthModal } from '@/components/AuthModal';
+import { BulkActionBar } from '@/components/BulkActionBar';
 import { FilterBar, type FilterCounts } from '@/components/FilterBar';
 import { ProjectBar } from '@/components/ProjectBar';
 import { ScheduleHeader } from '@/components/ScheduleHeader';
@@ -11,9 +12,10 @@ import { ToastBar } from '@/components/ToastBar';
 import { WorkItemGroupList } from '@/components/WorkItemGroupList';
 import { normalizeProjectName, UNASSIGNED_PROJECT_FILTER } from '@/domain/project';
 import { partitionScheduleTasks } from '@/domain/scheduleSort';
-import { isTaskCompleted, type ScheduleTask } from '@/domain/task';
+import { isTaskCompleted, type ScheduleTask, type UpdateTaskPatch } from '@/domain/task';
 import { computeTaskDiff } from '@/domain/taskHistory';
 import { useTaskKeyboardNav } from '@/hooks/useTaskKeyboardNav';
+import { useI18n } from '@/i18n/useI18n';
 import { useAppearanceStore } from '@/store/useAppearanceStore';
 import { useAuthStore } from '@/store/useAuthStore';
 import { useProjectStore } from '@/store/useProjectStore';
@@ -42,6 +44,7 @@ export function App() {
 
   const addTask = useTaskStore((state) => state.addTask);
   const updateTask = useTaskStore((state) => state.updateTask);
+  const bulkUpdateTasks = useTaskStore((state) => state.bulkUpdateTasks);
   const deleteTask = useTaskStore((state) => state.deleteTask);
   const toggleComplete = useTaskStore((state) => state.toggleComplete);
   const setTaskStatus = useTaskStore((state) => state.setTaskStatus);
@@ -75,6 +78,7 @@ export function App() {
   const closeAuthModal = useAuthStore((state) => state.closeModal);
   const refreshAuthStatus = useAuthStore((state) => state.refreshStatus);
 
+  const { t } = useI18n();
   const composerInputRef = useRef<HTMLInputElement>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
   const [now, setNow] = useState(() => new Date());
@@ -84,6 +88,9 @@ export function App() {
   const [renameRequest, setRenameRequest] = useState<{ taskId: string; seq: number } | null>(null);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [syncModalOpen, setSyncModalOpen] = useState(false);
+  const [selectionMode, setSelectionMode] = useState(false);
+  const [multiSelectedIds, setMultiSelectedIds] = useState<Set<string>>(() => new Set());
+  const selectionAnchorRef = useRef<string | null>(null);
 
   const pendingSyncCount = useMemo(() => {
     if (!lastSyncedTasks) {
@@ -181,7 +188,93 @@ export function App() {
     if (expandedTaskId && !tasks.some((item) => item.id === expandedTaskId)) {
       setExpandedTaskId(null);
     }
+    setMultiSelectedIds((prev) => {
+      if (prev.size === 0) return prev;
+      const visibleIds = new Set(orderedVisibleTasks.map((item) => item.id));
+      let changed = false;
+      const next = new Set<string>();
+      for (const id of prev) {
+        if (visibleIds.has(id)) {
+          next.add(id);
+        } else {
+          changed = true;
+        }
+      }
+      return changed ? next : prev;
+    });
   }, [orderedVisibleTasks, selectedTaskId, expandedTaskId, tasks]);
+
+  useEffect(() => {
+    if (!selectionMode) return;
+    const handleEsc = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setSelectionMode(false);
+        setMultiSelectedIds(new Set());
+        selectionAnchorRef.current = null;
+      }
+    };
+    window.addEventListener('keydown', handleEsc);
+    return () => window.removeEventListener('keydown', handleEsc);
+  }, [selectionMode]);
+
+  const handleToggleSelectionMode = useCallback(() => {
+    setSelectionMode((prev) => {
+      const next = !prev;
+      if (!next) {
+        setMultiSelectedIds(new Set());
+        selectionAnchorRef.current = null;
+      } else {
+        setExpandedTaskId(null);
+      }
+      return next;
+    });
+  }, []);
+
+  const handleToggleMultiSelect = useCallback(
+    (taskId: string, shiftKey: boolean) => {
+      setSelectionMode(true);
+      setExpandedTaskId(null);
+      setMultiSelectedIds((prev) => {
+        const next = new Set(prev);
+        const anchorId = selectionAnchorRef.current;
+        if (shiftKey && anchorId && anchorId !== taskId) {
+          const ids = orderedVisibleTasks.map((item) => item.id);
+          const start = ids.indexOf(anchorId);
+          const end = ids.indexOf(taskId);
+          if (start >= 0 && end >= 0) {
+            const [lo, hi] = start < end ? [start, end] : [end, start];
+            for (let i = lo; i <= hi; i += 1) {
+              const id = ids[i];
+              if (id) next.add(id);
+            }
+            return next;
+          }
+        }
+        if (next.has(taskId)) {
+          next.delete(taskId);
+        } else {
+          next.add(taskId);
+        }
+        selectionAnchorRef.current = taskId;
+        return next;
+      });
+    },
+    [orderedVisibleTasks],
+  );
+
+  const handleBulkMove = useCallback(
+    (patch: UpdateTaskPatch) => {
+      const ids = [...multiSelectedIds];
+      if (ids.length === 0) return;
+      const moved = bulkUpdateTasks(ids, patch, t.bulk.movedToast(ids.length));
+      if (moved > 0) {
+        setMultiSelectedIds(new Set());
+        setSelectionMode(false);
+        selectionAnchorRef.current = null;
+      }
+    },
+    [bulkUpdateTasks, multiSelectedIds, t.bulk],
+  );
 
   const handleToggleExpand = useCallback((taskId: string) => {
     setSelectedTaskId(taskId);
@@ -195,7 +288,7 @@ export function App() {
 
   useTaskKeyboardNav({
     orderedTasks: orderedVisibleTasks,
-    selectedTaskId,
+    selectedTaskId: selectionMode ? null : selectedTaskId,
     expandedTaskId,
     shortcutsOpen,
     canUndo: Boolean(undoSnapshot),
@@ -272,10 +365,12 @@ export function App() {
           filter={filter}
           counts={filterCounts}
           viewMode={viewMode}
+          selectionMode={selectionMode}
           searchQuery={searchQuery}
           searchInputRef={searchInputRef}
           onFilterChange={setFilter}
           onViewModeChange={setViewMode}
+          onToggleSelectionMode={handleToggleSelectionMode}
           onSearchChange={setSearchQuery}
         />
 
@@ -291,6 +386,9 @@ export function App() {
             selectedTaskId={selectedTaskId}
             expandedTaskId={expandedTaskId}
             renameRequest={renameRequest}
+            multiSelectMode={selectionMode}
+            multiSelectedIds={multiSelectedIds}
+            onToggleMultiSelect={handleToggleMultiSelect}
             onSelectTask={setSelectedTaskId}
             onToggleExpand={handleToggleExpand}
             onToggleComplete={toggleComplete}
@@ -316,6 +414,9 @@ export function App() {
             expandedTaskId={expandedTaskId}
             renameRequest={renameRequest}
             completedExpanded={completedExpanded}
+            multiSelectMode={selectionMode}
+            multiSelectedIds={multiSelectedIds}
+            onToggleMultiSelect={handleToggleMultiSelect}
             onToggleCompletedExpanded={() => setCompletedExpanded((prev) => !prev)}
             onSelectTask={setSelectedTaskId}
             onToggleExpand={handleToggleExpand}
@@ -331,6 +432,25 @@ export function App() {
           />
         )}
       </main>
+
+      {selectionMode && (
+        <BulkActionBar
+          selectedCount={multiSelectedIds.size}
+          totalVisibleCount={orderedVisibleTasks.length}
+          allTasks={tasks}
+          activeProjectFilter={selectedProject}
+          onSelectAll={() =>
+            setMultiSelectedIds(new Set(orderedVisibleTasks.map((item) => item.id)))
+          }
+          onClearSelection={() => setMultiSelectedIds(new Set())}
+          onBulkMove={handleBulkMove}
+          onExit={() => {
+            setSelectionMode(false);
+            setMultiSelectedIds(new Set());
+            selectionAnchorRef.current = null;
+          }}
+        />
+      )}
 
       <ToastBar toast={toast} onUndo={undoLastAction} onDismiss={dismissToast} />
       {shortcutsOpen && <ShortcutHelpModal onClose={() => setShortcutsOpen(false)} />}

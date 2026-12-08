@@ -9,14 +9,15 @@ import {
 } from '@/domain/task';
 import { useI18n } from '@/i18n/useI18n';
 import { DeadlinePicker } from './DeadlinePicker';
+import { TaskQuickOrganizeButton } from './TaskQuickOrganizeButton';
 import { TaskRowMenu } from './TaskRowMenu';
 
 interface TaskRowActionsProps {
   task: ScheduleTask;
   now: Date;
-  selected: boolean;
   expanded: boolean;
   editing?: boolean;
+  hideActions?: boolean;
   onToggleExpand: () => void;
   onEditTitle: () => void;
   onSetStatus: (taskId: string, status: TaskStatus) => void;
@@ -29,9 +30,9 @@ interface TaskRowActionsProps {
 export function TaskRowActions({
   task,
   now,
-  selected,
   expanded,
   editing = false,
+  hideActions = false,
   onToggleExpand,
   onEditTitle,
   onSetStatus,
@@ -42,26 +43,35 @@ export function TaskRowActions({
 }: TaskRowActionsProps) {
   const { t } = useI18n();
   const [menuOpen, setMenuOpen] = useState(false);
+  const [organizeOpen, setOrganizeOpen] = useState(false);
   const completed = isTaskCompleted(task);
   const queued = isTaskQueued(task);
   const inProgress = task.status === 'in_progress';
+  const keepBarOpen = menuOpen || organizeOpen;
 
   const handleToggleInProgress = () => {
     onSetStatus(task.id, inProgress ? 'todo' : 'in_progress');
   };
 
-  const actionBarVisibilityClass = editing
-    ? 'md:pointer-events-none md:opacity-0'
-    : expanded || selected || menuOpen
-      ? 'md:pointer-events-auto md:opacity-100'
-      : 'md:pointer-events-none md:opacity-0 md:group-hover:pointer-events-auto md:group-hover:opacity-100 md:focus-within:pointer-events-auto md:focus-within:opacity-100';
+  // Inline in-flow hover toolbar on desktop so it NEVER overlaps project/workItem badges or shifts right-side status/deadline.
+  const actionBarVisibilityClass =
+    editing || hideActions
+      ? 'hidden'
+      : keepBarOpen
+        ? 'flex'
+        : 'flex md:hidden md:group-hover:flex md:group-focus-within:flex';
 
   return (
     <div className="relative flex items-center justify-between gap-2 md:justify-end">
-      {/* Desktop: clean labeled Start + Jump + More menu fading in left of date — 0px shift */}
       <div
-        className={`order-2 flex shrink-0 items-center gap-0.5 md:absolute md:right-full md:top-1/2 md:order-1 md:mr-2 md:w-max md:-translate-y-1/2 md:whitespace-nowrap md:rounded-[var(--radius-control)] md:bg-surface/95 md:px-1 md:py-0.5 md:shadow-[0_0_0_1px_var(--color-line)] md:backdrop-blur-sm md:transition-opacity md:duration-150 ${actionBarVisibilityClass}`}
+        className={`order-2 shrink-0 items-center gap-0.5 md:order-1 ${actionBarVisibilityClass}`}
       >
+        <TaskQuickOrganizeButton
+          task={task}
+          onUpdateTask={onUpdateTask}
+          onOpenChange={setOrganizeOpen}
+        />
+
         {!completed && !inProgress && (
           <button
             type="button"
@@ -102,7 +112,7 @@ export function TaskRowActions({
       </div>
 
       {/* Status + Deadline: pinned stably to the right edge at all times */}
-      <div className="order-1 flex items-center gap-1.5 md:order-2">
+      <div className="order-1 flex shrink-0 items-center gap-1.5 md:order-2">
         {!completed && inProgress && (
           <button
             type="button"
@@ -111,7 +121,7 @@ export function TaskRowActions({
             className="inline-flex h-6 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-[var(--radius-pill)] bg-progress-bg/90 px-2 text-[var(--text-micro)] font-medium text-progress-fg transition-colors hover:bg-progress-bg active:scale-[0.97]"
           >
             <span className="animate-live-pulse h-1.5 w-1.5 rounded-full bg-progress-fg" />
-            {t.status[task.status]}
+            <span>{t.status[task.status]}</span>
           </button>
         )}
 

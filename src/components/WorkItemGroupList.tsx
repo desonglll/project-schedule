@@ -32,6 +32,9 @@ interface WorkItemGroupListProps {
   selectedTaskId: string | null;
   expandedTaskId: string | null;
   renameRequest: { taskId: string; seq: number } | null;
+  multiSelectMode?: boolean;
+  multiSelectedIds?: ReadonlySet<string>;
+  onToggleMultiSelect?: (taskId: string, shiftKey: boolean) => void;
   onSelectTask: (taskId: string | null) => void;
   onToggleExpand: (taskId: string) => void;
   onToggleComplete: (taskId: string) => void;
@@ -88,6 +91,9 @@ export function WorkItemGroupList({
   selectedTaskId,
   expandedTaskId,
   renameRequest,
+  multiSelectMode = false,
+  multiSelectedIds,
+  onToggleMultiSelect,
   onSelectTask,
   onToggleExpand,
   onToggleComplete,
@@ -276,12 +282,15 @@ export function WorkItemGroupList({
           now={now}
           dragMode="none"
           hideWorkItemBadge
+          multiSelectMode={multiSelectMode}
+          isMultiSelected={Boolean(multiSelectedIds?.has(task.id))}
           isHighlighted={highlightedTaskId === task.id}
           highlightSeq={highlightSeq}
           isSelected={selectedTaskId === task.id}
           isExpanded={expandedTaskId === task.id}
           renameRequestSeq={renameRequest?.taskId === task.id ? renameRequest.seq : undefined}
           onSelect={() => onSelectTask(task.id)}
+          onToggleMultiSelect={onToggleMultiSelect}
           onToggleExpand={() => onToggleExpand(task.id)}
           onToggleComplete={onToggleComplete}
           onSetStatus={onSetStatus}

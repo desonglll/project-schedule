@@ -53,6 +53,9 @@ interface TaskListProps {
   expandedTaskId: string | null;
   renameRequest: { taskId: string; seq: number } | null;
   completedExpanded: boolean;
+  multiSelectMode?: boolean;
+  multiSelectedIds?: ReadonlySet<string>;
+  onToggleMultiSelect?: (taskId: string, shiftKey: boolean) => void;
   onToggleCompletedExpanded: () => void;
   onSelectTask: (taskId: string | null) => void;
   onToggleExpand: (taskId: string) => void;
@@ -89,6 +92,9 @@ export function TaskList({
   expandedTaskId,
   renameRequest,
   completedExpanded,
+  multiSelectMode = false,
+  multiSelectedIds,
+  onToggleMultiSelect,
   onToggleCompletedExpanded,
   onSelectTask,
   onToggleExpand,
@@ -147,7 +153,8 @@ export function TaskList({
     [tasks, draggingId],
   );
 
-  const dragEnabled = !normalizedQuery && (filter === 'all' || filter === 'active');
+  const dragEnabled =
+    !multiSelectMode && !normalizedQuery && (filter === 'all' || filter === 'active');
 
   const handleDragStart = useCallback((event: DragStartEvent) => {
     setDraggingId(String(event.active.id));
@@ -247,6 +254,8 @@ export function TaskList({
                           queuedIndex={index}
                           queuedCount={queued.length}
                           dragMode={dragEnabled ? 'sortable' : 'none'}
+                          multiSelectMode={multiSelectMode}
+                          isMultiSelected={Boolean(multiSelectedIds?.has(task.id))}
                           isHighlighted={highlightedTaskId === task.id}
                           highlightSeq={highlightSeq}
                           isSelected={selectedTaskId === task.id}
@@ -255,6 +264,7 @@ export function TaskList({
                             renameRequest?.taskId === task.id ? renameRequest.seq : undefined
                           }
                           onSelect={() => onSelectTask(task.id)}
+                          onToggleMultiSelect={onToggleMultiSelect}
                           onToggleExpand={() => onToggleExpand(task.id)}
                           onToggleComplete={onToggleComplete}
                           onSetStatus={onSetStatus}
@@ -292,6 +302,8 @@ export function TaskList({
                         task={task}
                         now={now}
                         dragMode={dragEnabled ? 'draggable' : 'none'}
+                        multiSelectMode={multiSelectMode}
+                        isMultiSelected={Boolean(multiSelectedIds?.has(task.id))}
                         isHighlighted={highlightedTaskId === task.id}
                         highlightSeq={highlightSeq}
                         isSelected={selectedTaskId === task.id}
@@ -300,6 +312,7 @@ export function TaskList({
                           renameRequest?.taskId === task.id ? renameRequest.seq : undefined
                         }
                         onSelect={() => onSelectTask(task.id)}
+                        onToggleMultiSelect={onToggleMultiSelect}
                         onToggleExpand={() => onToggleExpand(task.id)}
                         onToggleComplete={onToggleComplete}
                         onSetStatus={onSetStatus}
@@ -366,6 +379,8 @@ export function TaskList({
                       task={task}
                       now={now}
                       dragMode="none"
+                      multiSelectMode={multiSelectMode}
+                      isMultiSelected={Boolean(multiSelectedIds?.has(task.id))}
                       isHighlighted={highlightedTaskId === task.id}
                       highlightSeq={highlightSeq}
                       isSelected={selectedTaskId === task.id}
@@ -374,6 +389,7 @@ export function TaskList({
                         renameRequest?.taskId === task.id ? renameRequest.seq : undefined
                       }
                       onSelect={() => onSelectTask(task.id)}
+                      onToggleMultiSelect={onToggleMultiSelect}
                       onToggleExpand={() => onToggleExpand(task.id)}
                       onToggleComplete={onToggleComplete}
                       onSetStatus={onSetStatus}

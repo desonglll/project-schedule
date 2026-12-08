@@ -1,0 +1,428 @@
+import { Check, FolderInput, Layers, Plus, X } from 'lucide-react';
+import { type FormEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
+import {
+  getProjectColor,
+  normalizeProjectName,
+  normalizeWorkItemName,
+  UNASSIGNED_PROJECT_FILTER,
+} from '@/domain/project';
+import type { ScheduleTask, UpdateTaskPatch } from '@/domain/task';
+import { useI18n } from '@/i18n/useI18n';
+import { useProjectStore } from '@/store/useProjectStore';
+
+interface BulkActionBarProps {
+  selectedCount: number;
+  totalVisibleCount: number;
+  allTasks: readonly ScheduleTask[];
+  activeProjectFilter: string | null;
+  onSelectAll: () => void;
+  onClearSelection: () => void;
+  onBulkMove: (patch: UpdateTaskPatch) => void;
+  onExit: () => void;
+}
+
+type FieldSelection = { kind: 'keep' } | { kind: 'clear' } | { kind: 'set'; value: string };
+
+const POPOVER_WIDTH = 312;
+
+export function BulkActionBar({
+  selectedCount,
+  totalVisibleCount,
+  allTasks,
+  activeProjectFilter,
+  onSelectAll,
+  onClearSelection,
+  onBulkMove,
+  onExit,
+}: BulkActionBarProps) {
+  const { t } = useI18n();
+  const savedProjects = useProjectStore((s) => s.savedProjects);
+  const savedWorkItems = useProjectStore((s) => s.savedWorkItems);
+  const createProject = useProjectStore((s) => s.createProject);
+  const createWorkItem = useProjectStore((s) => s.createWorkItem);
+
+  const [moveOpen, setMoveOpen] = useState(false);
+  const [projectChoice, setProjectChoice] = useState<FieldSelection>({ kind: 'keep' });
+  const [workItemChoice, setWorkItemChoice] = useState<FieldSelection>({ kind: 'keep' });
+  const [newProjectDraft, setNewProjectDraft] = useState('');
+  const [newWorkItemDraft, setNewWorkItemDraft] = useState('');
+  const [popoverPos, setPopoverPos] = useState<{ bottom: number; left: number }>({
+    bottom: 80,
+    left: 16,
+  });
+
+  const moveBtnRef = useRef<HTMLButtonElement>(null);
+  const popoverRef = useRef<HTMLDivElement>(null);
+
+  const updatePos = useCallback(() => {
+    const el = moveBtnRef.current;
+    if (!el || typeof window === 'undefined') return;
+    const rect = el.getBoundingClientRect();
+    const maxLeft = Math.max(12, window.innerWidth - POPOVER_WIDTH - 12);
+    const centered = rect.left + rect.width / 2 - POPOVER_WIDTH / 2;
+    const left = Math.min(Math.max(12, centered), maxLeft);
+    const bottom = Math.max(12, window.innerHeight - rect.top + 10);
+    setPopoverPos({ bottom, left });
+  }, []);
+
+  useEffect(() => {
+    if (selectedCount === 0 && moveOpen) {
+      setMoveOpen(false);
+    }
+  }, [moveOpen, selectedCount]);
+
+  useEffect(() => {
+    if (!moveOpen) return;
+    updatePos();
+    const handleOutside = (event: MouseEvent) => {
+      const target = event.target as Node;
+      if (popoverRef.current?.contains(target) || moveBtnRef.current?.contains(target)) {
+        return;
+      }
+      setMoveOpen(false);
+    };
+    const handleEsc = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        event.stopPropagation();
+        setMoveOpen(false);
+      }
+    };
+    window.addEventListener('mousedown', handleOutside);
+    window.addEventListener('keydown', handleEsc);
+    window.addEventListener('resize', updatePos);
+    return () => {
+      window.removeEventListener('mousedown', handleOutside);
+      window.removeEventListener('keydown', handleEsc);
+      window.removeEventListener('resize', updatePos);
+    };
+  }, [moveOpen, updatePos]);
+
+  const { projectNames, colorMap } = useMemo(() => {
+    const seen = new Map<string, string>();
+    const colors = new Map<string, string>();
+    for (const p of savedProjects) {
+      seen.set(p.name.toLowerCase(), p.name);
+      if (p.colorId) colors.set(p.name.toLowerCase(), p.colorId);
+    }
+    for (const task of allTasks) {
+      const p = normalizeProjectName(task.project);
+      if (p && !seen.has(p.toLowerCase())) {
+        seen.set(p.toLowerCase(), p);
+      }
+    }
+    return {
+      projectNames: [...seen.values()].sort((a, b) => a.localeCompare(b)),
+      colorMap: colors,
+    };
+  }, [allTasks, savedProjects]);
+
+  const scopeProjectForWorkItems = useMemo(() => {
+    if (projectChoice.kind === 'set') return projectChoice.value;
+    if (projectChoice.kind === 'clear') return undefined;
+    if (activeProjectFilter && activeProjectFilter !== UNASSIGNED_PROJECT_FILTER) {
+      return activeProjectFilter;
+    }
+    return undefined;
+  }, [activeProjectFilter, projectChoice]);
+
+  const workItemNames = useMemo(() => {
+    const normProj = normalizeProjectName(scopeProjectForWorkItems)?.toLowerCase() ?? null;
+    const seen = new Map<string, string>();
+    for (const item of savedWorkItems) {
+      const itemProj = normalizeProjectName(item.project)?.toLowerCase() ?? null;
+      if (normProj && itemProj !== normProj) continue;
+      if (!seen.has(item.name.toLowerCase())) {
+        seen.set(item.name.toLowerCase(), item.name);
+      }
+    }
+    for (const task of allTasks) {
+      const wi = normalizeWorkItemName(task.workItem);
+      if (!wi) continue;
+      if (normProj) {
+        const taskProj = normalizeProjectName(task.project)?.toLowerCase() ?? null;
+        if (taskProj !== normProj) continue;
+      }
+      if (!seen.has(wi.toLowerCase())) {
+        seen.set(wi.toLowerCase(), wi);
+      }
+    }
+    if (workItemChoice.kind === 'set' && !seen.has(workItemChoice.value.toLowerCase())) {
+      seen.set(workItemChoice.value.toLowerCase(), workItemChoice.value);
+    }
+    return [...seen.values()].sort((a, b) => a.localeCompare(b));
+  }, [allTasks, savedWorkItems, scopeProjectForWorkItems, workItemChoice]);
+
+  const canApply = projectChoice.kind !== 'keep' || workItemChoice.kind !== 'keep';
+
+  const handleOpenMove = () => {
+    if (moveOpen) {
+      setMoveOpen(false);
+      return;
+    }
+    setProjectChoice({ kind: 'keep' });
+    setWorkItemChoice({ kind: 'keep' });
+    setNewProjectDraft('');
+    setNewWorkItemDraft('');
+    updatePos();
+    setMoveOpen(true);
+  };
+
+  const handleCreateProject = (event: FormEvent) => {
+    event.preventDefault();
+    const created = createProject(newProjectDraft);
+    if (!created) return;
+    setProjectChoice({ kind: 'set', value: created });
+    setNewProjectDraft('');
+  };
+
+  const handleCreateWorkItem = (event: FormEvent) => {
+    event.preventDefault();
+    const created = createWorkItem(newWorkItemDraft, scopeProjectForWorkItems);
+    if (!created) return;
+    setWorkItemChoice({ kind: 'set', value: created });
+    setNewWorkItemDraft('');
+  };
+
+  const handleApplyMove = () => {
+    if (!canApply || selectedCount === 0) return;
+    const patch: UpdateTaskPatch = {};
+    if (projectChoice.kind === 'clear') {
+      patch.project = null;
+    } else if (projectChoice.kind === 'set') {
+      patch.project = projectChoice.value;
+    }
+    if (workItemChoice.kind === 'clear') {
+      patch.workItem = null;
+    } else if (workItemChoice.kind === 'set') {
+      patch.workItem = workItemChoice.value;
+    }
+    onBulkMove(patch);
+    setMoveOpen(false);
+  };
+
+  const allSelected = totalVisibleCount > 0 && selectedCount >= totalVisibleCount;
+
+  return (
+    <>
+      <section
+        aria-label={t.bulk.toggleSelect}
+        className="surface-floating animate-popover-enter fixed bottom-[max(1.25rem,env(safe-area-inset-bottom))] left-1/2 z-40 flex max-w-[calc(100vw-1.5rem)] -translate-x-1/2 items-center gap-2 rounded-[var(--radius-pill)] border border-line-strong px-3 py-2 shadow-[var(--shadow-floating)]"
+      >
+        <span className="shrink-0 whitespace-nowrap pl-1 text-[var(--text-caption)] font-medium text-ink-primary tabular-nums">
+          {selectedCount > 0 ? t.bulk.selectedCount(selectedCount) : t.bulk.pickHint}
+        </span>
+
+        {totalVisibleCount > 0 && (
+          <button
+            type="button"
+            onClick={allSelected ? onClearSelection : onSelectAll}
+            className="inline-flex h-7 shrink-0 items-center whitespace-nowrap rounded-[var(--radius-pill)] px-2.5 text-[var(--text-micro)] font-medium text-ink-secondary transition-colors hover:bg-surface-hover hover:text-ink-primary"
+          >
+            {allSelected ? t.bulk.clearSelection : t.bulk.selectAll}
+          </button>
+        )}
+
+        <button
+          ref={moveBtnRef}
+          type="button"
+          disabled={selectedCount === 0}
+          onClick={handleOpenMove}
+          className="inline-flex h-7 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-[var(--radius-pill)] bg-accent px-3 text-[var(--text-micro)] font-medium text-accent-fg transition-colors hover:bg-accent-hover disabled:opacity-35"
+        >
+          <FolderInput className="h-3.5 w-3.5 shrink-0" />
+          <span>{t.bulk.moveButton}</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={onExit}
+          aria-label={t.bulk.doneButton}
+          className="inline-flex h-7 shrink-0 items-center gap-1 whitespace-nowrap rounded-[var(--radius-pill)] px-2 text-[var(--text-micro)] text-ink-muted transition-colors hover:bg-surface-hover hover:text-ink-primary"
+        >
+          <X className="h-3.5 w-3.5 shrink-0" />
+          <span className="hidden sm:inline">{t.bulk.doneButton}</span>
+        </button>
+      </section>
+
+      {moveOpen &&
+        createPortal(
+          <div
+            ref={popoverRef}
+            style={{ bottom: popoverPos.bottom, left: popoverPos.left, width: POPOVER_WIDTH }}
+            className="surface-floating animate-popover-enter fixed z-50 space-y-3 rounded-[var(--radius-card)] border border-line p-3.5 shadow-[var(--shadow-floating)]"
+          >
+            <div className="text-[var(--text-caption)] font-semibold text-ink-primary">
+              {t.bulk.moveTitle(selectedCount)}
+            </div>
+
+            {/* Target Project Group */}
+            <div className="space-y-1.5">
+              <div className="text-[11px] font-semibold uppercase tracking-[0.04em] text-ink-muted">
+                {t.workItems.projectSectionLabel}
+              </div>
+              <div className="flex max-h-24 flex-wrap gap-1 overflow-y-auto">
+                <button
+                  type="button"
+                  onClick={() => setProjectChoice({ kind: 'keep' })}
+                  className={`inline-flex h-6 shrink-0 items-center whitespace-nowrap rounded-[var(--radius-pill)] px-2 text-[11px] transition-colors ${
+                    projectChoice.kind === 'keep'
+                      ? 'bg-ink-primary font-medium text-canvas'
+                      : 'border border-line bg-surface-subtle text-ink-secondary hover:border-line-strong hover:text-ink-primary'
+                  }`}
+                >
+                  {t.bulk.keepUnchanged}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setProjectChoice({ kind: 'clear' })}
+                  className={`inline-flex h-6 shrink-0 items-center gap-1 whitespace-nowrap rounded-[var(--radius-pill)] px-2 text-[11px] transition-colors ${
+                    projectChoice.kind === 'clear'
+                      ? 'bg-ink-primary font-medium text-canvas'
+                      : 'border border-line bg-surface-subtle text-ink-secondary hover:border-line-strong hover:text-ink-primary'
+                  }`}
+                >
+                  <X className="h-2.5 w-2.5 shrink-0" />
+                  <span>{t.projects.noProject}</span>
+                </button>
+                {projectNames.map((name) => {
+                  const color = getProjectColor(name, colorMap.get(name.toLowerCase()));
+                  const active =
+                    projectChoice.kind === 'set' &&
+                    projectChoice.value.toLowerCase() === name.toLowerCase();
+                  return (
+                    <button
+                      key={name}
+                      type="button"
+                      onClick={() => setProjectChoice({ kind: 'set', value: name })}
+                      className={`inline-flex h-6 max-w-[136px] shrink-0 items-center gap-1 whitespace-nowrap rounded-[var(--radius-pill)] px-2 text-[11px] font-medium transition-colors ${
+                        active
+                          ? 'ring-1 ring-inset ring-ink-primary/40'
+                          : 'border border-line bg-surface hover:border-line-strong'
+                      }`}
+                      style={active ? { backgroundColor: color.bg, color: color.fg } : undefined}
+                    >
+                      <span
+                        className="h-1.5 w-1.5 shrink-0 rounded-full"
+                        style={{ backgroundColor: color.dot }}
+                      />
+                      <span className="truncate">{name}</span>
+                      {active && <Check className="h-2.5 w-2.5 shrink-0" />}
+                    </button>
+                  );
+                })}
+              </div>
+              <form onSubmit={handleCreateProject} className="flex items-center gap-1 pt-0.5">
+                <input
+                  type="text"
+                  value={newProjectDraft}
+                  onChange={(event) => setNewProjectDraft(event.target.value)}
+                  placeholder={t.projects.newPlaceholder}
+                  maxLength={48}
+                  className="h-7 min-w-0 flex-1 rounded-[6px] border border-line bg-surface-subtle px-2 text-[12px] text-ink-primary placeholder:text-ink-muted/75 focus:border-line-strong focus:outline-none"
+                />
+                <button
+                  type="submit"
+                  disabled={!newProjectDraft.trim()}
+                  aria-label={t.projects.createAria}
+                  className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-[6px] bg-accent text-accent-fg transition-colors hover:bg-accent-hover disabled:opacity-35"
+                >
+                  <Plus className="h-3.5 w-3.5" />
+                </button>
+              </form>
+            </div>
+
+            {/* Target Work Item */}
+            <div className="space-y-1.5 border-t border-line/70 pt-2.5">
+              <div className="text-[11px] font-semibold uppercase tracking-[0.04em] text-ink-muted">
+                {t.workItems.workItemSectionLabel}
+              </div>
+              <div className="flex max-h-24 flex-wrap gap-1 overflow-y-auto">
+                <button
+                  type="button"
+                  onClick={() => setWorkItemChoice({ kind: 'keep' })}
+                  className={`inline-flex h-6 shrink-0 items-center whitespace-nowrap rounded-[var(--radius-pill)] px-2 text-[11px] transition-colors ${
+                    workItemChoice.kind === 'keep'
+                      ? 'bg-ink-primary font-medium text-canvas'
+                      : 'border border-line bg-surface-subtle text-ink-secondary hover:border-line-strong hover:text-ink-primary'
+                  }`}
+                >
+                  {t.bulk.keepUnchanged}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setWorkItemChoice({ kind: 'clear' })}
+                  className={`inline-flex h-6 shrink-0 items-center gap-1 whitespace-nowrap rounded-[var(--radius-pill)] px-2 text-[11px] transition-colors ${
+                    workItemChoice.kind === 'clear'
+                      ? 'bg-ink-primary font-medium text-canvas'
+                      : 'border border-line bg-surface-subtle text-ink-secondary hover:border-line-strong hover:text-ink-primary'
+                  }`}
+                >
+                  <X className="h-2.5 w-2.5 shrink-0" />
+                  <span>{t.workItems.noWorkItemShort}</span>
+                </button>
+                {workItemNames.map((name) => {
+                  const active =
+                    workItemChoice.kind === 'set' &&
+                    workItemChoice.value.toLowerCase() === name.toLowerCase();
+                  return (
+                    <button
+                      key={name}
+                      type="button"
+                      onClick={() => setWorkItemChoice({ kind: 'set', value: name })}
+                      className={`inline-flex h-6 max-w-[144px] shrink-0 items-center gap-1 whitespace-nowrap rounded-[var(--radius-pill)] px-2 text-[11px] font-medium transition-colors ${
+                        active
+                          ? 'bg-surface-hover text-ink-primary ring-1 ring-inset ring-line-strong'
+                          : 'border border-line bg-surface text-ink-secondary hover:border-line-strong hover:text-ink-primary'
+                      }`}
+                    >
+                      <Layers className="h-2.5 w-2.5 shrink-0 opacity-75" />
+                      <span className="truncate">{name}</span>
+                      {active && <Check className="h-2.5 w-2.5 shrink-0" />}
+                    </button>
+                  );
+                })}
+              </div>
+              <form onSubmit={handleCreateWorkItem} className="flex items-center gap-1 pt-0.5">
+                <input
+                  type="text"
+                  value={newWorkItemDraft}
+                  onChange={(event) => setNewWorkItemDraft(event.target.value)}
+                  placeholder={t.workItems.newPlaceholder}
+                  maxLength={60}
+                  className="h-7 min-w-0 flex-1 rounded-[6px] border border-line bg-surface-subtle px-2 text-[12px] text-ink-primary placeholder:text-ink-muted/75 focus:border-line-strong focus:outline-none"
+                />
+                <button
+                  type="submit"
+                  disabled={!newWorkItemDraft.trim()}
+                  aria-label={t.workItems.createAria}
+                  className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-[6px] bg-accent text-accent-fg transition-colors hover:bg-accent-hover disabled:opacity-35"
+                >
+                  <Plus className="h-3.5 w-3.5" />
+                </button>
+              </form>
+            </div>
+
+            <div className="flex items-center justify-end gap-1.5 border-t border-line/70 pt-2.5">
+              <button
+                type="button"
+                onClick={() => setMoveOpen(false)}
+                className="inline-flex h-7 shrink-0 items-center whitespace-nowrap rounded-[var(--radius-control)] px-2.5 text-[var(--text-micro)] text-ink-secondary hover:bg-surface-hover hover:text-ink-primary"
+              >
+                {t.confirm.cancel}
+              </button>
+              <button
+                type="button"
+                disabled={!canApply}
+                onClick={handleApplyMove}
+                className="inline-flex h-7 shrink-0 items-center whitespace-nowrap rounded-[var(--radius-control)] bg-accent px-3 text-[var(--text-micro)] font-medium text-accent-fg transition-colors hover:bg-accent-hover disabled:opacity-35"
+              >
+                {t.bulk.applyMove(selectedCount)}
+              </button>
+            </div>
+          </div>,
+          document.body,
+        )}
+    </>
+  );
+}
