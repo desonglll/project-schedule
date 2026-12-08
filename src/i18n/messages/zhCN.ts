@@ -108,6 +108,7 @@ export const zhCNMessages: MessageCatalog = {
     doubleClickToEdit: '双击可编辑标题',
     switchToTodo: '点击切回待开始',
     switchToInProgress: '点击标记为进行中',
+    start: '开始',
     jump: '插队',
     jumpTitle: '置顶插队到优先队列首位',
     deleteAria: (title) => `删除「${title}」`,

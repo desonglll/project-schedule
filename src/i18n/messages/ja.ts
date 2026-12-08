@@ -108,6 +108,7 @@ export const jaMessages: MessageCatalog = {
     doubleClickToEdit: 'ダブルクリックで編集',
     switchToTodo: 'クリックで未着手に戻す',
     switchToInProgress: 'クリックで進行中にする',
+    start: '開始',
     jump: '優先',
     jumpTitle: '優先キューの先頭 (#1) に割り込み',
     deleteAria: (title) => `「${title}」を削除`,

@@ -108,6 +108,7 @@ export const enMessages: MessageCatalog = {
     doubleClickToEdit: 'Double-click to edit title',
     switchToTodo: 'Click to mark as To Do',
     switchToInProgress: 'Click to mark as In Progress',
+    start: 'Start',
     jump: 'Jump',
     jumpTitle: 'Jump to #1 in priority queue',
     deleteAria: (title) => `Delete "${title}"`,

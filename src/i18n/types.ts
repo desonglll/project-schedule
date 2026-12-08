@@ -109,6 +109,7 @@ export interface MessageCatalog {
     doubleClickToEdit: string;
     switchToTodo: string;
     switchToInProgress: string;
+    start: string;
     jump: string;
     jumpTitle: string;
     deleteAria: (title: string) => string;
