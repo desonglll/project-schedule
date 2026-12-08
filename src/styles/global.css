@@ -74,7 +74,7 @@
 /* WYSIWYG Markdown editor (Tiptap / ProseMirror) */
 .task-wysiwyg-editor .ProseMirror {
   outline: none;
-  min-height: 36px;
+  min-height: 22px;
   font-size: var(--text-caption);
   line-height: 1.65;
   color: var(--color-ink-primary);

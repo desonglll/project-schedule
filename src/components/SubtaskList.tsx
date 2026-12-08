@@ -1,5 +1,5 @@
 import { Plus, X } from 'lucide-react';
-import { type FormEvent, type KeyboardEvent, useRef, useState } from 'react';
+import { type FormEvent, type KeyboardEvent, useEffect, useRef, useState } from 'react';
 import { createSubtask, type TaskSubtask } from '@/domain/task';
 import { useI18n } from '@/i18n/useI18n';
 
@@ -14,9 +14,20 @@ export function SubtaskList({ subtasks, onChange }: SubtaskListProps) {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editingDraft, setEditingDraft] = useState('');
   const addInputRef = useRef<HTMLInputElement>(null);
+  const editInputRef = useRef<HTMLInputElement>(null);
 
   const completedCount = subtasks.filter((item) => item.completed).length;
+  const allCompleted = subtasks.length > 0 && completedCount === subtasks.length;
   const pct = subtasks.length > 0 ? Math.round((completedCount / subtasks.length) * 100) : 0;
+
+  useEffect(() => {
+    if (editingId && editInputRef.current) {
+      const input = editInputRef.current;
+      input.focus();
+      const len = input.value.length;
+      input.setSelectionRange(len, len);
+    }
+  }, [editingId]);
 
   const handleAdd = (event?: FormEvent) => {
     event?.preventDefault();
@@ -29,6 +40,17 @@ export function SubtaskList({ subtasks, onChange }: SubtaskListProps) {
     addInputRef.current?.focus();
   };
 
+  const handleAddKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
+    if (event.key === 'Escape') {
+      event.stopPropagation();
+      if (newTitle) {
+        setNewTitle('');
+      } else {
+        event.currentTarget.blur();
+      }
+    }
+  };
+
   const handleToggle = (subtaskId: string) => {
     onChange(
       subtasks.map((item) =>
@@ -38,6 +60,9 @@ export function SubtaskList({ subtasks, onChange }: SubtaskListProps) {
   };
 
   const handleRemove = (subtaskId: string) => {
+    if (editingId === subtaskId) {
+      setEditingId(null);
+    }
     onChange(subtasks.filter((item) => item.id !== subtaskId));
   };
 
@@ -53,8 +78,10 @@ export function SubtaskList({ subtasks, onChange }: SubtaskListProps) {
 
   const handleEditKeyDown = (event: KeyboardEvent<HTMLInputElement>, subtaskId: string) => {
     if (event.key === 'Enter') {
+      event.preventDefault();
       commitEdit(subtaskId);
     } else if (event.key === 'Escape') {
+      event.stopPropagation();
       setEditingId(null);
     }
   };
@@ -62,12 +89,16 @@ export function SubtaskList({ subtasks, onChange }: SubtaskListProps) {
   return (
     <div className="space-y-1.5">
       {subtasks.length > 0 && (
-        <div className="flex items-center gap-2 text-[var(--text-micro)] text-ink-muted">
-          <span className="font-medium text-ink-secondary">{t.details.subtasksLabel}</span>
-          <span className="tabular-nums">
-            {completedCount}/{subtasks.length}
-          </span>
-          <div className="h-1 w-16 overflow-hidden rounded-full bg-line">
+        <div className="mb-2 flex items-center justify-between gap-2 text-[var(--text-micro)]">
+          <div className="flex items-center gap-2">
+            <span className="font-medium text-ink-secondary">{t.details.subtasksLabel}</span>
+            <span
+              className={`tabular-nums ${allCompleted ? 'font-medium text-done-fg' : 'text-ink-muted'}`}
+            >
+              {completedCount} / {subtasks.length}
+            </span>
+          </div>
+          <div className="h-1 w-20 overflow-hidden rounded-full bg-line/90">
             <div
               className="h-full rounded-full bg-done-fg transition-[width] duration-300 ease-[var(--ease-spring)]"
               style={{ width: `${pct}%` }}
@@ -83,9 +114,13 @@ export function SubtaskList({ subtasks, onChange }: SubtaskListProps) {
             return (
               <li
                 key={item.id}
-                className="group/sub flex min-h-[28px] items-center gap-2.5 rounded-[var(--radius-control)] py-0.5 pr-1 transition-colors hover:bg-surface-hover/55"
+                className={`group/sub -mx-2 flex items-start gap-2.5 rounded-[var(--radius-control)] px-2 py-1 transition-colors ${
+                  isEditing
+                    ? 'bg-surface ring-1 ring-line-strong/80 shadow-[var(--shadow-card)]'
+                    : 'hover:bg-surface-hover/70'
+                }`}
               >
-                <label className="relative inline-flex shrink-0 cursor-pointer items-center justify-center">
+                <label className="relative -m-1 mt-0.5 inline-flex shrink-0 cursor-pointer items-center justify-center p-1">
                   <input
                     type="checkbox"
                     checked={item.completed}
@@ -94,10 +129,10 @@ export function SubtaskList({ subtasks, onChange }: SubtaskListProps) {
                     className="peer sr-only"
                   />
                   <span
-                    className={`flex h-4 w-4 items-center justify-center rounded-[var(--radius-checkbox)] border transition-colors peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-progress-fg ${
+                    className={`flex h-4 w-4 items-center justify-center rounded-[var(--radius-checkbox)] border transition-all duration-150 peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-progress-fg active:scale-90 ${
                       item.completed
-                        ? 'border-done-fg bg-done-fg text-white'
-                        : 'border-line-strong bg-surface hover:border-ink-primary'
+                        ? 'animate-check-pop border-done-fg bg-done-fg text-white'
+                        : 'border-line-strong bg-surface hover:border-ink-secondary'
                     }`}
                   >
                     {item.completed && (
@@ -113,6 +148,7 @@ export function SubtaskList({ subtasks, onChange }: SubtaskListProps) {
                           strokeWidth="2"
                           strokeLinecap="round"
                           strokeLinejoin="round"
+                          className="animate-check-draw"
                         />
                       </svg>
                     )}
@@ -122,12 +158,13 @@ export function SubtaskList({ subtasks, onChange }: SubtaskListProps) {
                 <div className="min-w-0 flex-1">
                   {isEditing ? (
                     <input
+                      ref={editInputRef}
                       type="text"
                       value={editingDraft}
                       onChange={(event) => setEditingDraft(event.target.value)}
                       onBlur={() => commitEdit(item.id)}
                       onKeyDown={(event) => handleEditKeyDown(event, item.id)}
-                      className="h-6 w-full border-0 bg-transparent p-0 text-[var(--text-caption)] leading-6 text-ink-primary shadow-[inset_0_-1.5px_0_var(--color-accent)] focus:outline-none"
+                      className="block h-5 w-full border-0 bg-transparent p-0 text-[var(--text-caption)] leading-5 text-ink-primary focus:outline-none"
                     />
                   ) : (
                     <button
@@ -136,7 +173,7 @@ export function SubtaskList({ subtasks, onChange }: SubtaskListProps) {
                         setEditingId(item.id);
                         setEditingDraft(item.title);
                       }}
-                      className={`block h-6 w-full truncate text-left text-[var(--text-caption)] leading-6 transition-colors ${
+                      className={`block min-h-5 w-full break-words text-left text-[var(--text-caption)] leading-5 transition-colors ${
                         item.completed ? 'text-ink-muted line-through' : 'text-ink-primary'
                       }`}
                     >
@@ -147,9 +184,14 @@ export function SubtaskList({ subtasks, onChange }: SubtaskListProps) {
 
                 <button
                   type="button"
+                  onMouseDown={(event) => event.preventDefault()}
                   onClick={() => handleRemove(item.id)}
                   aria-label={t.details.removeSubtaskAria(item.title)}
-                  className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded text-ink-muted opacity-70 transition-opacity hover:bg-overdue-bg hover:text-overdue-fg sm:opacity-0 sm:group-hover/sub:opacity-100"
+                  className={`inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-[var(--radius-control)] text-ink-muted transition-all hover:bg-overdue-bg hover:text-overdue-fg ${
+                    isEditing
+                      ? 'opacity-70'
+                      : 'opacity-65 sm:opacity-0 sm:group-hover/sub:opacity-100'
+                  }`}
                 >
                   <X className="h-3 w-3" />
                 </button>
@@ -159,7 +201,10 @@ export function SubtaskList({ subtasks, onChange }: SubtaskListProps) {
         </ul>
       )}
 
-      <form onSubmit={handleAdd} className="flex items-center gap-2.5">
+      <form
+        onSubmit={handleAdd}
+        className="-mx-2 flex items-center gap-2.5 rounded-[var(--radius-control)] px-2 py-1 transition-colors focus-within:bg-surface-hover/55 hover:bg-surface-hover/40"
+      >
         <span className="inline-flex h-4 w-4 shrink-0 items-center justify-center text-ink-muted">
           <Plus className="h-3.5 w-3.5" />
         </span>
@@ -168,14 +213,16 @@ export function SubtaskList({ subtasks, onChange }: SubtaskListProps) {
           type="text"
           value={newTitle}
           onChange={(event) => setNewTitle(event.target.value)}
+          onKeyDown={handleAddKeyDown}
           placeholder={t.details.addSubtaskPlaceholder}
           aria-label={t.details.addSubtaskPlaceholder}
-          className="h-7 min-w-0 flex-1 bg-transparent text-[var(--text-caption)] text-ink-primary placeholder:text-ink-muted/80 focus:outline-none"
+          className="h-5 min-w-0 flex-1 bg-transparent text-[var(--text-caption)] leading-5 text-ink-primary placeholder:text-ink-muted/80 focus:outline-none"
         />
         {newTitle.trim().length > 0 && (
           <button
             type="submit"
-            className="inline-flex h-6 shrink-0 items-center rounded-[var(--radius-control)] bg-accent px-2 text-[var(--text-micro)] font-medium text-accent-fg transition-colors hover:bg-accent-hover"
+            onMouseDown={(event) => event.preventDefault()}
+            className="inline-flex h-5 shrink-0 items-center rounded-[var(--radius-control)] bg-surface-hover px-2 text-[var(--text-micro)] font-medium text-ink-primary ring-1 ring-line transition-colors hover:bg-accent hover:text-accent-fg hover:ring-transparent"
           >
             {t.details.addSubtaskButton}
           </button>

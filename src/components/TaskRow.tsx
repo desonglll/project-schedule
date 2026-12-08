@@ -216,7 +216,7 @@ function TaskRowBody({
           onSelect();
         }
       }}
-      className={`group relative flex flex-col px-3.5 py-3 transition-colors md:px-4 ${
+      className={`group relative flex flex-col px-3.5 py-3 transition-colors md:pl-5 md:pr-4 ${
         isDragging
           ? 'bg-surface-subtle/90 opacity-30'
           : isExpanded
@@ -353,7 +353,7 @@ function TaskRowBody({
                 >
                   {task.title}
                 </button>
-                {hasRichContent && (
+                {!isExpanded && hasRichContent && (
                   <button
                     type="button"
                     onClick={onToggleExpand}
