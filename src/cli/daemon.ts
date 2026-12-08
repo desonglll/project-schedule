@@ -281,7 +281,7 @@ export async function startServerDaemon(options: {
   }
 
   if (!childPid) {
-    throw new ServiceError('DAEMON_START_FAILED', '无法创建后台服务进程', 500);
+    throw new ServiceError('DAEMON_START_FAILED', 'Failed to spawn background daemon process', 500);
   }
 
   let healthyDataFile = resolvedDataFile;
@@ -307,7 +307,11 @@ export async function startServerDaemon(options: {
         // Ignore cleanup errors
       }
     }
-    throw new ServiceError('DAEMON_START_FAILED', `后台服务启动失败，请检查日志：${logFile}`, 500);
+    throw new ServiceError(
+      'DAEMON_START_FAILED',
+      `Failed to start background server; inspect log: ${logFile}`,
+      500,
+    );
   }
 
   const record: DaemonRecord = {

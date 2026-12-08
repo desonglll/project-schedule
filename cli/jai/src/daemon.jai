@@ -180,11 +180,11 @@ start_daemon_process :: (rt: *Server_Runtime, open_browser: bool, json_mode: boo
     if log_dir.count > 0 make_directory_if_it_does_not_exist(log_dir, recursive = true);
 
     #if OS == .WINDOWS {
-        emit_error_and_exit("UNSUPPORTED_PLATFORM", "Windows 暂不支持 --daemon，请直接运行 sch serve", json_mode);
+        emit_error_and_exit("UNSUPPORTED_PLATFORM", "--daemon is not supported on Windows yet; run `sch serve` directly", json_mode);
     } else {
         pid := POSIX.fork();
         if pid < 0 {
-            emit_error_and_exit("DAEMON_START_FAILED", "fork 失败，无法启动后台进程", json_mode);
+            emit_error_and_exit("DAEMON_START_FAILED", "fork() failed; unable to start background process", json_mode);
         }
 
         if pid == 0 {
@@ -224,7 +224,7 @@ start_daemon_process :: (rt: *Server_Runtime, open_browser: bool, json_mode: boo
 
         if !ready {
             if is_process_alive(child_pid) POSIX.kill(cast(POSIX.pid_t) child_pid, POSIX.SIGTERM);
-            emit_error_and_exit("DAEMON_START_FAILED", sprint("后台服务启动失败，请查看日志：%", log_file), json_mode);
+            emit_error_and_exit("DAEMON_START_FAILED", sprint("Failed to start background server; inspect log: %", log_file), json_mode);
         }
 
         rec := Daemon_Record.{
@@ -336,6 +336,6 @@ emit_daemon_logs :: (json_mode: bool) {
     } else if tail.count > 0 {
         print("%\n", tail);
     } else {
-        print("暂无日志（%）\n", log_file);
+        print("No logs yet (%)\n", log_file);
     }
 }

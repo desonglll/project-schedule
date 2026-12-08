@@ -68,13 +68,13 @@ status_to_string :: (s: Task_Status) -> string {
     return "todo";
 }
 
-status_to_zh_label :: (s: Task_Status) -> string {
+status_to_label :: (s: Task_Status) -> string {
     if s == {
-        case .TODO;        return "待开始";
-        case .IN_PROGRESS; return "进行中";
-        case .DONE;        return "已完成";
+        case .TODO;        return "To Do";
+        case .IN_PROGRESS; return "In Progress";
+        case .DONE;        return "Done";
     }
-    return "待开始";
+    return "To Do";
 }
 
 parse_task_status :: (s: string) -> Task_Status, bool {
@@ -323,7 +323,7 @@ create_starter_tasks :: (now_ms: s64, tz_offset_min: s64) -> [..] Schedule_Task 
 
     array_add(*tasks, .{
         id = "starter-1",
-        title = "完成核心接口联调与异常兜底检查",
+        title = "Finish core API integration and error fallbacks",
         deadline = in_3h,
         status = .IN_PROGRESS,
         previous_active_status = .IN_PROGRESS,
@@ -336,7 +336,7 @@ create_starter_tasks :: (now_ms: s64, tz_offset_min: s64) -> [..] Schedule_Task 
     });
     array_add(*tasks, .{
         id = "starter-2",
-        title = "整理本周版本发布清单与回滚预案",
+        title = "Prepare weekly release checklist and rollback plan",
         deadline = today_18,
         status = .TODO,
         previous_active_status = .TODO,
@@ -349,7 +349,7 @@ create_starter_tasks :: (now_ms: s64, tz_offset_min: s64) -> [..] Schedule_Task 
     });
     array_add(*tasks, .{
         id = "starter-3",
-        title = "评审二期排期与人力依赖风险",
+        title = "Review phase 2 milestones and dependency risks",
         deadline = in_2d,
         status = .TODO,
         previous_active_status = .TODO,
@@ -362,7 +362,7 @@ create_starter_tasks :: (now_ms: s64, tz_offset_min: s64) -> [..] Schedule_Task 
     });
     array_add(*tasks, .{
         id = "starter-4",
-        title = "初始化项目工程规范与 CI 检查项",
+        title = "Set up project conventions and CI checks",
         deadline = yesterday,
         status = .DONE,
         previous_active_status = .IN_PROGRESS,

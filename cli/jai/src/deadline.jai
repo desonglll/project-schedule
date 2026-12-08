@@ -341,35 +341,38 @@ describe_deadline :: (deadline: string, now_ms: s64, tz_offset_min: s64) -> Dead
     days_diff := target_days - now_days;
     meta.days_diff = days_diff;
 
+    MONTH_NAMES :: string.[ "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec" ];
+    m_name := ifx tm >= 1 && tm <= 12 then MONTH_NAMES[tm - 1] else sprint("%", tm);
+
     if days_diff == 0 {
-        meta.short_date_label = "今天";
+        meta.short_date_label = "Today";
     } else if days_diff == 1 {
-        meta.short_date_label = "明天";
+        meta.short_date_label = "Tomorrow";
     } else if days_diff == -1 {
-        meta.short_date_label = "昨天";
+        meta.short_date_label = "Yesterday";
     } else if ty == now_y {
-        meta.short_date_label = sprint("%月%日", tm, td);
+        meta.short_date_label = sprint("% %", m_name, td);
     } else {
-        meta.short_date_label = sprint("%年%月%日", ty, tm, td);
+        meta.short_date_label = sprint("% %, %", m_name, td, ty);
     }
 
     if !with_time {
         meta.compact_label = meta.short_date_label;
         if days_diff < 0 {
             meta.urgency = .OVERDUE;
-            meta.relative_label = sprint("已逾期 % 天", -days_diff);
+            meta.relative_label = sprint("%d overdue", -days_diff);
         } else if days_diff == 0 {
             meta.urgency = .TODAY;
-            meta.relative_label = "今天截止";
+            meta.relative_label = "Due today";
         } else if days_diff == 1 {
             meta.urgency = .SOON;
-            meta.relative_label = "明天截止";
+            meta.relative_label = "Due tomorrow";
         } else if days_diff <= 3 {
             meta.urgency = .SOON;
-            meta.relative_label = sprint("% 天后", days_diff);
+            meta.relative_label = sprint("in %d", days_diff);
         } else {
             meta.urgency = .UPCOMING;
-            meta.relative_label = sprint("% 天后", days_diff);
+            meta.relative_label = sprint("in %d", days_diff);
         }
         return meta;
     }
@@ -384,11 +387,11 @@ describe_deadline :: (deadline: string, now_ms: s64, tz_offset_min: s64) -> Dead
         over := -diff_ms;
         if over < MS_PER_HOUR {
             mins := max(cast(s64) 1, over / MS_PER_MINUTE);
-            meta.relative_label = sprint("已逾期 % 分钟", mins);
+            meta.relative_label = sprint("%m overdue", mins);
         } else if over < MS_PER_DAY {
-            meta.relative_label = sprint("已逾期 % 小时", over / MS_PER_HOUR);
+            meta.relative_label = sprint("%h overdue", over / MS_PER_HOUR);
         } else {
-            meta.relative_label = sprint("已逾期 % 天", max(cast(s64) 1, over / MS_PER_DAY));
+            meta.relative_label = sprint("%d overdue", max(cast(s64) 1, over / MS_PER_DAY));
         }
         return meta;
     }
@@ -396,23 +399,23 @@ describe_deadline :: (deadline: string, now_ms: s64, tz_offset_min: s64) -> Dead
     if diff_ms < MS_PER_HOUR {
         meta.urgency = .TODAY;
         mins := max(cast(s64) 1, (diff_ms + MS_PER_MINUTE - 1) / MS_PER_MINUTE);
-        meta.relative_label = sprint("% 分钟后", mins);
+        meta.relative_label = sprint("in %m", mins);
     } else if diff_ms < 12 * MS_PER_HOUR && days_diff == 0 {
         meta.urgency = .TODAY;
         hrs := (diff_ms + MS_PER_HOUR / 2) / MS_PER_HOUR;
-        meta.relative_label = sprint("% 小时后", hrs);
+        meta.relative_label = sprint("in %h", hrs);
     } else if days_diff == 0 {
         meta.urgency = .TODAY;
-        meta.relative_label = "今天截止";
+        meta.relative_label = "Due today";
     } else if days_diff == 1 {
         meta.urgency = .SOON;
-        meta.relative_label = "明天截止";
+        meta.relative_label = "Due tomorrow";
     } else if days_diff <= 3 {
         meta.urgency = .SOON;
-        meta.relative_label = sprint("% 天后", days_diff);
+        meta.relative_label = sprint("in %d", days_diff);
     } else {
         meta.urgency = .UPCOMING;
-        meta.relative_label = sprint("% 天后", days_diff);
+        meta.relative_label = sprint("in %d", days_diff);
     }
     return meta;
 }

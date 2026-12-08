@@ -15,13 +15,13 @@ format_task_line :: (task: Schedule_Task, now_ms: s64, tz_offset_min: s64) -> st
         short_id,
         meta.compact_label,
         meta.relative_label,
-        status_to_zh_label(task.status),
+        status_to_label(task.status),
         task.title,
     );
 }
 
 format_task_list :: (tasks: [] Schedule_Task, now_ms: s64, tz_offset_min: s64) -> string {
-    if tasks.count == 0 return "暂无匹配的排期任务。";
+    if tasks.count == 0 return "No matching tasks.";
     sb: String_Builder;
     for tasks {
         append(*sb, format_task_line(it, now_ms, tz_offset_min));
@@ -32,7 +32,7 @@ format_task_list :: (tasks: [] Schedule_Task, now_ms: s64, tz_offset_min: s64) -
 
 format_stats_text :: (s: Schedule_Stats) -> string {
     return sprint(
-        "总计: % | 未完成: % | 已完成: %\n进行中: % | 待开始: % | 插队优先: %\n今日到期: % | 已逾期: %",
+        "Total: % | Active: % | Done: %\nIn Progress: % | To Do: % | Queued: %\nDue Today: % | Overdue: %",
         s.total,
         s.active,
         s.done,
@@ -146,48 +146,48 @@ emit_error_and_exit :: (code: string, message: string, json_mode: bool) {
         append(*sb, "}}\n");
         write_string(builder_to_string(*sb), to_standard_error = true);
     } else {
-        write_string(sprint("错误 [%]: %\n", code, message), to_standard_error = true);
+        write_string(sprint("Error [%]: %\n", code, message), to_standard_error = true);
     }
     exit(1);
 }
 
 CLI_HELP_TEXT :: #string END
-sch (Jai native) — Project Schedule CLI (项目排期命令行工具，支持人类与 AI 调用)
+sch (Jai native) — Project Schedule CLI (human & AI-agent friendly task scheduler)
 
-用法:
+Usage:
   sch <command> [args] [options]
 
-全局选项:
-  --json                 以结构化 JSON 输出（推荐 AI 调用）
-  --data <path>          指定本地数据文件（默认 ~/.project-schedule/schedule.json 或 SCHEDULE_DATA_FILE）
-  -v, --version          显示版本号
-  -h, --help             显示帮助信息
+Global options:
+  --json                 Output structured JSON (recommended for scripts & AI agents)
+  --data <path>          Use a custom local data file (default: ~/.project-schedule/schedule.json or SCHEDULE_DATA_FILE)
+  -v, --version          Print version
+  -h, --help             Show this help message
 
-命令列表:
-  list                   列出排期任务（默认按插队优先 + 截止时间升序）
-                         选项: --filter all|active|in_progress|todo|done  --status <status>  --queued  --q <关键词>
-  add <title>            新建任务
-                         选项: --deadline <YYYY-MM-DD|iso|+2h|+30m|+3d> (必填)  --status todo|in_progress  --jump
-  get <id>               查看单条任务详情（支持唯一 ID 前缀）
-  edit <id>              编辑任务（--title <标题>  --deadline <时间>  --status <状态>）
-  status <id> <status>   变更状态（todo | in_progress | done）
-  done <id>              标记为已完成
-  reopen <id>            重新打开任务（恢复为完成前的状态）
-  toggle <id>            切换完成 Checkbox
-  jump <id>              将任务插队（--position <0-based>，默认 0 首位）
-  release <id>           取消插队，恢复按截止时间自动排期
-  move <id> <up|down>    在插队优先队列内上移/下移一位
-  delete <id>            删除任务
-  clear-completed        清理所有已完成任务
-  stats                  查看排期统计摘要
-  path [set <p>|reset]   查看、设置或重置自定义数据文件路径（持久化到 config.json）
-  serve                  启动本地 Web UI 与 REST API（--port 3456 --host 127.0.0.1 --web <dir>）
-                         后台常驻: sch --daemon [--open] | sch serve status | stop | restart | logs
-  update [vX.Y.Z]        检查并升级 sch 到最新版本（支持 --check / --force / --out <路径>）
+Commands:
+  list                   List tasks (sorted by priority queue first, then earliest deadline)
+                         Options: --filter all|active|in_progress|todo|done  --status <status>  --queued  --q <query>
+  add <title>            Create a task
+                         Options: --deadline <YYYY-MM-DD|iso|+2h|+30m|+3d> (required)  --status todo|in_progress  --jump
+  get <id>               Show a single task (supports unique ID prefix)
+  edit <id>              Update a task (--title <text>  --deadline <when>  --status <status>)
+  status <id> <status>   Set task status (todo | in_progress | done)
+  done <id>              Mark a task as done
+  reopen <id>            Reopen a completed task (restores previous active status)
+  toggle <id>            Toggle task completion
+  jump <id>              Jump a task into the priority queue (--position <0-based>, default 0)
+  release <id>           Remove from priority queue and restore deadline sorting
+  move <id> <up|down>    Move a queued task up or down one slot
+  delete <id>            Delete a task
+  clear-completed        Remove all completed tasks
+  stats                  Show schedule summary statistics
+  path [set <p>|reset]   Inspect, set, or reset the data file path (persisted in config.json)
+  serve                  Start the local Web UI & REST API server (--port 3456 --host 127.0.0.1 --web <dir>)
+                         Daemon: sch --daemon [--open] | sch serve status | stop | restart | logs
+  update [vX.Y.Z]        Check for and install sch updates (--check / --force / --out <path>)
 
-示例:
-  sch add "联调支付回调" --deadline +2h --jump --json
-  sch add "提交周报" --deadline 2026-12-12 --json
+Examples:
+  sch add "Finish payment webhook integration" --deadline +2h --jump --json
+  sch add "Submit weekly report" --deadline 2026-12-12 --json
   sch list --filter active --json
   sch status starter-2 in_progress --json
   sch update --check --json

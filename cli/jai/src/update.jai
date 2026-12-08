@@ -45,7 +45,7 @@ run_self_update :: (
 ) {
     primary_asset, fallback_asset := current_release_asset_name();
     if primary_asset.count == 0 {
-        emit_error_and_exit("UNSUPPORTED_PLATFORM", "暂不支持当前平台自动更新", json_mode);
+        emit_error_and_exit("UNSUPPORTED_PLATFORM", "Self-update is not supported on this platform", json_mode);
     }
 
     repo := trim(repo_override);
@@ -67,18 +67,18 @@ run_self_update :: (
         capture_and_return_output = true,
     );
     if res.type != .EXITED || res.exit_code != 0 {
-        msg := ifx trim(stderr_str).count > 0 then trim(stderr_str) else "查询 GitHub Release 失败";
+        msg := ifx trim(stderr_str).count > 0 then trim(stderr_str) else "Failed to query GitHub Release";
         emit_error_and_exit("RELEASE_FETCH_FAILED", msg, json_mode);
     }
 
     root, parsed_ok := json_parse(stdout_str);
     if !parsed_ok || !root || root.kind != .OBJECT {
-        emit_error_and_exit("RELEASE_INVALID", "无法解析 GitHub Release 响应", json_mode);
+        emit_error_and_exit("RELEASE_INVALID", "Failed to parse GitHub Release response", json_mode);
     }
 
     tag_name, tag_ok := json_get_string(root, "tag_name");
     if !tag_ok || tag_name.count == 0 {
-        emit_error_and_exit("RELEASE_INVALID", "GitHub Release 缺少 tag_name", json_mode);
+        emit_error_and_exit("RELEASE_INVALID", "GitHub Release response is missing tag_name", json_mode);
     }
     latest_ver := ifx begins_with(tag_name, "v") || begins_with(tag_name, "V") then slice(tag_name, 1, tag_name.count - 1) else tag_name;
     release_url, url_ok := json_get_string(root, "html_url");
@@ -126,18 +126,18 @@ run_self_update :: (
             write_string(builder_to_string(*sb));
         } else if check_only {
             if up_to_date {
-                print("当前已是最新版本 v%\n", APP_VERSION);
+                print("Already up to date (v%)\n", APP_VERSION);
             } else {
-                print("发现新版本：v% -> v%\n运行 `sch update` 即可升级（%）\n", APP_VERSION, latest_ver, release_url);
+                print("Update available: v% -> v%\nRun `sch update` to upgrade (%)\n", APP_VERSION, latest_ver, release_url);
             }
         } else {
-            print("当前已是最新版本 v%（如需强制重装可加 --force）\n", APP_VERSION);
+            print("Already up to date (v%; pass --force to reinstall)\n", APP_VERSION);
         }
         return;
     }
 
     if download_url.count == 0 {
-        emit_error_and_exit("ASSET_NOT_FOUND", sprint("Release % 中未找到产物 %", tag_name, asset_name), json_mode);
+        emit_error_and_exit("ASSET_NOT_FOUND", sprint("Asset % not found in release %", asset_name, tag_name), json_mode);
     }
 
     target_dir := path_strip_filename(binary_path);
@@ -150,7 +150,7 @@ run_self_update :: (
     dl_res, _, dl_err := Process.run_command("curl", "-fsSL", download_url, "-o", tmp_bin, capture_and_return_output = true);
     if dl_res.type != .EXITED || dl_res.exit_code != 0 {
         file_delete(tmp_bin);
-        emit_error_and_exit("DOWNLOAD_FAILED", ifx trim(dl_err).count > 0 then trim(dl_err) else "下载新版本失败", json_mode);
+        emit_error_and_exit("DOWNLOAD_FAILED", ifx trim(dl_err).count > 0 then trim(dl_err) else "Failed to download release binary", json_mode);
     }
 
     if checksums_url.count > 0 {
@@ -175,7 +175,7 @@ run_self_update :: (
                         actual := to_lower_copy(trim(out_tokens[0]));
                         if actual != expected {
                             file_delete(tmp_bin);
-                            emit_error_and_exit("CHECKSUM_MISMATCH", "SHA256 校验失败，已中止更新", json_mode);
+                            emit_error_and_exit("CHECKSUM_MISMATCH", "SHA256 checksum mismatch; update aborted", json_mode);
                         }
                     }
                 }
@@ -191,7 +191,7 @@ run_self_update :: (
 
     if !File_Utilities.atomic_file_replace_or_just_rename_if_destination_file_does_not_exist(tmp_bin, binary_path) {
         file_delete(tmp_bin);
-        emit_error_and_exit("INSTALL_FAILED", sprint("替换文件失败：%", binary_path), json_mode);
+        emit_error_and_exit("INSTALL_FAILED", sprint("Failed to replace binary: %", binary_path), json_mode);
     }
 
     if json_mode {
@@ -205,6 +205,6 @@ run_self_update :: (
         append(*sb, "  \"releaseUrl\": "); json_append_escaped_string(*sb, release_url); append(*sb, "\n}\n");
         write_string(builder_to_string(*sb));
     } else {
-        print("已更新 %：v% -> v%\n安装路径：%\n", CLI_NAME, APP_VERSION, latest_ver, binary_path);
+        print("Updated %: v% -> v%\nInstalled at: %\n", CLI_NAME, APP_VERSION, latest_ver, binary_path);
     }
 }

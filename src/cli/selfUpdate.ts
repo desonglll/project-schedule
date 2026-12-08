@@ -58,7 +58,7 @@ export function resolveReleaseAssetName(
   if (platform === 'win32' && arch === 'x64') return `${CLI_NAME}-windows-x64.exe`;
   throw new ServiceError(
     'UNSUPPORTED_PLATFORM',
-    `暂不支持当前平台自动更新：${platform}/${arch}`,
+    `Self-update is not supported on this platform: ${platform}/${arch}`,
     400,
   );
 }
@@ -93,7 +93,7 @@ export function verifyBufferSha256(
   if (actual !== expected) {
     throw new ServiceError(
       'CHECKSUM_MISMATCH',
-      `下载文件 SHA256 校验失败（预期 ${expected.slice(0, 12)}...，实际 ${actual.slice(0, 12)}...）`,
+      `SHA256 checksum mismatch (expected ${expected.slice(0, 12)}..., got ${actual.slice(0, 12)}...)`,
       502,
     );
   }
@@ -120,8 +120,8 @@ export async function fetchGitHubRelease(
     throw new ServiceError(
       'RELEASE_FETCH_FAILED',
       response.status === 404
-        ? `未在 ${repo} 找到对应 Release${targetVersion ? `（${targetVersion}）` : ''}`
-        : `查询 GitHub Release 失败（HTTP ${response.status}）`,
+        ? `Release not found in ${repo}${targetVersion ? ` (${targetVersion})` : ''}`
+        : `Failed to fetch GitHub release (HTTP ${response.status})`,
       response.status,
     );
   }
@@ -134,7 +134,7 @@ export async function fetchGitHubRelease(
 
   const tagName = raw.tag_name?.trim();
   if (!tagName) {
-    throw new ServiceError('RELEASE_INVALID', 'GitHub Release 返回缺少 tag_name', 502);
+    throw new ServiceError('RELEASE_INVALID', 'GitHub release response is missing tag_name', 502);
   }
 
   return {
@@ -186,7 +186,7 @@ export async function performSelfUpdate(options: {
   if (!resolvedTargetPath) {
     throw new ServiceError(
       'NOT_STANDALONE_BINARY',
-      '当前是通过源码或 Node 运行的，无法原地替换二进制。请使用 `npm i -g project-schedule@latest`、`git pull && bun run build:cli`，或传入 `--out <目标路径>` 下载独立二进制。',
+      'Running from source or Node; cannot replace binary in-place. Use `npm i -g project-schedule@latest`, `git pull && bun run build:cli`, or pass `--out <path>` to download a standalone binary.',
       400,
     );
   }
@@ -195,7 +195,7 @@ export async function performSelfUpdate(options: {
   if (!binaryAsset) {
     throw new ServiceError(
       'ASSET_NOT_FOUND',
-      `Release ${release.tagName} 中未找到当前平台产物：${assetName}`,
+      `Asset not found in release ${release.tagName}: ${assetName}`,
       404,
     );
   }
@@ -206,7 +206,7 @@ export async function performSelfUpdate(options: {
   if (!binResponse.ok) {
     throw new ServiceError(
       'DOWNLOAD_FAILED',
-      `下载 ${assetName} 失败（HTTP ${binResponse.status}）`,
+      `Failed to download ${assetName} (HTTP ${binResponse.status})`,
       binResponse.status,
     );
   }
@@ -236,8 +236,8 @@ export async function performSelfUpdate(options: {
     await unlink(tempPath).catch(() => {});
     throw new ServiceError(
       'INSTALL_FAILED',
-      `写入更新文件失败（${resolvedTargetPath}）：${
-        error instanceof Error ? error.message : '权限不足或磁盘错误'
+      `Failed to write update file (${resolvedTargetPath}): ${
+        error instanceof Error ? error.message : 'permission denied or disk error'
       }`,
       500,
     );

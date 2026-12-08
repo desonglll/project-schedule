@@ -66,12 +66,12 @@ function resolveTaskOrThrow(tasks: readonly ScheduleTask[], idOrPrefix: string):
   if (matches.length > 1) {
     throw new ServiceError(
       'AMBIGUOUS_TASK_ID',
-      `任务 ID 前缀「${key}」匹配到多条记录，请提供更完整的 ID`,
+      `Task ID prefix "${key}" matched multiple tasks; provide a longer ID`,
       409,
       { matchedIds: matches.map((t) => t.id) },
     );
   }
-  throw new ServiceError('TASK_NOT_FOUND', `未找到任务：${key}`, 404);
+  throw new ServiceError('TASK_NOT_FOUND', `Task not found: ${key}`, 404);
 }
 
 export class ScheduleService {
@@ -125,7 +125,7 @@ export class ScheduleService {
     } catch (error) {
       throw new ServiceError(
         'VALIDATION_ERROR',
-        error instanceof Error ? error.message : '任务参数无效',
+        error instanceof Error ? error.message : 'Invalid task parameters',
         400,
       );
     }
@@ -169,7 +169,7 @@ export class ScheduleService {
     } catch (error) {
       throw new ServiceError(
         'VALIDATION_ERROR',
-        error instanceof Error ? error.message : '更新参数无效',
+        error instanceof Error ? error.message : 'Invalid update parameters',
         400,
       );
     }
@@ -218,7 +218,7 @@ export class ScheduleService {
     if (!isTaskQueued(target)) {
       throw new ServiceError(
         'TASK_NOT_QUEUED',
-        `任务「${target.title}」当前不在插队队列中，请先插队再调整顺位`,
+        `Task "${target.title}" is not in the priority queue; jump it first before moving`,
         400,
       );
     }

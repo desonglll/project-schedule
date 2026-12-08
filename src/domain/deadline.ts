@@ -72,13 +72,13 @@ export function addDaysToIsoDate(isoDate: string, days: number): string {
 
 export function combineLocalDateAndTime(dateIso: string, hours: number, minutes: number): string {
   if (!isValidIsoDate(dateIso)) {
-    throw new Error('日期格式无效，应为 YYYY-MM-DD');
+    throw new Error('Invalid date format; expected YYYY-MM-DD');
   }
   if (!Number.isInteger(hours) || hours < 0 || hours > 23) {
-    throw new Error('小时必须在 0 到 23 之间');
+    throw new Error('Hours must be an integer between 0 and 23');
   }
   if (!Number.isInteger(minutes) || minutes < 0 || minutes > 59) {
-    throw new Error('分钟必须在 0 到 59 之间');
+    throw new Error('Minutes must be an integer between 0 and 59');
   }
   const [year = 2026, month = 1, day = 1] = dateIso.split('-').map(Number);
   const date = new Date(year, month - 1, day, hours, minutes, 0, 0);
@@ -102,7 +102,7 @@ export function addMinutesFromNow(minutes: number, now: Date = new Date()): stri
 export function normalizeDeadlineInput(input: string, now: Date = new Date()): string {
   const trimmed = input.trim();
   if (!trimmed) {
-    throw new Error('截止日期不能为空');
+    throw new Error('Deadline cannot be empty');
   }
 
   const relativeMatch = RELATIVE_DURATION_PATTERN.exec(trimmed);
@@ -110,7 +110,7 @@ export function normalizeDeadlineInput(input: string, now: Date = new Date()): s
     const amount = Number(relativeMatch[1]);
     const unit = (relativeMatch[2] ?? '').toLowerCase();
     if (amount <= 0) {
-      throw new Error('相对截止时间必须大于 0');
+      throw new Error('Relative deadline duration must be greater than 0');
     }
     if (unit.startsWith('d')) {
       return addDaysToIsoDate(formatLocalIsoDate(now), Math.round(amount));
@@ -120,14 +120,14 @@ export function normalizeDeadlineInput(input: string, now: Date = new Date()): s
     }
     const minutes = unit.startsWith('m') ? Math.round(amount) : Math.round(amount * 60);
     if (minutes <= 0) {
-      throw new Error('相对截止时间必须大于 0');
+      throw new Error('Relative deadline duration must be greater than 0');
     }
     return addMinutesFromNow(minutes, now);
   }
 
   if (ISO_DATE_PATTERN.test(trimmed)) {
     if (!isValidIsoDate(trimmed)) {
-      throw new Error('截止日期无效');
+      throw new Error('Invalid deadline date');
     }
     return trimmed;
   }
@@ -139,7 +139,7 @@ export function normalizeDeadlineInput(input: string, now: Date = new Date()): s
     const minutes = Number(localMatch[5]);
     const seconds = Number(localMatch[6] ?? '0');
     if (!isValidIsoDate(dateIso) || hours > 23 || minutes > 59 || seconds > 59) {
-      throw new Error('截止日期时间无效');
+      throw new Error('Invalid deadline date/time');
     }
     const [year = 2026, month = 1, day = 1] = dateIso.split('-').map(Number);
     return formatLocalIsoDateTime(new Date(year, month - 1, day, hours, minutes, seconds, 0));
@@ -151,7 +151,7 @@ export function normalizeDeadlineInput(input: string, now: Date = new Date()): s
   }
 
   throw new Error(
-    '截止格式无效，支持日期（YYYY-MM-DD）、ISO 时间（2026-12-08T18:00）或相对时间（+2h、+30m、+3d）',
+    'Invalid deadline format; expected YYYY-MM-DD, ISO datetime (2026-12-08T18:00), or relative duration (+2h, +30m, +3d)',
   );
 }
 

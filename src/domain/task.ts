@@ -81,7 +81,7 @@ export function createSubtask(
 ): TaskSubtask {
   const trimmed = title.trim();
   if (!trimmed) {
-    throw new Error('子任务标题不能为空');
+    throw new Error('Subtask title cannot be empty');
   }
   return {
     id: `sub-${createTaskId().slice(0, 12)}`,
@@ -178,7 +178,7 @@ export function createScheduleTask(
 
   const title = input.title.trim();
   if (!title) {
-    throw new Error('任务标题不能为空');
+    throw new Error('Task title cannot be empty');
   }
   const normalizedDeadline = normalizeDeadlineInput(input.deadline, nowDate);
   const activeStatus: ActiveTaskStatus = input.status ?? 'todo';
@@ -213,7 +213,7 @@ export function applyTaskPatch(
 
   const nextTitle = patch.title !== undefined ? patch.title.trim() : task.title;
   if (!nextTitle) {
-    throw new Error('任务标题不能为空');
+    throw new Error('Task title cannot be empty');
   }
   const nextDeadline =
     patch.deadline !== undefined ? normalizeDeadlineInput(patch.deadline, nowDate) : task.deadline;

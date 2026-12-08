@@ -53,7 +53,7 @@ async function callRemoteApi<T>(apiUrl: string, endpoint: string, init?: Request
 
 function requireArg(value: string | undefined, label: string): string {
   if (!value?.trim()) {
-    throw new ServiceError('MISSING_ARGUMENT', `缺少必要参数：${label}`, 400);
+    throw new ServiceError('MISSING_ARGUMENT', `Missing required argument: ${label}`, 400);
   }
   return value.trim();
 }
@@ -100,7 +100,7 @@ export async function runCli(
       },
     });
   } catch (error) {
-    stderr(error instanceof Error ? error.message : '参数解析失败');
+    stderr(error instanceof Error ? error.message : 'Failed to parse arguments');
     return 1;
   }
 
@@ -163,8 +163,8 @@ export async function runCli(
         runtime.json
           ? JSON.stringify(res, null, 2)
           : res.stopped
-            ? `已停止后台服务（PID ${res.pid}）`
-            : '当前没有运行中的后台服务',
+            ? `Stopped background daemon (PID ${res.pid})`
+            : 'No background daemon is running',
       );
       return 0;
     }
@@ -174,7 +174,7 @@ export async function runCli(
       stdout(
         runtime.json
           ? JSON.stringify({ logFile: getDaemonLogFilePath(), tail }, null, 2)
-          : tail || `暂无日志（${getDaemonLogFilePath()}）`,
+          : tail || `No logs yet (${getDaemonLogFilePath()})`,
       );
       return 0;
     }
@@ -248,7 +248,7 @@ export async function runCli(
       stdout(
         runtime.json
           ? JSON.stringify({ ok: true, outPath })
-          : `OpenAPI 3.1.0 规范已写入：${outPath}`,
+          : `OpenAPI 3.1.0 spec written to: ${outPath}`,
       );
     } else {
       stdout(specJson.trimEnd());
@@ -313,7 +313,7 @@ export async function runCli(
             ).task
           : await service.createTask({ title, deadline, status, jumpToFront });
 
-        emit({ task }, `已创建：${formatTaskLine(task)}`);
+        emit({ task }, `Created: ${formatTaskLine(task)}`);
         return 0;
       }
 
@@ -359,7 +359,7 @@ export async function runCli(
                 )
               ).task
             : await service.updateTask(id, patch);
-          emit({ task }, `已更新：${formatTaskLine(task)}`);
+          emit({ task }, `Updated: ${formatTaskLine(task)}`);
           return 0;
         }
 
@@ -380,12 +380,12 @@ export async function runCli(
         let summary: string;
         if (result.checkedOnly) {
           summary = result.upToDate
-            ? `当前已是最新版本 v${result.currentVersion}`
-            : `发现新版本：v${result.currentVersion} -> v${result.latestVersion}\n运行 \`${CLI_NAME} update\` 即可升级（${result.releaseUrl}）`;
+            ? `Already up to date (v${result.currentVersion})`
+            : `Update available: v${result.currentVersion} -> v${result.latestVersion}\nRun \`${CLI_NAME} update\` to upgrade (${result.releaseUrl})`;
         } else if (result.updated) {
-          summary = `已更新 ${CLI_NAME}：v${result.currentVersion} -> v${result.latestVersion}\n安装路径：${result.binaryPath}`;
+          summary = `Updated ${CLI_NAME}: v${result.currentVersion} -> v${result.latestVersion}\nInstalled at: ${result.binaryPath}`;
         } else {
-          summary = `当前已是最新版本 v${result.currentVersion}（如需强制重装可加 --force）`;
+          summary = `Already up to date (v${result.currentVersion}). Pass --force to reinstall.`;
         }
 
         emit(result, summary);
@@ -402,7 +402,7 @@ export async function runCli(
         if (!patch.title && !patch.deadline && !patch.status) {
           throw new ServiceError(
             'MISSING_ARGUMENT',
-            '请至少指定 --title / --deadline / --status 之一',
+            'Specify at least one of --title, --deadline, or --status',
             400,
           );
         }
@@ -415,7 +415,7 @@ export async function runCli(
               )
             ).task
           : await service.updateTask(id, patch);
-        emit({ task }, `已更新：${formatTaskLine(task)}`);
+        emit({ task }, `Updated: ${formatTaskLine(task)}`);
         return 0;
       }
 
@@ -423,7 +423,11 @@ export async function runCli(
         const id = requireArg(positionals[1], 'id');
         const status = requireArg(positionals[2], 'status (todo|in_progress|done)') as TaskStatus;
         if (status !== 'todo' && status !== 'in_progress' && status !== 'done') {
-          throw new ServiceError('VALIDATION_ERROR', '状态必须是 todo / in_progress / done', 400);
+          throw new ServiceError(
+            'VALIDATION_ERROR',
+            'Status must be todo, in_progress, or done',
+            400,
+          );
         }
         const task = runtime.apiUrl
           ? (
@@ -434,7 +438,7 @@ export async function runCli(
               )
             ).task
           : await service.setTaskStatus(id, status);
-        emit({ task }, `状态已变更：${formatTaskLine(task)}`);
+        emit({ task }, `Status updated: ${formatTaskLine(task)}`);
         return 0;
       }
 
@@ -464,7 +468,7 @@ export async function runCli(
               ).task
             : await service.toggleTask(id);
         }
-        emit({ task }, `已更新：${formatTaskLine(task)}`);
+        emit({ task }, `Updated: ${formatTaskLine(task)}`);
         return 0;
       }
 
@@ -472,7 +476,11 @@ export async function runCli(
         const id = requireArg(positionals[1], 'id');
         const position = typeof values.position === 'string' ? Number(values.position) : 0;
         if (!Number.isInteger(position) || position < 0) {
-          throw new ServiceError('VALIDATION_ERROR', '--position 必须是非负整数', 400);
+          throw new ServiceError(
+            'VALIDATION_ERROR',
+            '--position must be a non-negative integer',
+            400,
+          );
         }
         const task = runtime.apiUrl
           ? (
@@ -483,7 +491,7 @@ export async function runCli(
               )
             ).task
           : await service.jumpTask(id, position);
-        emit({ task }, `已插队：${formatTaskLine(task)}`);
+        emit({ task }, `Queued: ${formatTaskLine(task)}`);
         return 0;
       }
 
@@ -498,7 +506,7 @@ export async function runCli(
               )
             ).task
           : await service.releaseTask(id);
-        emit({ task }, `已恢复排期：${formatTaskLine(task)}`);
+        emit({ task }, `Restored schedule: ${formatTaskLine(task)}`);
         return 0;
       }
 
@@ -507,7 +515,7 @@ export async function runCli(
         const direction = requireArg(positionals[2], 'direction (up|down)');
         const delta = direction === 'up' ? -1 : direction === 'down' ? 1 : null;
         if (delta === null) {
-          throw new ServiceError('VALIDATION_ERROR', '方向必须是 up 或 down', 400);
+          throw new ServiceError('VALIDATION_ERROR', 'Direction must be up or down', 400);
         }
         const task = runtime.apiUrl
           ? (
@@ -518,7 +526,7 @@ export async function runCli(
               )
             ).task
           : await service.moveTask(id, delta);
-        emit({ task }, `顺位已调整：${formatTaskLine(task)}`);
+        emit({ task }, `Reordered: ${formatTaskLine(task)}`);
         return 0;
       }
 
@@ -533,7 +541,7 @@ export async function runCli(
               )
             ).deleted
           : await service.deleteTask(id);
-        emit({ deleted }, `已删除：${deleted.title}`);
+        emit({ deleted }, `Deleted: ${deleted.title}`);
         return 0;
       }
 
@@ -545,7 +553,10 @@ export async function runCli(
               { method: 'POST' },
             )
           : await service.clearCompleted();
-        emit(result, `已清理 ${result.removedCount} 条已完成任务`);
+        emit(
+          result,
+          `Cleared ${result.removedCount} completed ${result.removedCount === 1 ? 'task' : 'tasks'}`,
+        );
         return 0;
       }
 
@@ -645,7 +656,7 @@ export async function runCli(
       case 'export': {
         const format = (positionals[1] ?? 'md').toLowerCase();
         if (format !== 'md' && format !== 'markdown') {
-          throw new ServiceError('VALIDATION_ERROR', '仅支持导出格式：md / markdown', 400);
+          throw new ServiceError('VALIDATION_ERROR', 'Supported export formats: md, markdown', 400);
         }
         const tasks = runtime.apiUrl
           ? (await callRemoteApi<{ tasks: ScheduleTask[] }>(runtime.apiUrl, '/api/v1/tasks')).tasks
@@ -717,7 +728,7 @@ export async function runCli(
 
         emit(
           { ok: true, markdownFile: mdPath, copiedAttachments: copiedFiles },
-          `已导出 Markdown：${mdPath}${copiedFiles.length > 0 ? `（已复制 ${copiedFiles.length} 个附件至 ${path.join(outDir, 'attachments')}）` : ''}`,
+          `Exported Markdown: ${mdPath}${copiedFiles.length > 0 ? ` (copied ${copiedFiles.length} ${copiedFiles.length === 1 ? 'attachment' : 'attachments'} to ${path.join(outDir, 'attachments')})` : ''}`,
         );
         return 0;
       }
@@ -725,7 +736,7 @@ export async function runCli(
       case 'import': {
         const format = (positionals[1] ?? 'md').toLowerCase();
         if (format !== 'md' && format !== 'markdown') {
-          throw new ServiceError('VALIDATION_ERROR', '仅支持导入格式：md / markdown', 400);
+          throw new ServiceError('VALIDATION_ERROR', 'Supported import formats: md, markdown', 400);
         }
         const filePath = requireArg(positionals[2], 'markdown-file-path');
         const rawMd = await readFile(path.resolve(filePath), 'utf8');
@@ -747,7 +758,7 @@ export async function runCli(
 
         emit(
           { importedCount: parsed.length, totalCount: saved.length, replaced: replace },
-          `已从 Markdown ${replace ? '覆盖' : '追加'}导入 ${parsed.length} 条任务（当前共 ${saved.length} 条）`,
+          `Imported ${parsed.length} ${parsed.length === 1 ? 'task' : 'tasks'} from Markdown (${replace ? 'replaced' : 'appended'}; ${saved.length} total)`,
         );
         return 0;
       }
@@ -763,7 +774,7 @@ export async function runCli(
       default:
         throw new ServiceError(
           'UNKNOWN_COMMAND',
-          `未知命令：${command}（使用 --help 查看帮助）`,
+          `Unknown command: ${command} (run --help for usage)`,
           400,
         );
     }
@@ -776,13 +787,15 @@ export async function runCli(
           }),
         );
       } else {
-        runtime.stderr(`错误 [${error.code}]: ${error.message}`);
+        runtime.stderr(`Error [${error.code}]: ${error.message}`);
       }
       return 1;
     }
-    const message = error instanceof Error ? error.message : '执行失败';
+    const message = error instanceof Error ? error.message : 'Command failed';
     runtime.stderr(
-      runtime.json ? JSON.stringify({ error: { code: 'CLI_ERROR', message } }) : `错误: ${message}`,
+      runtime.json
+        ? JSON.stringify({ error: { code: 'CLI_ERROR', message } })
+        : `Error: ${message}`,
     );
     return 1;
   }
