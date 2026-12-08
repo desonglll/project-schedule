@@ -84,6 +84,8 @@ export async function runCli(
         q: { type: 'string' },
         deadline: { type: 'string', short: 'd' },
         title: { type: 'string', short: 't' },
+        details: { type: 'string' },
+        desc: { type: 'string' },
         jump: { type: 'boolean', short: 'j' },
         position: { type: 'string', short: 'p' },
         out: { type: 'string', short: 'o' },
@@ -369,16 +371,38 @@ export async function runCli(
               : typeof values['work-item'] === 'string'
                 ? values['work-item']
                 : undefined;
+        const details =
+          typeof values.details === 'string'
+            ? values.details
+            : typeof values.desc === 'string'
+              ? values.desc
+              : undefined;
         const jumpToFront = Boolean(values.jump);
 
         const task = runtime.apiUrl
           ? (
               await callRemoteApi<{ task: ScheduleTask }>(runtime.apiUrl, '/api/v1/tasks', {
                 method: 'POST',
-                body: JSON.stringify({ title, deadline, status, project, workItem, jumpToFront }),
+                body: JSON.stringify({
+                  title,
+                  deadline,
+                  status,
+                  project,
+                  workItem,
+                  details,
+                  jumpToFront,
+                }),
               })
             ).task
-          : await service.createTask({ title, deadline, status, project, workItem, jumpToFront });
+          : await service.createTask({
+              title,
+              deadline,
+              status,
+              project,
+              workItem,
+              details,
+              jumpToFront,
+            });
 
         emit({ task }, `Created: ${formatTaskLine(task)}`);
         return 0;
@@ -471,23 +495,32 @@ export async function runCli(
                 ? values['work-item']
                 : undefined;
         const hasWorkItemFlag = rawWorkItem !== undefined;
+        const rawDetails =
+          typeof values.details === 'string'
+            ? values.details
+            : typeof values.desc === 'string'
+              ? values.desc
+              : undefined;
+        const hasDetailsFlag = rawDetails !== undefined;
         const patch = {
           title: typeof values.title === 'string' ? values.title : undefined,
           deadline: typeof values.deadline === 'string' ? values.deadline : undefined,
           status: typeof values.status === 'string' ? (values.status as TaskStatus) : undefined,
           project: hasProjectFlag ? (values.project as string).trim() || null : undefined,
           workItem: hasWorkItemFlag ? rawWorkItem.trim() || null : undefined,
+          details: hasDetailsFlag ? rawDetails : undefined,
         };
         if (
           !patch.title &&
           !patch.deadline &&
           !patch.status &&
           !hasProjectFlag &&
-          !hasWorkItemFlag
+          !hasWorkItemFlag &&
+          !hasDetailsFlag
         ) {
           throw new ServiceError(
             'MISSING_ARGUMENT',
-            'Specify at least one of --title, --deadline, --status, --project, or --milestone',
+            'Specify at least one of --title, --deadline, --status, --project, --milestone, or --details',
             400,
           );
         }

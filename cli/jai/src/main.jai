@@ -53,6 +53,8 @@ Cli_Options :: struct {
     project:        string;
     has_work_item:  bool;
     work_item:      string;
+    has_details:    bool;
+    details:        string;
     has_deadline:   bool;
     deadline:       string;
     title:          string;
@@ -138,6 +140,10 @@ parse_cli_args :: (raw_args: [] string) -> Cli_Options {
             opts.deadline = raw_args[i];
         } else if (arg == "-t" || arg == "--title") && i + 1 < raw_args.count {
             i += 1; opts.title = raw_args[i];
+        } else if (arg == "--details" || arg == "--desc") && i + 1 < raw_args.count {
+            i += 1;
+            opts.has_details = true;
+            opts.details = raw_args[i];
         } else if (arg == "-p" || arg == "--position") && i + 1 < raw_args.count {
             i += 1;
             val, ok := string_to_int(raw_args[i]);
@@ -231,8 +237,8 @@ handle_edit_task :: (
     now_ms: s64,
     tz_offset_min: s64,
 ) {
-    if opts.title.count == 0 && !opts.has_deadline && opts.status.count == 0 && !opts.has_project && !opts.has_work_item {
-        emit_error_and_exit("MISSING_ARGUMENT", "Specify at least one of --title, --deadline, --status, --project, or --milestone", opts.json);
+    if opts.title.count == 0 && !opts.has_deadline && opts.status.count == 0 && !opts.has_project && !opts.has_work_item && !opts.has_details {
+        emit_error_and_exit("MISSING_ARGUMENT", "Specify at least one of --title, --deadline, --status, --project, --milestone, or --details", opts.json);
     }
     tasks := read_tasks_from_file(loc.data_file, now_ms, tz_offset_min, loc.source, opts.json);
     idx := resolve_or_exit(tasks, id, opts.json);
@@ -266,6 +272,12 @@ handle_edit_task :: (
         w := trim(opts.work_item);
         target.has_work_item = w.count > 0;
         target.work_item = w;
+        target.updated_at = now_iso;
+    }
+    if opts.has_details {
+        d := trim(opts.details);
+        target.has_details = d.count > 0;
+        target.details = d;
         target.updated_at = now_iso;
     }
 
@@ -524,6 +536,7 @@ main :: () {
         new_id := generate_task_id();
         proj_clean := trim(opts.project);
         wi_clean := trim(opts.work_item);
+        det_clean := trim(opts.details);
         new_task := Schedule_Task.{
             id = new_id,
             title = title,
@@ -536,6 +549,8 @@ main :: () {
             project = proj_clean,
             has_work_item = opts.has_work_item && wi_clean.count > 0,
             work_item = wi_clean,
+            has_details = opts.has_details && det_clean.count > 0,
+            details = det_clean,
             created_at = now_iso,
             updated_at = now_iso,
             has_completed_at = false,

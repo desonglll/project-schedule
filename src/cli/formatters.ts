@@ -54,10 +54,11 @@ Commands:
   projects               List projects and active/done/total task counts
   add <title>            Create a task
                          Options: --deadline <iso|+2h|+30m|+3d> (optional, default: today)
-                                  --project, -P <name>  --milestone, -M <name>  --status todo|in_progress  --jump
+                                  --project, -P <name>  --milestone, -M <name>  --details <markdown>
+                                  --status todo|in_progress  --jump
   get <id>               Show a single task (supports unique ID prefix)
   edit <id>              Update a task (--title <text>  --deadline <when>  --status <status>
-                                        --project, -P <name|"">  --milestone, -M <name|"">)
+                                        --project, -P <name|"">  --milestone, -M <name|"">  --details <md|"">)
   status <id> <status>   Set task status (todo | in_progress | done)
   done <id>              Mark a task as done
   reopen <id>            Reopen a completed task (restores previous active status)
@@ -109,9 +110,10 @@ Naming & Numbering Conventions (CRITICAL for Humans & AI Agents):
       e.g. "M1 Auth", "M2 Audio Engine", "v1.7 Release".
       Omit -M for standalone bugs, chores, or one-off tasks.
   - Task:
-      Write a clean, verb-first deliverable title WITHOUT redundant prefixes like "minutex:" or "M2-1":
-        GOOD: sch add "Fix audio waveform clipping on Safari" -P MinuteX -M "M2 Audio"
-        BAD:  sch add "minutex: [M2-1] Fix audio waveform clipping on Safari"
+      Keep the title SHORT and scannable (verb-first, ~4-10 words, no redundant prefixes like "minutex:" or "M2-1").
+      Put full context, acceptance criteria, or step-by-step plans in the task's Markdown details (--details):
+        GOOD: sch add "Fix Safari audio clipping" -P MinuteX -M "M2 Audio" --details "Clamp PCM buffer & add WebAudio test"
+        BAD:  sch add "minutex: [M2-1] Fix Safari audio waveform clipping when buffer overflows and add unit tests"
       Locate tasks by scope + unique ID prefix:
         sch list -P MinuteX -M "M2 Audio" --json  ->  sch status <id-prefix> in_progress
   - Subtask:
@@ -120,14 +122,15 @@ Naming & Numbering Conventions (CRITICAL for Humans & AI Agents):
 AI Agent Operating Rules:
   1. Always pass --json for deterministic parsing and exact task IDs.
   2. Read before writing: run \`sch list --filter active --json\` before adding to avoid duplicates.
-  3. Omit --deadline unless a real deadline exists (defaults to today); prefer +2h, +3d, or YYYY-MM-DD.
-  4. Use -P <project> and optional -M <milestone> for classification; clear via \`sch edit <id> -M ""\`.
-  5. Filter direct (non-milestone) tasks under a project with \`-P <project> -M __none__\`.
-  6. Use --jump only for genuine top-priority interruptions; release when no longer P0.
-  7. Check \`sch whoami --json\` to verify local vs remote backend; every remote write logs a revision (\`sch log\`).
+  3. Keep task titles brief; write detailed requirements, context, and implementation plans in \`--details\` (Markdown).
+  4. Omit --deadline unless a real deadline exists (defaults to today); prefer +2h, +3d, or YYYY-MM-DD.
+  5. Use -P <project> and optional -M <milestone> for classification; clear via \`sch edit <id> -M ""\`.
+  6. Filter direct (non-milestone) tasks under a project with \`-P <project> -M __none__\`.
+  7. Use --jump only for genuine top-priority interruptions; release when no longer P0.
+  8. Check \`sch whoami --json\` to verify local vs remote backend; every remote write logs a revision (\`sch log\`).
 
 Examples:
-  sch add "Fix audio waveform clipping on Safari" -P MinuteX -M "M2 Audio" --json
+  sch add "Fix Safari audio clipping" -P MinuteX -M "M2 Audio" --details "Repro on Safari 18, clamp buffer, add test" --json
   sch add "Patch nginx gzip header" -P Infra --deadline +2h --jump --json
   sch list -P MinuteX -M "M2 Audio" --filter active --json
   sch list -P MinuteX -M __none__ --json
