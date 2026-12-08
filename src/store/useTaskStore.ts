@@ -114,6 +114,8 @@ interface TaskStoreState {
   addTask: (input: CreateTaskInput) => void;
   updateTask: (taskId: string, patch: UpdateTaskPatch) => void;
   bulkUpdateTasks: (taskIds: readonly string[], patch: UpdateTaskPatch, notice?: string) => number;
+  bulkSetStatus: (taskIds: readonly string[], status: TaskStatus, notice?: string) => number;
+  bulkDeleteTasks: (taskIds: readonly string[], notice?: string) => number;
   duplicateTasks: (
     taskIds: readonly string[],
     options?: {
@@ -629,6 +631,49 @@ export const useTaskStore = create<TaskStoreState>((set, get) => ({
       toast: notice ? makeToast(notice, { tone: 'success', canUndo: true }) : null,
     });
     return updatedCount;
+  },
+
+  bulkSetStatus: (taskIds, status, notice) => {
+    const idSet = new Set(taskIds);
+    if (idSet.size === 0) return 0;
+    const prevTasks = get().tasks;
+    const nowIso = new Date().toISOString();
+    let updatedCount = 0;
+    const updated = prevTasks.map((task) => {
+      if (!idSet.has(task.id) || task.status === status) return task;
+      updatedCount += 1;
+      return transitionTaskStatus(task, status, nowIso);
+    });
+    if (updatedCount === 0) return 0;
+    const nextTasks = normalizeQueueOrders(updated);
+    const lastSavedAt = persistAndStamp(nextTasks, get().filter);
+    set({
+      tasks: nextTasks,
+      lastSavedAt,
+      undoSnapshot: prevTasks,
+      toast: notice ? makeToast(notice, { tone: 'success', canUndo: true }) : null,
+    });
+    return updatedCount;
+  },
+
+  bulkDeleteTasks: (taskIds, notice) => {
+    const idSet = new Set(taskIds);
+    if (idSet.size === 0) return 0;
+    const prevTasks = get().tasks;
+    const matchedDirectCount = prevTasks.filter((task) => idSet.has(task.id)).length;
+    if (matchedDirectCount === 0) return 0;
+    const filtered = prevTasks.filter(
+      (task) => !idSet.has(task.id) && !(task.parentId && idSet.has(task.parentId)),
+    );
+    const nextTasks = normalizeQueueOrders(filtered);
+    const lastSavedAt = persistAndStamp(nextTasks, get().filter);
+    set({
+      tasks: nextTasks,
+      lastSavedAt,
+      undoSnapshot: prevTasks,
+      toast: notice ? makeToast(notice, { canUndo: true }) : null,
+    });
+    return matchedDirectCount;
   },
 
   duplicateTasks: (taskIds, options = {}) => {

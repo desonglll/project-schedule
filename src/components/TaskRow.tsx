@@ -22,6 +22,7 @@ import {
   type TaskStatus,
   type UpdateTaskPatch,
 } from '@/domain/task';
+import { useLongPressMultiSelect } from '@/hooks/useLongPressMultiSelect';
 import { useI18n } from '@/i18n/useI18n';
 import { useTaskStore } from '@/store/useTaskStore';
 import { openTaskContextMenu } from '@/utils/openEntityContextMenu';
@@ -155,6 +156,14 @@ function TaskRowBody({
   const titleInputRef = useRef<HTMLInputElement>(null);
   const rowElRef = useRef<HTMLLIElement | null>(null);
   const lastRenameSeqRef = useRef<number | undefined>(renameRequestSeq);
+  const handledMouseDownToggleRef = useRef(false);
+
+  const { isPressing, shouldSuppressClick, touchHandlers } = useLongPressMultiSelect({
+    enabled: Boolean(onToggleMultiSelect) && !multiSelectMode && !editingTitle,
+    onLongPress: () => {
+      onToggleMultiSelect?.(task.id, false);
+    },
+  });
 
   const allTasks = useTaskStore((state) => state.tasks);
   const completed = isTaskCompleted(task);
@@ -228,8 +237,14 @@ function TaskRowBody({
     <li
       ref={setCombinedRef}
       style={drag?.style}
+      data-task-card-id={task.id}
       data-selected={isSelected ? 'true' : undefined}
+      {...touchHandlers}
       onContextMenu={(event) => {
+        if (shouldSuppressClick()) {
+          event.preventDefault();
+          return;
+        }
         openTaskContextMenu(event, {
           task,
           isExpanded,
@@ -242,23 +257,27 @@ function TaskRowBody({
         if (!multiSelectMode && !isSelected) {
           onSelect();
         }
+        handledMouseDownToggleRef.current = false;
         if (event.button !== 0 || !onToggleMultiSelect) return;
         const targetEl = event.target as HTMLElement | null;
         if (multiSelectMode) {
           if (event.shiftKey) event.preventDefault();
           if (!targetEl?.closest('button, input, a, label')) {
+            handledMouseDownToggleRef.current = true;
             onToggleMultiSelect(task.id, event.shiftKey);
           }
         } else if (event.metaKey || event.ctrlKey || event.shiftKey) {
-          if (event.shiftKey) event.preventDefault();
           if (!targetEl?.closest('input, textarea')) {
             event.preventDefault();
+            handledMouseDownToggleRef.current = true;
             onToggleMultiSelect(task.id, event.shiftKey);
           }
         }
       }}
-      className={`group relative flex flex-col px-3.5 py-3 transition-colors md:pl-5 md:pr-4 ${
-        multiSelectMode ? 'cursor-pointer select-none' : ''
+      className={`group relative flex flex-col px-3.5 py-3 transition-[background-color,transform] duration-150 md:pl-5 md:pr-4 ${
+        editingTitle ? '' : 'touch-no-callout'
+      } ${multiSelectMode ? 'cursor-pointer select-none' : ''} ${
+        isPressing ? 'scale-[0.99] bg-progress-bg/25' : ''
       } ${
         isDragging
           ? 'bg-surface-subtle/90 opacity-30'
@@ -301,6 +320,7 @@ function TaskRowBody({
       {drag && !multiSelectMode && (
         <button
           type="button"
+          data-drag-handle="true"
           {...drag.attributes}
           {...drag.listeners}
           aria-label={t.row.dragAria}
@@ -316,6 +336,7 @@ function TaskRowBody({
           {drag && (
             <button
               type="button"
+              data-drag-handle="true"
               {...drag.attributes}
               {...drag.listeners}
               aria-label={t.row.dragAria}
@@ -333,6 +354,14 @@ function TaskRowBody({
               aria-label={task.title}
               onClick={(event) => {
                 event.stopPropagation();
+                if (shouldSuppressClick()) {
+                  event.preventDefault();
+                  return;
+                }
+                if (handledMouseDownToggleRef.current) {
+                  handledMouseDownToggleRef.current = false;
+                  return;
+                }
                 onToggleMultiSelect?.(task.id, event.shiftKey);
               }}
               className={`mt-0.5 flex h-[19px] w-[19px] shrink-0 items-center justify-center rounded-[5px] border transition-all duration-150 md:mt-0 sm:h-[18px] sm:w-[18px] ${
@@ -426,6 +455,14 @@ function TaskRowBody({
                   <button
                     type="button"
                     onClick={(event) => {
+                      if (shouldSuppressClick()) {
+                        event.preventDefault();
+                        return;
+                      }
+                      if (handledMouseDownToggleRef.current) {
+                        handledMouseDownToggleRef.current = false;
+                        return;
+                      }
                       if (multiSelectMode) {
                         onToggleMultiSelect?.(task.id, event.shiftKey);
                         return;

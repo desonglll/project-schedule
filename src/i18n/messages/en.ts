@@ -445,7 +445,7 @@ export const enMessages: MessageCatalog = {
     toggleSelect: 'Select',
     toggleSelectExit: 'Done',
     selectedCount: (count) => `${count} selected`,
-    pickHint: 'Click tasks to select (Shift+click for range)',
+    pickHint: 'Click or drag to select · Shift range · ⌘A all',
     selectAll: 'Select all',
     clearSelection: 'Clear',
     moveButton: 'Move to…',
@@ -453,6 +453,11 @@ export const enMessages: MessageCatalog = {
     keepUnchanged: 'Keep unchanged',
     applyMove: (count) => `Move ${count}`,
     movedToast: (count) => `Moved ${count} ${count === 1 ? 'task' : 'tasks'}`,
+    statusButton: 'Status',
+    statusUpdatedToast: (count, statusLabel) =>
+      `Marked ${count} ${count === 1 ? 'task' : 'tasks'} as ${statusLabel}`,
+    deleteButton: 'Delete',
+    deletedToast: (count) => `Deleted ${count} ${count === 1 ? 'task' : 'tasks'}`,
     doneButton: 'Done',
   },
   board: {
