@@ -46,6 +46,8 @@
     "build:cli:node": "bun build --target node --minify src/cli/main.ts --outfile dist-cli/sch.mjs",
     "build:cli:jai": "cd cli/jai && jai-macos build.jai",
     "release:jai": "bash scripts/release-jai.sh",
+    "release:jai:watch": "bash scripts/watch-jai-release.sh",
+    "release:jai:install-agent": "bash scripts/install-jai-release-agent.sh",
     "test:conformance": "node spec/conformance.mjs ./dist-cli/sch",
     "test:conformance:jai": "node spec/conformance.mjs ./dist-cli/sch-jai",
     "openapi:export": "node src/cli/main.ts openapi --out openapi.json",
