@@ -116,6 +116,8 @@ interface TaskStoreState {
   setSearchQuery: (query: string) => void;
   importTasksJson: (rawJson: string) => number;
   importTasksMarkdown: (rawMarkdown: string, mode?: 'append' | 'replace') => number;
+  renameProjectInTasks: (oldName: string, newName: string) => void;
+  clearProjectFromTasks: (name: string) => void;
   resetToStarterTasks: () => void;
   undoLastAction: () => void;
   dismissToast: () => void;
@@ -650,6 +652,45 @@ export const useTaskStore = create<TaskStoreState>((set, get) => ({
       }),
     });
     return parsed.length;
+  },
+
+  renameProjectInTasks: (oldName, newName) => {
+    const oldLower = oldName.trim().toLowerCase();
+    const nextName = newName.trim();
+    if (!oldLower || !nextName) return;
+    const prevTasks = get().tasks;
+    const nowIso = new Date().toISOString();
+    let changed = false;
+    const nextTasks = prevTasks.map((task) => {
+      if ((task.project ?? '').trim().toLowerCase() === oldLower) {
+        changed = true;
+        return { ...task, project: nextName, updatedAt: nowIso };
+      }
+      return task;
+    });
+    if (!changed) return;
+    const lastSavedAt = persistAndStamp(nextTasks, get().filter);
+    set({ tasks: nextTasks, lastSavedAt, undoSnapshot: prevTasks });
+  },
+
+  clearProjectFromTasks: (name) => {
+    const targetLower = name.trim().toLowerCase();
+    if (!targetLower) return;
+    const prevTasks = get().tasks;
+    const nowIso = new Date().toISOString();
+    let changed = false;
+    const nextTasks = prevTasks.map((task) => {
+      if ((task.project ?? '').trim().toLowerCase() === targetLower) {
+        changed = true;
+        const copy = { ...task, updatedAt: nowIso };
+        delete copy.project;
+        return copy;
+      }
+      return task;
+    });
+    if (!changed) return;
+    const lastSavedAt = persistAndStamp(nextTasks, get().filter);
+    set({ tasks: nextTasks, lastSavedAt, undoSnapshot: prevTasks });
   },
 
   resetToStarterTasks: () => {

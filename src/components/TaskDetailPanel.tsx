@@ -27,6 +27,7 @@ import {
 import { useI18n } from '@/i18n/useI18n';
 import { storeTaskAttachmentFile } from '@/storage/markdownExportClient';
 import { useTaskStore } from '@/store/useTaskStore';
+import { ProjectPicker } from './ProjectPicker';
 import { SubtaskList } from './SubtaskList';
 import { TaskAttachmentStrip } from './TaskAttachmentStrip';
 
@@ -274,6 +275,16 @@ export function TaskDetailPanel({ task, onUpdateTask }: TaskDetailPanelProps) {
             : ''
         }`}
       >
+        {/* 0. Project group assignment */}
+        <div className="flex items-center justify-between gap-2">
+          <ProjectPicker
+            value={task.project}
+            onChange={(nextProject) => onUpdateTask(task.id, { project: nextProject ?? null })}
+            align="left"
+            size="detail"
+          />
+        </div>
+
         {/* 1. First-class Subtasks checklist */}
         <SubtaskList
           subtasks={task.subtasks ?? []}

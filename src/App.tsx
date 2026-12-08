@@ -1,18 +1,21 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AuthModal } from '@/components/AuthModal';
 import { FilterBar, type FilterCounts } from '@/components/FilterBar';
+import { ProjectBar } from '@/components/ProjectBar';
 import { ScheduleHeader } from '@/components/ScheduleHeader';
 import { ShortcutHelpModal } from '@/components/ShortcutHelpModal';
 import { SyncHistoryModal } from '@/components/SyncHistoryModal';
 import { TaskComposer } from '@/components/TaskComposer';
 import { TaskList } from '@/components/TaskList';
 import { ToastBar } from '@/components/ToastBar';
+import { normalizeProjectName, UNASSIGNED_PROJECT_FILTER } from '@/domain/project';
 import { partitionScheduleTasks } from '@/domain/scheduleSort';
 import { isTaskCompleted, type ScheduleTask } from '@/domain/task';
 import { computeTaskDiff } from '@/domain/taskHistory';
 import { useTaskKeyboardNav } from '@/hooks/useTaskKeyboardNav';
 import { useAppearanceStore } from '@/store/useAppearanceStore';
 import { useAuthStore } from '@/store/useAuthStore';
+import { useProjectStore } from '@/store/useProjectStore';
 import { useTaskStore } from '@/store/useTaskStore';
 
 export function App() {
@@ -50,7 +53,10 @@ export function App() {
   const setSearchQuery = useTaskStore((state) => state.setSearchQuery);
   const importTasksJson = useTaskStore((state) => state.importTasksJson);
   const importTasksMarkdown = useTaskStore((state) => state.importTasksMarkdown);
+  const renameProjectInTasks = useTaskStore((state) => state.renameProjectInTasks);
+  const clearProjectFromTasks = useTaskStore((state) => state.clearProjectFromTasks);
   const resetToStarterTasks = useTaskStore((state) => state.resetToStarterTasks);
+  const selectedProject = useProjectStore((state) => state.selectedProject);
   const undoLastAction = useTaskStore((state) => state.undoLastAction);
   const dismissToast = useTaskStore((state) => state.dismissToast);
   const showNotice = useTaskStore((state) => state.showNotice);
@@ -106,11 +112,22 @@ export function App() {
     };
   }, [hydrateFromApi, refreshAuthStatus, syncSystemPreference]);
 
+  const projectScopedTasks = useMemo(() => {
+    if (selectedProject === null) {
+      return tasks;
+    }
+    if (selectedProject === UNASSIGNED_PROJECT_FILTER) {
+      return tasks.filter((task) => !normalizeProjectName(task.project));
+    }
+    const targetLower = selectedProject.toLowerCase();
+    return tasks.filter((task) => (task.project ?? '').trim().toLowerCase() === targetLower);
+  }, [tasks, selectedProject]);
+
   const filterCounts = useMemo<FilterCounts>(() => {
     let done = 0;
     let inProgress = 0;
     let todo = 0;
-    for (const task of tasks) {
+    for (const task of projectScopedTasks) {
       if (isTaskCompleted(task)) {
         done += 1;
       } else if (task.status === 'in_progress') {
@@ -120,17 +137,17 @@ export function App() {
       }
     }
     return {
-      all: tasks.length,
-      active: tasks.length - done,
+      all: projectScopedTasks.length,
+      active: projectScopedTasks.length - done,
       in_progress: inProgress,
       todo,
       done,
     };
-  }, [tasks]);
+  }, [projectScopedTasks]);
 
   const orderedVisibleTasks = useMemo<ScheduleTask[]>(() => {
     const normalizedQuery = searchQuery.trim().toLowerCase();
-    const filtered = tasks.filter((task) => {
+    const filtered = projectScopedTasks.filter((task) => {
       if (normalizedQuery && !task.title.toLowerCase().includes(normalizedQuery)) {
         return false;
       }
@@ -150,7 +167,7 @@ export function App() {
     });
     const { queued, scheduled, completed } = partitionScheduleTasks(filtered);
     return completedExpanded ? [...queued, ...scheduled, ...completed] : [...queued, ...scheduled];
-  }, [tasks, filter, searchQuery, completedExpanded]);
+  }, [projectScopedTasks, filter, searchQuery, completedExpanded]);
 
   useEffect(() => {
     if (selectedTaskId && !orderedVisibleTasks.some((item) => item.id === selectedTaskId)) {
@@ -228,7 +245,22 @@ export function App() {
           onNotify={showNotice}
         />
 
-        <TaskComposer now={now} inputRef={composerInputRef} onAddTask={addTask} />
+        <ProjectBar
+          tasks={tasks}
+          onRenameProject={renameProjectInTasks}
+          onClearProject={clearProjectFromTasks}
+        />
+
+        <TaskComposer
+          now={now}
+          defaultProject={
+            selectedProject && selectedProject !== UNASSIGNED_PROJECT_FILTER
+              ? selectedProject
+              : undefined
+          }
+          inputRef={composerInputRef}
+          onAddTask={addTask}
+        />
 
         <FilterBar
           filter={filter}
@@ -240,7 +272,7 @@ export function App() {
         />
 
         <TaskList
-          tasks={tasks}
+          tasks={projectScopedTasks}
           now={now}
           filter={filter}
           searchQuery={searchQuery}

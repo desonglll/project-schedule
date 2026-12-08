@@ -1,0 +1,190 @@
+import { Check, Folder, Plus, X } from 'lucide-react';
+import { type FormEvent, useEffect, useMemo, useRef, useState } from 'react';
+import { getProjectColor } from '@/domain/project';
+import { useI18n } from '@/i18n/useI18n';
+import { useProjectStore } from '@/store/useProjectStore';
+import { useTaskStore } from '@/store/useTaskStore';
+
+interface ProjectPickerProps {
+  value: string | undefined;
+  onChange: (nextProject: string | undefined) => void;
+  align?: 'left' | 'right';
+  size?: 'composer' | 'detail';
+}
+
+export function ProjectPicker({
+  value,
+  onChange,
+  align = 'right',
+  size = 'composer',
+}: ProjectPickerProps) {
+  const { t } = useI18n();
+  const tasks = useTaskStore((s) => s.tasks);
+  const savedProjects = useProjectStore((s) => s.savedProjects);
+  const createProject = useProjectStore((s) => s.createProject);
+
+  const [open, setOpen] = useState(false);
+  const [draftName, setDraftName] = useState('');
+  const containerRef = useRef<HTMLDivElement>(null);
+
+  const projectNames = useMemo(() => {
+    const seen = new Map<string, string>();
+    for (const item of savedProjects) {
+      seen.set(item.name.toLowerCase(), item.name);
+    }
+    for (const task of tasks) {
+      if (task.project?.trim()) {
+        const key = task.project.trim().toLowerCase();
+        if (!seen.has(key)) {
+          seen.set(key, task.project.trim());
+        }
+      }
+    }
+    return [...seen.values()].sort((a, b) => a.localeCompare(b));
+  }, [savedProjects, tasks]);
+
+  const colorMap = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const p of savedProjects) {
+      if (p.colorId) map.set(p.name.toLowerCase(), p.colorId);
+    }
+    return map;
+  }, [savedProjects]);
+
+  useEffect(() => {
+    if (!open) return;
+    const handleOutside = (event: MouseEvent) => {
+      if (containerRef.current && !containerRef.current.contains(event.target as Node)) {
+        setOpen(false);
+      }
+    };
+    const handleEsc = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setOpen(false);
+    };
+    window.addEventListener('mousedown', handleOutside);
+    window.addEventListener('keydown', handleEsc);
+    return () => {
+      window.removeEventListener('mousedown', handleOutside);
+      window.removeEventListener('keydown', handleEsc);
+    };
+  }, [open]);
+
+  const activeColor = value ? getProjectColor(value, colorMap.get(value.toLowerCase())) : null;
+
+  const handleCreateSubmit = (event: FormEvent) => {
+    event.preventDefault();
+    const created = createProject(draftName);
+    if (!created) return;
+    onChange(created);
+    setDraftName('');
+    setOpen(false);
+  };
+
+  return (
+    <div className="relative shrink-0" ref={containerRef}>
+      <button
+        type="button"
+        onClick={() => setOpen((prev) => !prev)}
+        aria-expanded={open}
+        aria-haspopup="listbox"
+        title={t.projects.assignTitle}
+        className={`inline-flex items-center gap-1.5 rounded-[var(--radius-control)] transition-colors active:scale-[0.97] ${
+          size === 'detail'
+            ? 'h-7 border border-line bg-surface px-2 text-[var(--text-micro)] hover:border-line-strong'
+            : 'h-8 px-2 text-[var(--text-caption)] hover:bg-surface-hover'
+        } ${value ? 'font-medium text-ink-primary' : 'text-ink-muted hover:text-ink-primary'}`}
+      >
+        {activeColor ? (
+          <span
+            className="h-2 w-2 shrink-0 rounded-full"
+            style={{ backgroundColor: activeColor.dot }}
+            aria-hidden="true"
+          />
+        ) : (
+          <Folder className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+        )}
+        <span className="max-w-[96px] truncate">{value ?? t.projects.noProjectShort}</span>
+      </button>
+
+      {open && (
+        <div
+          className={`surface-floating animate-popover-enter absolute top-9 z-40 w-52 rounded-[var(--radius-card)] border border-line p-1.5 shadow-[var(--shadow-floating)] ${
+            align === 'right' ? 'right-0' : 'left-0'
+          }`}
+        >
+          <div className="max-h-48 space-y-0.5 overflow-y-auto">
+            <button
+              type="button"
+              onClick={() => {
+                onChange(undefined);
+                setOpen(false);
+              }}
+              className={`flex w-full items-center justify-between gap-2 rounded-[var(--radius-control)] px-2 py-1.5 text-left text-[var(--text-caption)] transition-colors ${
+                !value
+                  ? 'bg-surface-hover font-medium text-ink-primary'
+                  : 'text-ink-secondary hover:bg-surface-hover hover:text-ink-primary'
+              }`}
+            >
+              <span className="flex items-center gap-2">
+                <X className="h-3 w-3 text-ink-muted" />
+                <span>{t.projects.noProject}</span>
+              </span>
+              {!value && <Check className="h-3 w-3 text-ink-primary" />}
+            </button>
+
+            {projectNames.map((name) => {
+              const color = getProjectColor(name, colorMap.get(name.toLowerCase()));
+              const active = value?.toLowerCase() === name.toLowerCase();
+              return (
+                <button
+                  key={name}
+                  type="button"
+                  onClick={() => {
+                    onChange(name);
+                    setOpen(false);
+                  }}
+                  className={`flex w-full items-center justify-between gap-2 rounded-[var(--radius-control)] px-2 py-1.5 text-left text-[var(--text-caption)] transition-colors ${
+                    active
+                      ? 'bg-surface-hover font-medium text-ink-primary'
+                      : 'text-ink-secondary hover:bg-surface-hover hover:text-ink-primary'
+                  }`}
+                >
+                  <span className="flex min-w-0 items-center gap-2">
+                    <span
+                      className="h-2 w-2 shrink-0 rounded-full"
+                      style={{ backgroundColor: color.dot }}
+                    />
+                    <span className="truncate">{name}</span>
+                  </span>
+                  {active && <Check className="h-3 w-3 shrink-0 text-ink-primary" />}
+                </button>
+              );
+            })}
+          </div>
+
+          <form
+            onSubmit={handleCreateSubmit}
+            className="mt-1.5 flex items-center gap-1 border-t border-line/70 pt-1.5"
+          >
+            <input
+              type="text"
+              value={draftName}
+              onChange={(event) => setDraftName(event.target.value)}
+              placeholder={t.projects.newPlaceholder}
+              maxLength={48}
+              className="h-7 min-w-0 flex-1 rounded-[6px] border border-line bg-surface-subtle px-2 text-[12px] text-ink-primary placeholder:text-ink-muted/75 focus:border-line-strong focus:outline-none"
+            />
+            <button
+              type="submit"
+              disabled={!draftName.trim()}
+              aria-label={t.projects.createAria}
+              className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-[6px] bg-accent text-accent-fg transition-colors hover:bg-accent-hover disabled:opacity-35"
+            >
+              <Plus className="h-3.5 w-3.5" />
+            </button>
+          </form>
+        </div>
+      )}
+    </div>
+  );
+}

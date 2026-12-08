@@ -49,6 +49,8 @@ Cli_Options :: struct {
     filter:         string;
     status:         string;
     query:          string;
+    has_project:    bool;
+    project:        string;
     has_deadline:   bool;
     deadline:       string;
     title:          string;
@@ -120,6 +122,10 @@ parse_cli_args :: (raw_args: [] string) -> Cli_Options {
             i += 1; opts.status = raw_args[i];
         } else if arg == "--q" && i + 1 < raw_args.count {
             i += 1; opts.query = raw_args[i];
+        } else if (arg == "-P" || arg == "--project") && i + 1 < raw_args.count {
+            i += 1;
+            opts.has_project = true;
+            opts.project = raw_args[i];
         } else if (arg == "-d" || arg == "--deadline") && i + 1 < raw_args.count {
             i += 1;
             opts.has_deadline = true;
@@ -158,6 +164,60 @@ resolve_or_exit :: (tasks: [] Schedule_Task, id_or_prefix: string, json_mode: bo
     return -1;
 }
 
+Project_Summary :: struct {
+    name:   string;
+    total:  s64;
+    active: s64;
+    done:   s64;
+}
+
+emit_project_summaries :: (tasks: [] Schedule_Task, json_mode: bool) {
+    summaries: [..] Project_Summary;
+    for tasks {
+        if !it.has_project || trim(it.project).count == 0 continue;
+        pname := trim(it.project);
+        found_idx: s64 = -1;
+        for s, si: summaries {
+            if s.name == pname { found_idx = si; break; }
+        }
+        if found_idx < 0 {
+            array_add(*summaries, .{
+                name = pname,
+                total = 1,
+                active = ifx it.status == .DONE then 0 else 1,
+                done = ifx it.status == .DONE then 1 else 0,
+            });
+        } else {
+            summaries[found_idx].total += 1;
+            if it.status == .DONE summaries[found_idx].done += 1;
+            else summaries[found_idx].active += 1;
+        }
+    }
+
+    if json_mode {
+        sb: String_Builder;
+        append(*sb, "{\n  \"projects\": [\n");
+        for summaries {
+            append(*sb, "    {\"name\": ");
+            json_append_escaped_string(*sb, it.name);
+            print_to_builder(*sb, ", \"active\": %, \"done\": %, \"total\": %}", it.active, it.done, it.total);
+            if it_index < summaries.count - 1 append(*sb, ",");
+            append(*sb, "\n");
+        }
+        print_to_builder(*sb, "  ],\n  \"count\": %\n}\n", summaries.count);
+        write_string(builder_to_string(*sb));
+        return;
+    }
+
+    if summaries.count == 0 {
+        print("No project groups yet (assign one via `sch add \"...\" -P <project>`).\n");
+        return;
+    }
+    for summaries {
+        print("% | active: % | done: % | total: %\n", it.name, it.active, it.done, it.total);
+    }
+}
+
 handle_edit_task :: (
     opts: Cli_Options,
     id: string,
@@ -165,8 +225,8 @@ handle_edit_task :: (
     now_ms: s64,
     tz_offset_min: s64,
 ) {
-    if opts.title.count == 0 && opts.deadline.count == 0 && opts.status.count == 0 {
-        emit_error_and_exit("MISSING_ARGUMENT", "Specify at least one of --title, --deadline, or --status", opts.json);
+    if opts.title.count == 0 && !opts.has_deadline && opts.status.count == 0 && !opts.has_project {
+        emit_error_and_exit("MISSING_ARGUMENT", "Specify at least one of --title, --deadline, --status, or --project", opts.json);
     }
     tasks := read_tasks_from_file(loc.data_file, now_ms, tz_offset_min, loc.source, opts.json);
     idx := resolve_or_exit(tasks, id, opts.json);
@@ -179,7 +239,7 @@ handle_edit_task :: (
         target.title = t;
         target.updated_at = now_iso;
     }
-    if opts.deadline.count > 0 {
+    if opts.has_deadline {
         norm, ok := normalize_deadline_input(opts.deadline, now_ms, tz_offset_min);
         if !ok emit_error_and_exit("VALIDATION_ERROR", "Invalid deadline format", opts.json);
         target.deadline = norm;
@@ -189,6 +249,12 @@ handle_edit_task :: (
         st, ok := parse_task_status(opts.status);
         if !ok emit_error_and_exit("VALIDATION_ERROR", "status must be todo, in_progress, or done", opts.json);
         transition_task_status(target, st, now_iso);
+    }
+    if opts.has_project {
+        p := trim(opts.project);
+        target.has_project = p.count > 0;
+        target.project = p;
+        target.updated_at = now_iso;
     }
 
     target_id := target.id;
@@ -368,6 +434,7 @@ main :: () {
 
         filtered: [..] Schedule_Task;
         q_lower := to_lower_copy(trim(opts.query));
+        proj_lower := to_lower_copy(trim(opts.project));
         for tasks {
             if opts.status.count > 0 {
                 st, ok := parse_task_status(opts.status);
@@ -378,6 +445,13 @@ main :: () {
             if opts.filter == "todo" && it.status != .TODO continue;
             if opts.filter == "done" && it.status != .DONE continue;
             if opts.queued && !is_task_queued(it) continue;
+            if opts.has_project && proj_lower.count > 0 {
+                if proj_lower == "__none__" {
+                    if it.has_project && trim(it.project).count > 0 continue;
+                } else if !it.has_project || to_lower_copy(trim(it.project)) != proj_lower {
+                    continue;
+                }
+            }
             if q_lower.count > 0 {
                 title_lower := to_lower_copy(it.title);
                 found, _ := contains(title_lower, q_lower);
@@ -388,6 +462,12 @@ main :: () {
 
         if opts.json print("%\n", encode_tasks_envelope(filtered));
         else print("%\n", format_task_list(filtered, now_ms, tz_offset_min));
+        return;
+    }
+
+    if cmd == "projects" {
+        tasks := read_tasks_from_file(data_file, now_ms, tz_offset_min, loc.source, opts.json);
+        emit_project_summaries(tasks, opts.json);
         return;
     }
 
@@ -422,6 +502,7 @@ main :: () {
 
         tasks := read_tasks_from_file(data_file, now_ms, tz_offset_min, loc.source, opts.json);
         new_id := generate_task_id();
+        proj_clean := trim(opts.project);
         new_task := Schedule_Task.{
             id = new_id,
             title = title,
@@ -430,6 +511,8 @@ main :: () {
             previous_active_status = active_status,
             has_queue_order = opts.jump,
             queue_order = 0,
+            has_project = opts.has_project && proj_clean.count > 0,
+            project = proj_clean,
             created_at = now_iso,
             updated_at = now_iso,
             has_completed_at = false,

@@ -14,6 +14,7 @@ import {
   useRef,
   useState,
 } from 'react';
+import { getProjectColor } from '@/domain/project';
 import {
   getSubtaskProgress,
   isTaskCompleted,
@@ -23,6 +24,7 @@ import {
   type UpdateTaskPatch,
 } from '@/domain/task';
 import { useI18n } from '@/i18n/useI18n';
+import { useProjectStore } from '@/store/useProjectStore';
 import { QueueRankBadge } from './QueueRankBadge';
 import { TaskRowActions } from './TaskRowActions';
 
@@ -136,6 +138,9 @@ function TaskRowBody({
   onMoveInQueue,
 }: TaskRowProps & { drag?: DragBindings }) {
   const { t } = useI18n();
+  const selectedProject = useProjectStore((s) => s.selectedProject);
+  const savedProjects = useProjectStore((s) => s.savedProjects);
+  const setSelectedProject = useProjectStore((s) => s.setSelectedProject);
   const [editingTitle, setEditingTitle] = useState(false);
   const [draftTitle, setDraftTitle] = useState(task.title);
   const titleInputRef = useRef<HTMLInputElement>(null);
@@ -353,6 +358,32 @@ function TaskRowBody({
                 >
                   {task.title}
                 </button>
+                {selectedProject === null &&
+                  task.project &&
+                  (() => {
+                    const colorId = savedProjects.find(
+                      (p) => p.name.toLowerCase() === task.project?.toLowerCase(),
+                    )?.colorId;
+                    const pColor = getProjectColor(task.project, colorId);
+                    return (
+                      <button
+                        type="button"
+                        onClick={(event) => {
+                          event.stopPropagation();
+                          setSelectedProject(task.project ?? null);
+                        }}
+                        className="inline-flex h-5 shrink-0 items-center gap-1 rounded-[var(--radius-pill)] px-1.5 text-[11px] font-medium transition-opacity hover:opacity-80"
+                        style={{ backgroundColor: pColor.bg, color: pColor.fg }}
+                      >
+                        <span
+                          className="h-1.5 w-1.5 shrink-0 rounded-full"
+                          style={{ backgroundColor: pColor.dot }}
+                          aria-hidden="true"
+                        />
+                        <span className="max-w-[84px] truncate">{task.project}</span>
+                      </button>
+                    );
+                  })()}
                 {!isExpanded && hasRichContent && (
                   <button
                     type="button"

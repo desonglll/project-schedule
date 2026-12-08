@@ -6,6 +6,7 @@ import {
   buildMarkdownExportBundle,
   parseScheduleFromMarkdown,
 } from '../domain/markdownSchedule.ts';
+import { summarizeProjects } from '../domain/project.ts';
 import { normalizeQueueOrders } from '../domain/scheduleSort.ts';
 import type { ScheduleTask, TaskFilter, TaskStatus } from '../domain/task.ts';
 import { APP_NAME, APP_VERSION, CLI_NAME } from '../domain/version.ts';
@@ -73,6 +74,7 @@ export async function runCli(
         auth: { type: 'boolean' },
         db: { type: 'string' },
         limit: { type: 'string', short: 'n' },
+        project: { type: 'string', short: 'P' },
         filter: { type: 'string' },
         status: { type: 'string' },
         queued: { type: 'boolean' },
@@ -295,6 +297,7 @@ export async function runCli(
         const status =
           typeof values.status === 'string' ? (values.status as TaskStatus) : undefined;
         const queued = values.queued ? true : undefined;
+        const project = typeof values.project === 'string' ? values.project : undefined;
         const q = typeof values.q === 'string' ? values.q : undefined;
 
         let tasks: ScheduleTask[];
@@ -303,6 +306,7 @@ export async function runCli(
           if (filter) params.set('filter', filter);
           if (status) params.set('status', status);
           if (queued !== undefined) params.set('queued', String(queued));
+          if (project) params.set('project', project);
           if (q) params.set('q', q);
           const query = params.toString();
           const res = await callRemoteApi<{ tasks: ScheduleTask[] }>(
@@ -311,9 +315,27 @@ export async function runCli(
           );
           tasks = res.tasks;
         } else {
-          tasks = await service.listTasks({ filter, status, queued, q });
+          tasks = await service.listTasks({ filter, status, queued, project, q });
         }
         emit({ tasks, count: tasks.length }, formatTaskList(tasks));
+        return 0;
+      }
+
+      case 'projects': {
+        const tasks = runtime.apiUrl
+          ? (await callRemoteApi<{ tasks: ScheduleTask[] }>(runtime.apiUrl, '/api/v1/tasks')).tasks
+          : await service.listTasks();
+        const projects = summarizeProjects(tasks);
+        const text =
+          projects.length === 0
+            ? 'No project groups yet (assign one via `sch add "..." -P <project>`).'
+            : projects
+                .map(
+                  (p) =>
+                    `${p.name.padEnd(20)} | active: ${p.active} | done: ${p.done} | total: ${p.total}`,
+                )
+                .join('\n');
+        emit({ projects, count: projects.length }, text);
         return 0;
       }
 
@@ -326,16 +348,17 @@ export async function runCli(
           typeof values.deadline === 'string' ? values.deadline : formatLocalIsoDate();
         const status =
           typeof values.status === 'string' ? (values.status as 'todo' | 'in_progress') : undefined;
+        const project = typeof values.project === 'string' ? values.project : undefined;
         const jumpToFront = Boolean(values.jump);
 
         const task = runtime.apiUrl
           ? (
               await callRemoteApi<{ task: ScheduleTask }>(runtime.apiUrl, '/api/v1/tasks', {
                 method: 'POST',
-                body: JSON.stringify({ title, deadline, status, jumpToFront }),
+                body: JSON.stringify({ title, deadline, status, project, jumpToFront }),
               })
             ).task
-          : await service.createTask({ title, deadline, status, jumpToFront });
+          : await service.createTask({ title, deadline, status, project, jumpToFront });
 
         emit({ task }, `Created: ${formatTaskLine(task)}`);
         return 0;
@@ -418,15 +441,17 @@ export async function runCli(
 
       case 'edit': {
         const id = requireArg(positionals[1], 'id');
+        const hasProjectFlag = typeof values.project === 'string';
         const patch = {
           title: typeof values.title === 'string' ? values.title : undefined,
           deadline: typeof values.deadline === 'string' ? values.deadline : undefined,
           status: typeof values.status === 'string' ? (values.status as TaskStatus) : undefined,
+          project: hasProjectFlag ? (values.project as string).trim() || null : undefined,
         };
-        if (!patch.title && !patch.deadline && !patch.status) {
+        if (!patch.title && !patch.deadline && !patch.status && !hasProjectFlag) {
           throw new ServiceError(
             'MISSING_ARGUMENT',
-            'Specify at least one of --title, --deadline, or --status',
+            'Specify at least one of --title, --deadline, --status, or --project',
             400,
           );
         }

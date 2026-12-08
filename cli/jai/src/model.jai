@@ -38,6 +38,8 @@ Schedule_Task :: struct {
     previous_active_status: Task_Status; // TODO or IN_PROGRESS
     has_queue_order:        bool;
     queue_order:            s64;
+    has_project:            bool;
+    project:                string;
     has_details:            bool;
     details:                string;
     subtasks:               [..] Task_Subtask;

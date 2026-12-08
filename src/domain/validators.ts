@@ -4,6 +4,7 @@
  */
 
 import { isValidDeadline, normalizeDeadlineInput } from './deadline.ts';
+import { normalizeProjectName } from './project.ts';
 import type {
   ActiveTaskStatus,
   ScheduleTask,
@@ -146,6 +147,7 @@ export function parseScheduleTask(input: unknown): ParseResult<ScheduleTask> {
     status,
     previousActiveStatus,
     queueOrder,
+    project,
     details,
     subtasks,
     attachments,
@@ -177,6 +179,9 @@ export function parseScheduleTask(input: unknown): ParseResult<ScheduleTask> {
   }
   if (completedAt !== null && typeof completedAt !== 'string') {
     return { ok: false, error: 'Invalid completedAt' };
+  }
+  if (project !== undefined && project !== null && typeof project !== 'string') {
+    return { ok: false, error: 'Invalid project' };
   }
   if (details !== undefined && typeof details !== 'string') {
     return { ok: false, error: 'Invalid details' };
@@ -211,6 +216,10 @@ export function parseScheduleTask(input: unknown): ParseResult<ScheduleTask> {
     updatedAt,
     completedAt,
   };
+  const normalizedProject = typeof project === 'string' ? normalizeProjectName(project) : undefined;
+  if (normalizedProject !== undefined) {
+    task.project = normalizedProject;
+  }
   if (details !== undefined) {
     task.details = details;
   }

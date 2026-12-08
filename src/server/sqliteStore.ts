@@ -86,6 +86,7 @@ interface RawTaskRow {
   status: string;
   previous_active_status: string;
   queue_order: number | null;
+  project: string | null;
   details: string | null;
   subtasks_json: string | null;
   attachments_json: string | null;
@@ -155,6 +156,7 @@ function rowToScheduleTask(row: RawTaskRow): ScheduleTask {
     status: row.status as TaskStatus,
     previousActiveStatus: row.previous_active_status as ActiveTaskStatus,
     queueOrder: row.queue_order,
+    ...(row.project ? { project: row.project } : {}),
     ...(row.details ? { details: row.details } : {}),
     ...(subtasks && subtasks.length > 0 ? { subtasks } : {}),
     ...(attachments && attachments.length > 0 ? { attachments } : {}),
@@ -204,6 +206,7 @@ export class SqliteScheduleStore {
         status TEXT NOT NULL,
         previous_active_status TEXT NOT NULL,
         queue_order INTEGER,
+        project TEXT,
         details TEXT,
         subtasks_json TEXT,
         attachments_json TEXT,
@@ -232,6 +235,12 @@ export class SqliteScheduleStore {
 
       CREATE INDEX IF NOT EXISTS idx_revisions_user_seq ON task_revisions(user_id, seq DESC);
     `);
+
+    // Non-destructive schema migration for existing SQLite databases created before `project` column
+    const cols = this.db.prepare('PRAGMA table_info(tasks)').all() as Array<{ name?: string }>;
+    if (!cols.some((c) => c.name === 'project')) {
+      this.db.exec('ALTER TABLE tasks ADD COLUMN project TEXT');
+    }
   }
 
   close(): void {
@@ -374,7 +383,7 @@ export class SqliteScheduleStore {
     const rows = this.db
       .prepare(
         `SELECT id, title, deadline, status, previous_active_status, queue_order,
-                details, subtasks_json, attachments_json, created_at, updated_at, completed_at
+                project, details, subtasks_json, attachments_json, created_at, updated_at, completed_at
          FROM tasks
          WHERE user_id = ?`,
       )
@@ -398,8 +407,8 @@ export class SqliteScheduleStore {
       const insert = this.db.prepare(
         `INSERT INTO tasks (
           id, user_id, title, deadline, status, previous_active_status, queue_order,
-          details, subtasks_json, attachments_json, created_at, updated_at, completed_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          project, details, subtasks_json, attachments_json, created_at, updated_at, completed_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       );
       for (const task of normalized) {
         insert.run(
@@ -410,6 +419,7 @@ export class SqliteScheduleStore {
           task.status,
           task.previousActiveStatus,
           task.queueOrder,
+          task.project ?? null,
           task.details ?? null,
           task.subtasks && task.subtasks.length > 0 ? JSON.stringify(task.subtasks) : null,
           task.attachments && task.attachments.length > 0 ? JSON.stringify(task.attachments) : null,

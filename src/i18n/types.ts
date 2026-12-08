@@ -341,9 +341,34 @@ export interface MessageCatalog {
     restoredToast: (seq: number) => string;
     sourceLabels: Record<'web' | 'cli' | 'api' | 'rollback', string>;
     fieldLabels: Record<
-      'title' | 'deadline' | 'status' | 'queueOrder' | 'details' | 'subtasks' | 'attachments',
+      | 'title'
+      | 'deadline'
+      | 'status'
+      | 'queueOrder'
+      | 'project'
+      | 'details'
+      | 'subtasks'
+      | 'attachments',
       string
     >;
+  };
+  projects: {
+    barAria: string;
+    all: string;
+    unassigned: string;
+    noProject: string;
+    noProjectShort: string;
+    assignTitle: string;
+    newButton: string;
+    newTitle: string;
+    newPlaceholder: string;
+    createAria: string;
+    createSubmit: string;
+    manageAria: string;
+    manageTitle: string;
+    saveRename: string;
+    removeButton: string;
+    removeHint: string;
   };
 }
 

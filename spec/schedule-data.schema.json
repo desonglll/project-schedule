@@ -55,6 +55,11 @@
           "type": ["integer", "null"],
           "minimum": 0
         },
+        "project": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Optional project group name."
+        },
         "details": {
           "type": "string",
           "description": "Optional rich task details stored in standard Markdown."

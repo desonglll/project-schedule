@@ -609,6 +609,7 @@ handle_remote_task_command :: (
         add_q(*q_sb, *first, "filter", opts.filter);
         add_q(*q_sb, *first, "status", opts.status);
         if opts.queued add_q(*q_sb, *first, "queued", "true");
+        if opts.has_project add_q(*q_sb, *first, "project", opts.project);
         add_q(*q_sb, *first, "q", opts.query);
 
         resp, _, _ := remote_http_request(conn.api_url, "GET", sprint("/api/v1/tasks%", builder_to_string(*q_sb)), "", conn.token, opts.json);
@@ -628,6 +629,23 @@ handle_remote_task_command :: (
             }
         }
         print("%\n", format_task_list(tasks, now_ms, tz_offset_min));
+        return true;
+    }
+
+    if cmd == "projects" {
+        resp, _, _ := remote_http_request(conn.api_url, "GET", "/api/v1/tasks", "", conn.token, opts.json);
+        root, ok := json_parse(resp);
+        tasks: [..] Schedule_Task;
+        if ok && root && root.kind == .OBJECT {
+            arr := json_get(root, "tasks");
+            if arr && arr.kind == .ARRAY {
+                for arr.array_values {
+                    t, t_ok := parse_task_from_json(it, now_ms, tz_offset_min);
+                    if t_ok array_add(*tasks, t);
+                }
+            }
+        }
+        emit_project_summaries(tasks, opts.json);
         return true;
     }
 
@@ -653,6 +671,10 @@ handle_remote_task_command :: (
             append(*body_sb, ",\"status\":");
             json_append_escaped_string(*body_sb, opts.status);
         }
+        if opts.has_project && trim(opts.project).count > 0 {
+            append(*body_sb, ",\"project\":");
+            json_append_escaped_string(*body_sb, trim(opts.project));
+        }
         if opts.jump append(*body_sb, ",\"jumpToFront\":true");
         append(*body_sb, "}");
 
@@ -676,8 +698,8 @@ handle_remote_task_command :: (
 
     if cmd == "edit" {
         if opts.positionals.count < 2 emit_error_and_exit("MISSING_ARGUMENT", "Missing required argument: id", opts.json);
-        if opts.title.count == 0 && !opts.has_deadline && opts.status.count == 0 {
-            emit_error_and_exit("MISSING_ARGUMENT", "Specify at least one of --title, --deadline, or --status", opts.json);
+        if opts.title.count == 0 && !opts.has_deadline && opts.status.count == 0 && !opts.has_project {
+            emit_error_and_exit("MISSING_ARGUMENT", "Specify at least one of --title, --deadline, --status, or --project", opts.json);
         }
         body_sb: String_Builder;
         append(*body_sb, "{");
@@ -691,7 +713,15 @@ handle_remote_task_command :: (
         }
         if opts.status.count > 0 {
             if !first append(*body_sb, ",");
-            append(*body_sb, "\"status\":"); json_append_escaped_string(*body_sb, opts.status);
+            append(*body_sb, "\"status\":"); json_append_escaped_string(*body_sb, opts.status); first = false;
+        }
+        if opts.has_project {
+            if !first append(*body_sb, ",");
+            if trim(opts.project).count > 0 {
+                append(*body_sb, "\"project\":"); json_append_escaped_string(*body_sb, trim(opts.project));
+            } else {
+                append(*body_sb, "\"project\":null");
+            }
         }
         append(*body_sb, "}");
         resp, _, _ := remote_http_request(conn.api_url, "PATCH", sprint("/api/v1/tasks/%", url_encode_component(opts.positionals[1])), builder_to_string(*body_sb), conn.token, opts.json);

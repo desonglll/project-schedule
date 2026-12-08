@@ -100,13 +100,22 @@ describe('SQLite multi-user auth server and CLI --url remote workflow', () => {
       expect(whoami.authenticated).toBe(true);
       expect(whoami.user.username).toBe('alice');
 
-      expect(await runCli(['add', 'Alice remote task', '--json'], io)).toBe(0);
-      const aliceAdded = JSON.parse(out.pop() ?? '{}') as { task: { id: string; title: string } };
+      expect(await runCli(['add', 'Alice remote task', '-P', 'MinuteX', '--json'], io)).toBe(0);
+      const aliceAdded = JSON.parse(out.pop() ?? '{}') as {
+        task: { id: string; title: string; project?: string };
+      };
       expect(aliceAdded.task.title).toBe('Alice remote task');
+      expect(aliceAdded.task.project).toBe('MinuteX');
 
-      expect(await runCli(['list', '--json'], io)).toBe(0);
+      expect(await runCli(['list', '-P', 'MinuteX', '--json'], io)).toBe(0);
       const aliceList = JSON.parse(out.pop() ?? '{}') as { tasks: Array<{ title: string }> };
       expect(aliceList.tasks.map((t) => t.title)).toEqual(['Alice remote task']);
+
+      expect(await runCli(['projects', '--json'], io)).toBe(0);
+      const projectsRes = JSON.parse(out.pop() ?? '{}') as {
+        projects: Array<{ name: string; active: number }>;
+      };
+      expect(projectsRes.projects).toEqual([{ name: 'MinuteX', total: 1, active: 1, done: 0 }]);
 
       // 3b. Edit task -> check Git-style history via `sch log` -> restore to revision #1
       expect(

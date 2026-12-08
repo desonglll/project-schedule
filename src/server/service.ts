@@ -1,4 +1,5 @@
 import { describeDeadline } from '../domain/deadline.ts';
+import { normalizeProjectName, UNASSIGNED_PROJECT_FILTER } from '../domain/project.ts';
 import {
   addTaskWithQueueHandling,
   jumpTaskInQueue,
@@ -39,6 +40,7 @@ export interface ListTasksOptions {
   filter?: TaskFilter;
   status?: TaskStatus;
   queued?: boolean;
+  project?: string;
   q?: string;
 }
 
@@ -91,6 +93,11 @@ export class ScheduleService {
     const tasks = await this.store.readTasks();
     const sorted = sortTasksForSchedule(tasks);
     const query = options.q?.trim().toLowerCase();
+    const projectFilter = options.project?.trim();
+    const projectLower =
+      projectFilter && projectFilter !== UNASSIGNED_PROJECT_FILTER
+        ? projectFilter.toLowerCase()
+        : undefined;
 
     return sorted.filter((task) => {
       if (options.status && task.status !== options.status) {
@@ -109,6 +116,12 @@ export class ScheduleService {
         return false;
       }
       if (options.queued !== undefined && isTaskQueued(task) !== options.queued) {
+        return false;
+      }
+      if (projectFilter === UNASSIGNED_PROJECT_FILTER && normalizeProjectName(task.project)) {
+        return false;
+      }
+      if (projectLower && (task.project ?? '').toLowerCase() !== projectLower) {
         return false;
       }
       if (query && !task.title.toLowerCase().includes(query)) {
@@ -146,6 +159,7 @@ export class ScheduleService {
       title?: string;
       deadline?: string;
       status?: TaskStatus;
+      project?: string | null;
       details?: string;
       subtasks?: ScheduleTask['subtasks'];
       attachments?: ScheduleTask['attachments'];
@@ -163,6 +177,7 @@ export class ScheduleService {
         {
           title: patch.title,
           deadline: patch.deadline,
+          project: patch.project,
           details: patch.details,
           subtasks: patch.subtasks,
           attachments: patch.attachments,

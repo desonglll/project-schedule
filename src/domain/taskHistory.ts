@@ -4,7 +4,15 @@ import { isStarterTaskId, isUntouchedStarterTasks, type ScheduleTask } from './t
 export type RevisionSource = 'web' | 'cli' | 'api' | 'rollback';
 
 export interface TaskFieldDelta {
-  field: 'title' | 'deadline' | 'status' | 'queueOrder' | 'details' | 'subtasks' | 'attachments';
+  field:
+    | 'title'
+    | 'deadline'
+    | 'status'
+    | 'queueOrder'
+    | 'project'
+    | 'details'
+    | 'subtasks'
+    | 'attachments';
   before: string;
   after: string;
 }
@@ -77,6 +85,13 @@ function diffTaskFields(before: ScheduleTask, after: ScheduleTask): TaskFieldDel
       field: 'queueOrder',
       before: normalizeQueueLabel(before.queueOrder),
       after: normalizeQueueLabel(after.queueOrder),
+    });
+  }
+  if ((before.project ?? '') !== (after.project ?? '')) {
+    fields.push({
+      field: 'project',
+      before: before.project ?? 'none',
+      after: after.project ?? 'none',
     });
   }
   if ((before.details ?? '') !== (after.details ?? '')) {

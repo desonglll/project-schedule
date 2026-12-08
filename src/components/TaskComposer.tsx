@@ -1,23 +1,30 @@
 import { ArrowUpToLine, Plus } from 'lucide-react';
-import { type FormEvent, type KeyboardEvent, type RefObject, useState } from 'react';
+import { type FormEvent, type KeyboardEvent, type RefObject, useEffect, useState } from 'react';
 import { formatLocalIsoDate } from '@/domain/deadline';
 import type { CreateTaskInput } from '@/domain/task';
 import { useI18n } from '@/i18n/useI18n';
 import { DeadlinePicker } from './DeadlinePicker';
+import { ProjectPicker } from './ProjectPicker';
 
 interface TaskComposerProps {
   now: Date;
+  defaultProject?: string;
   inputRef?: RefObject<HTMLInputElement | null>;
   onAddTask: (input: CreateTaskInput) => void;
 }
 
-export function TaskComposer({ now, inputRef, onAddTask }: TaskComposerProps) {
+export function TaskComposer({ now, defaultProject, inputRef, onAddTask }: TaskComposerProps) {
   const { t } = useI18n();
   const [title, setTitle] = useState('');
   const [deadline, setDeadline] = useState(() => formatLocalIsoDate(now));
+  const [project, setProject] = useState<string | undefined>(defaultProject);
   const [jumpToFront, setJumpToFront] = useState(false);
   const [focused, setFocused] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    setProject(defaultProject);
+  }, [defaultProject]);
 
   const submitTask = (forceJump: boolean) => {
     const trimmed = title.trim();
@@ -30,6 +37,7 @@ export function TaskComposer({ now, inputRef, onAddTask }: TaskComposerProps) {
       onAddTask({
         title: trimmed,
         deadline,
+        project,
         jumpToFront: forceJump || jumpToFront,
       });
       setTitle('');
@@ -92,6 +100,7 @@ export function TaskComposer({ now, inputRef, onAddTask }: TaskComposerProps) {
 
         <div className="flex items-center justify-between gap-1.5 border-t border-line/60 pt-2 sm:justify-end sm:border-t-0 sm:pt-0">
           <div className="flex min-w-0 items-center gap-1">
+            <ProjectPicker value={project} onChange={setProject} align="right" size="composer" />
             <DeadlinePicker
               value={deadline}
               now={now}

@@ -622,7 +622,9 @@ handle_http_request :: (client: Socket.Socket, rt: *Server_Runtime, req: Http_Re
             status_val, _ := query_param_get(req.query_string, "status");
             queued_val, has_queued := query_param_get(req.query_string, "queued");
             q_val, _ := query_param_get(req.query_string, "q");
+            proj_val, _ := query_param_get(req.query_string, "project");
             q_lower := to_lower_copy(trim(q_val));
+            proj_lower := to_lower_copy(trim(proj_val));
 
             filtered: [..] Schedule_Task;
             for tasks {
@@ -638,6 +640,13 @@ handle_http_request :: (client: Socket.Socket, rt: *Server_Runtime, req: Http_Re
                     want_q := queued_val == "true";
                     if queued_val == "true" || queued_val == "false" {
                         if is_task_queued(it) != want_q continue;
+                    }
+                }
+                if proj_lower.count > 0 {
+                    if proj_lower == "__none__" {
+                        if it.has_project && trim(it.project).count > 0 continue;
+                    } else if !it.has_project || to_lower_copy(trim(it.project)) != proj_lower {
+                        continue;
                     }
                 }
                 if q_lower.count > 0 {
@@ -692,6 +701,8 @@ handle_http_request :: (client: Socket.Socket, rt: *Server_Runtime, req: Http_Re
             jump := false;
             j_val := json_get(root, "jumpToFront");
             if j_val && j_val.kind == .BOOL jump = j_val.bool_value;
+            proj_str, proj_has := json_get_string(root, "project");
+            proj_clean := trim(proj_str);
 
             tasks := read_tasks_from_file(rt.data_file, now_ms, tz_offset_min, rt.storage_source, true);
             new_id := generate_task_id();
@@ -703,6 +714,8 @@ handle_http_request :: (client: Socket.Socket, rt: *Server_Runtime, req: Http_Re
                 previous_active_status = active_status,
                 has_queue_order = jump,
                 queue_order = 0,
+                has_project = proj_has && proj_clean.count > 0,
+                project = proj_clean,
                 created_at = now_iso,
                 updated_at = now_iso,
             };
@@ -823,6 +836,19 @@ handle_http_request :: (client: Socket.Socket, rt: *Server_Runtime, req: Http_Re
                     st, st_ok := parse_task_status(s_str);
                     if !st_ok { http_send_error(client, 400, "VALIDATION_ERROR", "Invalid status"); return; }
                     transition_task_status(target, st, now_iso);
+                }
+                proj_val := json_get(root, "project");
+                if proj_val {
+                    if proj_val.kind == .NULL {
+                        target.has_project = false;
+                        target.project = "";
+                        target.updated_at = now_iso;
+                    } else if proj_val.kind == .STRING {
+                        trimmed_proj := trim(proj_val.string_value);
+                        target.has_project = trimmed_proj.count > 0;
+                        target.project = trimmed_proj;
+                        target.updated_at = now_iso;
+                    }
                 }
                 det_val := json_get(root, "details");
                 if det_val && det_val.kind == .STRING {

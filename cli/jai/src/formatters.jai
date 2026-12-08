@@ -8,14 +8,16 @@ format_task_line :: (task: Schedule_Task, now_ms: s64, tz_offset_min: s64) -> st
     queue_tag := ifx is_task_queued(task) then sprint(" #%", task.queue_order + 1) else "";
     meta := describe_deadline(task.deadline, now_ms, tz_offset_min);
     short_id := ifx task.id.count > 10 then slice(task.id, 0, 8) else task.id;
+    proj_tag := ifx task.has_project && task.project.count > 0 then sprint("[%] ", task.project) else "";
     return sprint(
-        "%% % | % (%) | % | %",
+        "%% % | % (%) | % | %%",
         checkbox,
         queue_tag,
         short_id,
         meta.compact_label,
         meta.relative_label,
         status_to_label(task.status),
+        proj_tag,
         task.title,
     );
 }
@@ -167,11 +169,12 @@ Global options:
 
 Commands:
   list                   List tasks (sorted by priority queue first, then earliest deadline)
-                         Options: --filter all|active|in_progress|todo|done  --status <status>  --queued  --q <query>
+                         Options: --filter all|active|in_progress|todo|done  --status <status>  --project, -P <name>  --queued  --q <query>
+  projects               List project groups and task counts
   add <title>            Create a task
-                         Options: --deadline <YYYY-MM-DD|iso|+2h|+30m|+3d> (optional, default: today)  --status todo|in_progress  --jump
+                         Options: --deadline <YYYY-MM-DD|iso|+2h|+30m|+3d> (optional, default: today)  --project, -P <name>  --status todo|in_progress  --jump
   get <id>               Show a single task (supports unique ID prefix)
-  edit <id>              Update a task (--title <text>  --deadline <when>  --status <status>)
+  edit <id>              Update a task (--title <text>  --deadline <when>  --status <status>  --project <name|"">)
   status <id> <status>   Set task status (todo | in_progress | done)
   done <id>              Mark a task as done
   reopen <id>            Reopen a completed task (restores previous active status)
