@@ -12,6 +12,7 @@ import { DeadlinePicker } from './DeadlinePicker';
 interface TaskRowActionsProps {
   task: ScheduleTask;
   now: Date;
+  selected: boolean;
   expanded: boolean;
   hasRichContent: boolean;
   onToggleExpand: () => void;
@@ -24,6 +25,7 @@ interface TaskRowActionsProps {
 export function TaskRowActions({
   task,
   now,
+  selected,
   expanded,
   hasRichContent,
   onToggleExpand,
@@ -48,7 +50,7 @@ export function TaskRowActions({
           <button
             type="button"
             onClick={handleToggleInProgress}
-            title={t.row.switchToTodo}
+            title={`${t.row.switchToTodo} (S)`}
             className="inline-flex h-6 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-[var(--radius-pill)] bg-progress-bg/90 px-2 text-[var(--text-micro)] font-medium text-progress-fg transition-colors hover:bg-progress-bg active:scale-[0.97]"
           >
             <span className="animate-live-pulse h-1.5 w-1.5 rounded-full bg-progress-fg" />
@@ -68,7 +70,7 @@ export function TaskRowActions({
 
       <div
         className={`flex shrink-0 items-center md:grid md:transition-[grid-template-columns,opacity,margin] md:duration-150 md:ease-[var(--ease-spring)] ${
-          expanded
+          expanded || selected
             ? 'md:ml-1.5 md:grid-cols-[1fr] md:opacity-100'
             : 'md:ml-0 md:grid-cols-[0fr] md:opacity-0 md:group-hover:ml-1.5 md:group-hover:grid-cols-[1fr] md:group-hover:opacity-100 md:focus-within:ml-1.5 md:focus-within:grid-cols-[1fr] md:focus-within:opacity-100'
         }`}
@@ -79,7 +81,7 @@ export function TaskRowActions({
               type="button"
               onClick={handleToggleInProgress}
               aria-label={t.row.switchToInProgress}
-              title={t.row.switchToInProgress}
+              title={`${t.row.switchToInProgress} (S)`}
               className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-[var(--radius-control)] text-ink-muted transition-colors hover:bg-progress-bg/80 hover:text-progress-fg active:scale-[0.95] md:h-6 md:w-6"
             >
               <Play className="h-3 w-3" />
@@ -91,7 +93,7 @@ export function TaskRowActions({
               type="button"
               onClick={() => onJumpToFront(task.id)}
               aria-label={t.row.jump}
-              title={t.row.jumpTitle}
+              title={`${t.row.jumpTitle} (P)`}
               className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-[var(--radius-control)] text-ink-muted transition-colors hover:bg-queue-bg hover:text-queue-fg active:scale-[0.95] md:h-6 md:w-6"
             >
               <ArrowUpToLine className="h-3.5 w-3.5" />
@@ -102,7 +104,7 @@ export function TaskRowActions({
             type="button"
             onClick={() => onDeleteTask(task.id)}
             aria-label={t.row.deleteAria(task.title)}
-            title={t.row.deleteTitle}
+            title={`${t.row.deleteTitle} (⌫)`}
             className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-[var(--radius-control)] text-ink-muted transition-colors hover:bg-overdue-bg hover:text-overdue-fg active:scale-[0.95] md:h-6 md:w-6"
           >
             <Trash2 className="h-3.5 w-3.5" />
@@ -113,7 +115,7 @@ export function TaskRowActions({
             onClick={onToggleExpand}
             aria-expanded={expanded}
             aria-label={expanded ? t.row.collapseDetailsAria : t.row.expandDetailsAria}
-            title={expanded ? t.row.collapseDetailsAria : t.row.expandDetailsAria}
+            title={`${expanded ? t.row.collapseDetailsAria : t.row.expandDetailsAria} (↵)`}
             className={`inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-[var(--radius-control)] transition-colors active:scale-[0.95] md:h-6 md:w-6 ${
               expanded
                 ? 'bg-surface-hover text-ink-primary'

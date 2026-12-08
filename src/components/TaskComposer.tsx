@@ -1,6 +1,11 @@
 import { ArrowUpToLine, Plus } from 'lucide-react';
-import { type FormEvent, type KeyboardEvent, type RefObject, useState } from 'react';
-import { formatLocalIsoDate } from '@/domain/deadline';
+import { type FormEvent, type KeyboardEvent, type RefObject, useMemo, useState } from 'react';
+import {
+  addDaysToIsoDate,
+  addMinutesFromNow,
+  combineLocalDateAndTime,
+  formatLocalIsoDate,
+} from '@/domain/deadline';
 import type { CreateTaskInput } from '@/domain/task';
 import { useI18n } from '@/i18n/useI18n';
 import { DeadlinePicker } from './DeadlinePicker';
@@ -18,6 +23,20 @@ export function TaskComposer({ now, inputRef, onAddTask }: TaskComposerProps) {
   const [jumpToFront, setJumpToFront] = useState(false);
   const [focused, setFocused] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  const quickPresets = useMemo(() => {
+    const todayIso = formatLocalIsoDate(now);
+    const tomorrowIso = addDaysToIsoDate(todayIso, 1);
+    const eodDate = now.getHours() >= 18 ? tomorrowIso : todayIso;
+    return [
+      { id: 'today', label: t.composer.quickToday, iso: todayIso },
+      { id: 'tomorrow', label: t.composer.quickTomorrow, iso: tomorrowIso },
+      { id: 'plus2h', label: t.composer.quickPlus2h, iso: addMinutesFromNow(120, now) },
+      { id: 'eod', label: t.composer.quickEod, iso: combineLocalDateAndTime(eodDate, 18, 0) },
+    ];
+  }, [now, t.composer]);
+
+  const showQuickStrip = focused || title.trim().length > 0;
 
   const submitTask = (forceJump: boolean) => {
     const trimmed = title.trim();
@@ -123,6 +142,41 @@ export function TaskComposer({ now, inputRef, onAddTask }: TaskComposerProps) {
           >
             {t.composer.add}
           </button>
+        </div>
+      </div>
+
+      <div
+        className={`grid transition-[grid-template-rows,opacity] duration-200 ease-[var(--ease-spring)] ${
+          showQuickStrip ? 'grid-rows-[1fr] opacity-100' : 'grid-rows-[0fr] opacity-0'
+        }`}
+      >
+        <div className="overflow-hidden">
+          <div className="mt-2 flex items-center justify-between gap-2 border-t border-line/60 pt-2">
+            <div className="no-scrollbar flex items-center gap-1 overflow-x-auto">
+              {quickPresets.map((preset) => {
+                const active = deadline === preset.iso;
+                return (
+                  <button
+                    key={preset.id}
+                    type="button"
+                    tabIndex={showQuickStrip ? 0 : -1}
+                    onMouseDown={(event) => event.preventDefault()}
+                    onClick={() => setDeadline(preset.iso)}
+                    className={`shrink-0 rounded-[var(--radius-control)] px-2 py-0.5 text-[var(--text-micro)] transition-colors ${
+                      active
+                        ? 'bg-surface-hover font-medium text-ink-primary'
+                        : 'text-ink-muted hover:bg-surface-hover/70 hover:text-ink-primary'
+                    }`}
+                  >
+                    {preset.label}
+                  </button>
+                );
+              })}
+            </div>
+            <span className="hidden shrink-0 font-mono text-[var(--text-micro)] text-ink-muted/75 sm:inline">
+              {t.composer.shortcutHint}
+            </span>
+          </div>
         </div>
       </div>
 

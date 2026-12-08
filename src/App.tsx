@@ -1,25 +1,15 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { FilterBar, type FilterCounts } from '@/components/FilterBar';
 import { ScheduleHeader } from '@/components/ScheduleHeader';
+import { ShortcutHelpModal } from '@/components/ShortcutHelpModal';
 import { TaskComposer } from '@/components/TaskComposer';
 import { TaskList } from '@/components/TaskList';
 import { ToastBar } from '@/components/ToastBar';
-import { isTaskCompleted } from '@/domain/task';
+import { partitionScheduleTasks } from '@/domain/scheduleSort';
+import { isTaskCompleted, isTaskQueued, type ScheduleTask } from '@/domain/task';
+import { useTaskKeyboardNav } from '@/hooks/useTaskKeyboardNav';
 import { useAppearanceStore } from '@/store/useAppearanceStore';
 import { useTaskStore } from '@/store/useTaskStore';
-
-function isEditableElement(target: EventTarget | null): boolean {
-  if (!(target instanceof HTMLElement)) {
-    return false;
-  }
-  const tagName = target.tagName;
-  return (
-    tagName === 'INPUT' ||
-    tagName === 'TEXTAREA' ||
-    tagName === 'SELECT' ||
-    target.isContentEditable
-  );
-}
 
 export function App() {
   const tasks = useTaskStore((state) => state.tasks);
@@ -62,6 +52,11 @@ export function App() {
   const composerInputRef = useRef<HTMLInputElement>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
   const [now, setNow] = useState(() => new Date());
+  const [completedExpanded, setCompletedExpanded] = useState(true);
+  const [selectedTaskId, setSelectedTaskId] = useState<string | null>(null);
+  const [expandedTaskId, setExpandedTaskId] = useState<string | null>(null);
+  const [renameRequest, setRenameRequest] = useState<{ taskId: string; seq: number } | null>(null);
+  const [shortcutsOpen, setShortcutsOpen] = useState(false);
 
   useEffect(() => {
     void hydrateFromApi();
@@ -103,32 +98,79 @@ export function App() {
     };
   }, [tasks]);
 
+  const orderedVisibleTasks = useMemo<ScheduleTask[]>(() => {
+    const normalizedQuery = searchQuery.trim().toLowerCase();
+    const filtered = tasks.filter((task) => {
+      if (normalizedQuery && !task.title.toLowerCase().includes(normalizedQuery)) {
+        return false;
+      }
+      if (filter === 'active') {
+        return task.status !== 'done';
+      }
+      if (filter === 'in_progress') {
+        return task.status === 'in_progress';
+      }
+      if (filter === 'todo') {
+        return task.status === 'todo';
+      }
+      if (filter === 'done') {
+        return task.status === 'done';
+      }
+      return true;
+    });
+    const { queued, scheduled, completed } = partitionScheduleTasks(filtered);
+    return completedExpanded ? [...queued, ...scheduled, ...completed] : [...queued, ...scheduled];
+  }, [tasks, filter, searchQuery, completedExpanded]);
+
   useEffect(() => {
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'z' && !event.shiftKey) {
-        if (!isEditableElement(event.target) && undoSnapshot) {
-          event.preventDefault();
-          undoLastAction();
-        }
-        return;
-      }
+    if (selectedTaskId && !orderedVisibleTasks.some((item) => item.id === selectedTaskId)) {
+      setSelectedTaskId(null);
+    }
+    if (expandedTaskId && !tasks.some((item) => item.id === expandedTaskId)) {
+      setExpandedTaskId(null);
+    }
+  }, [orderedVisibleTasks, selectedTaskId, expandedTaskId, tasks]);
 
-      if (event.metaKey || event.ctrlKey || event.altKey || isEditableElement(event.target)) {
-        return;
-      }
+  const handleToggleExpand = useCallback((taskId: string) => {
+    setSelectedTaskId(taskId);
+    setExpandedTaskId((prev) => (prev === taskId ? null : taskId));
+  }, []);
 
-      if (event.key.toLowerCase() === 'n') {
-        event.preventDefault();
-        composerInputRef.current?.focus();
-      } else if (event.key === '/') {
-        event.preventDefault();
-        searchInputRef.current?.focus();
-      }
-    };
+  const handleRequestRename = useCallback((taskId: string) => {
+    setSelectedTaskId(taskId);
+    setRenameRequest((prev) => ({ taskId, seq: (prev?.seq ?? 0) + 1 }));
+  }, []);
 
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [undoLastAction, undoSnapshot]);
+  const handleFocusQueued = useCallback(() => {
+    setFilter('active');
+    const firstQueued = tasks.find((item) => !isTaskCompleted(item) && isTaskQueued(item));
+    if (firstQueued) {
+      setSelectedTaskId(firstQueued.id);
+    }
+  }, [setFilter, tasks]);
+
+  useTaskKeyboardNav({
+    orderedTasks: orderedVisibleTasks,
+    selectedTaskId,
+    expandedTaskId,
+    shortcutsOpen,
+    canUndo: Boolean(undoSnapshot),
+    onSelectTask: setSelectedTaskId,
+    onToggleExpand: handleToggleExpand,
+    onCollapseExpanded: () => setExpandedTaskId(null),
+    onRequestRename: handleRequestRename,
+    onToggleComplete: toggleComplete,
+    onSetStatus: setTaskStatus,
+    onJumpToFront: jumpToFront,
+    onReleaseFromQueue: releaseFromQueue,
+    onDeleteTask: deleteTask,
+    onSetFilter: setFilter,
+    onFocusComposer: () => composerInputRef.current?.focus(),
+    onFocusSearch: () => searchInputRef.current?.focus(),
+    onUndo: undoLastAction,
+    onToggleShortcuts: () => setShortcutsOpen((prev) => !prev),
+    onCloseShortcuts: () => setShortcutsOpen(false),
+  });
 
   return (
     <div className="min-h-dvh bg-canvas text-ink-primary">
@@ -148,6 +190,8 @@ export function App() {
           onImportMarkdown={importTasksMarkdown}
           onResetStarter={resetToStarterTasks}
           onSelectFilter={setFilter}
+          onFocusQueued={handleFocusQueued}
+          onOpenShortcuts={() => setShortcutsOpen(true)}
           onNotify={showNotice}
         />
 
@@ -170,6 +214,13 @@ export function App() {
           searchQuery={searchQuery}
           highlightedTaskId={highlightedTaskId}
           highlightSeq={highlightSeq}
+          selectedTaskId={selectedTaskId}
+          expandedTaskId={expandedTaskId}
+          renameRequest={renameRequest}
+          completedExpanded={completedExpanded}
+          onToggleCompletedExpanded={() => setCompletedExpanded((prev) => !prev)}
+          onSelectTask={setSelectedTaskId}
+          onToggleExpand={handleToggleExpand}
           onToggleComplete={toggleComplete}
           onSetStatus={setTaskStatus}
           onUpdateTask={updateTask}
@@ -182,6 +233,7 @@ export function App() {
       </main>
 
       <ToastBar toast={toast} onUndo={undoLastAction} onDismiss={dismissToast} />
+      {shortcutsOpen && <ShortcutHelpModal onClose={() => setShortcutsOpen(false)} />}
     </div>
   );
 }

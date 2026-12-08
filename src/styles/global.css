@@ -309,6 +309,17 @@
   }
 }
 
+@keyframes detail-enter {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
 @keyframes scrim-enter {
   from {
     opacity: 0;
@@ -351,6 +362,10 @@
   animation: sheet-enter 220ms var(--ease-spring) both;
 }
 
+.animate-detail-enter {
+  animation: detail-enter 180ms var(--ease-spring) both;
+}
+
 .animate-scrim-enter {
   animation: scrim-enter 180ms ease both;
 }
@@ -364,6 +379,7 @@
   .animate-toast-enter,
   .animate-popover-enter,
   .animate-sheet-enter,
+  .animate-detail-enter,
   .animate-scrim-enter {
     animation: none;
   }

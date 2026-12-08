@@ -48,6 +48,13 @@ interface TaskListProps {
   searchQuery: string;
   highlightedTaskId: string | null;
   highlightSeq: number;
+  selectedTaskId: string | null;
+  expandedTaskId: string | null;
+  renameRequest: { taskId: string; seq: number } | null;
+  completedExpanded: boolean;
+  onToggleCompletedExpanded: () => void;
+  onSelectTask: (taskId: string | null) => void;
+  onToggleExpand: (taskId: string) => void;
   onToggleComplete: (taskId: string) => void;
   onSetStatus: (taskId: string, status: TaskStatus) => void;
   onUpdateTask: (taskId: string, patch: UpdateTaskPatch) => void;
@@ -76,6 +83,13 @@ export function TaskList({
   searchQuery,
   highlightedTaskId,
   highlightSeq,
+  selectedTaskId,
+  expandedTaskId,
+  renameRequest,
+  completedExpanded,
+  onToggleCompletedExpanded,
+  onSelectTask,
+  onToggleExpand,
   onToggleComplete,
   onSetStatus,
   onUpdateTask,
@@ -86,7 +100,6 @@ export function TaskList({
   onReorderByDrop,
 }: TaskListProps) {
   const { locale, t } = useI18n();
-  const [completedExpanded, setCompletedExpanded] = useState(true);
   const [draggingId, setDraggingId] = useState<string | null>(null);
   const [dragIntent, setDragIntent] = useState<DragIntent | null>(null);
 
@@ -227,6 +240,13 @@ export function TaskList({
                         dragMode={dragEnabled ? 'sortable' : 'none'}
                         isHighlighted={highlightedTaskId === task.id}
                         highlightSeq={highlightSeq}
+                        isSelected={selectedTaskId === task.id}
+                        isExpanded={expandedTaskId === task.id}
+                        renameRequestSeq={
+                          renameRequest?.taskId === task.id ? renameRequest.seq : undefined
+                        }
+                        onSelect={() => onSelectTask(task.id)}
+                        onToggleExpand={() => onToggleExpand(task.id)}
                         onToggleComplete={onToggleComplete}
                         onSetStatus={onSetStatus}
                         onUpdateTask={onUpdateTask}
@@ -263,6 +283,13 @@ export function TaskList({
                       dragMode={dragEnabled ? 'draggable' : 'none'}
                       isHighlighted={highlightedTaskId === task.id}
                       highlightSeq={highlightSeq}
+                      isSelected={selectedTaskId === task.id}
+                      isExpanded={expandedTaskId === task.id}
+                      renameRequestSeq={
+                        renameRequest?.taskId === task.id ? renameRequest.seq : undefined
+                      }
+                      onSelect={() => onSelectTask(task.id)}
+                      onToggleExpand={() => onToggleExpand(task.id)}
                       onToggleComplete={onToggleComplete}
                       onSetStatus={onSetStatus}
                       onUpdateTask={onUpdateTask}
@@ -289,7 +316,7 @@ export function TaskList({
         <section className="overflow-hidden rounded-[var(--radius-card)] border border-line/85 bg-surface/75 shadow-[var(--shadow-card)]">
           <button
             type="button"
-            onClick={() => setCompletedExpanded((prev) => !prev)}
+            onClick={onToggleCompletedExpanded}
             aria-expanded={completedExpanded}
             className="flex h-9 w-full items-center justify-between px-4 text-left transition-colors hover:bg-surface-hover/55"
           >
@@ -323,6 +350,13 @@ export function TaskList({
                     dragMode="none"
                     isHighlighted={highlightedTaskId === task.id}
                     highlightSeq={highlightSeq}
+                    isSelected={selectedTaskId === task.id}
+                    isExpanded={expandedTaskId === task.id}
+                    renameRequestSeq={
+                      renameRequest?.taskId === task.id ? renameRequest.seq : undefined
+                    }
+                    onSelect={() => onSelectTask(task.id)}
+                    onToggleExpand={() => onToggleExpand(task.id)}
                     onToggleComplete={onToggleComplete}
                     onSetStatus={onSetStatus}
                     onUpdateTask={onUpdateTask}

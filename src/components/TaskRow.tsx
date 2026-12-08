@@ -38,6 +38,11 @@ export interface TaskRowProps {
   dragMode?: 'none' | 'sortable' | 'draggable';
   isHighlighted?: boolean;
   highlightSeq?: number;
+  isSelected?: boolean;
+  isExpanded?: boolean;
+  renameRequestSeq?: number;
+  onSelect: () => void;
+  onToggleExpand: () => void;
   onToggleComplete: (taskId: string) => void;
   onSetStatus: (taskId: string, status: TaskStatus) => void;
   onUpdateTask: (taskId: string, patch: UpdateTaskPatch) => void;
@@ -116,7 +121,12 @@ function TaskRowBody({
   queuedCount = 0,
   isHighlighted = false,
   highlightSeq = 0,
+  isSelected = false,
+  isExpanded = false,
+  renameRequestSeq,
   drag,
+  onSelect,
+  onToggleExpand,
   onToggleComplete,
   onSetStatus,
   onUpdateTask,
@@ -128,8 +138,9 @@ function TaskRowBody({
   const { t } = useI18n();
   const [editingTitle, setEditingTitle] = useState(false);
   const [draftTitle, setDraftTitle] = useState(task.title);
-  const [expanded, setExpanded] = useState(false);
   const titleInputRef = useRef<HTMLInputElement>(null);
+  const rowElRef = useRef<HTMLLIElement | null>(null);
+  const lastRenameSeqRef = useRef<number | undefined>(renameRequestSeq);
 
   const completed = isTaskCompleted(task);
   const queued = isTaskQueued(task);
@@ -140,9 +151,32 @@ function TaskRowBody({
   const subtaskProgress = getSubtaskProgress(task);
   const hasRichContent = hasDetails || attachmentCount > 0 || subtaskProgress.total > 0;
 
+  const setCombinedRef = useCallback(
+    (node: HTMLLIElement | null) => {
+      rowElRef.current = node;
+      drag?.setRef?.(node);
+    },
+    [drag],
+  );
+
   useEffect(() => {
     setDraftTitle(task.title);
   }, [task.title]);
+
+  useEffect(() => {
+    if (renameRequestSeq !== undefined && renameRequestSeq !== lastRenameSeqRef.current) {
+      lastRenameSeqRef.current = renameRequestSeq;
+      if (!completed) {
+        setEditingTitle(true);
+      }
+    }
+  }, [completed, renameRequestSeq]);
+
+  useEffect(() => {
+    if (isSelected) {
+      rowElRef.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    }
+  }, [isSelected]);
 
   useEffect(() => {
     if (editingTitle) {
@@ -174,12 +208,22 @@ function TaskRowBody({
 
   return (
     <li
-      ref={drag?.setRef}
+      ref={setCombinedRef}
       style={drag?.style}
-      className={`group relative flex flex-col px-3.5 py-3 md:px-4 ${
+      data-selected={isSelected ? 'true' : undefined}
+      onMouseDown={() => {
+        if (!isSelected) {
+          onSelect();
+        }
+      }}
+      className={`group relative flex flex-col px-3.5 py-3 transition-colors md:px-4 ${
         isDragging
           ? 'bg-surface-subtle/90 opacity-30'
-          : 'transition-colors hover:bg-surface-hover/55'
+          : isExpanded
+            ? 'bg-surface-subtle/45'
+            : isSelected
+              ? 'bg-surface-hover/55'
+              : 'hover:bg-surface-hover/55'
       }`}
     >
       {isHighlighted && (
@@ -190,11 +234,18 @@ function TaskRowBody({
         />
       )}
 
-      {showProgressBar && (
+      {showProgressBar ? (
         <span
           aria-hidden="true"
           className="pointer-events-none absolute bottom-2.5 left-0 top-2.5 w-[2.5px] rounded-r-full bg-progress-fg/80"
         />
+      ) : (
+        isSelected && (
+          <span
+            aria-hidden="true"
+            className="pointer-events-none absolute bottom-2.5 left-0 top-2.5 w-[2px] rounded-r-full bg-ink-primary/45"
+          />
+        )
       )}
 
       {drag && (
@@ -286,9 +337,15 @@ function TaskRowBody({
               <div className="flex items-start gap-1.5 md:items-center">
                 <button
                   type="button"
-                  onDoubleClick={() => setEditingTitle(true)}
+                  onClick={onToggleExpand}
+                  onDoubleClick={(event) => {
+                    event.stopPropagation();
+                    if (!completed) {
+                      setEditingTitle(true);
+                    }
+                  }}
                   title={t.row.doubleClickToEdit}
-                  className={`line-clamp-2 cursor-text break-words text-left text-[var(--text-body)] leading-snug transition-colors md:line-clamp-none md:truncate ${
+                  className={`line-clamp-2 break-words text-left text-[var(--text-body)] leading-snug transition-colors md:line-clamp-none md:truncate ${
                     completed ? 'text-ink-muted line-through' : 'font-[450] text-ink-primary'
                   }`}
                 >
@@ -297,7 +354,7 @@ function TaskRowBody({
                 {hasRichContent && (
                   <button
                     type="button"
-                    onClick={() => setExpanded((prev) => !prev)}
+                    onClick={onToggleExpand}
                     title={t.row.hasDetailsTitle}
                     className={`inline-flex shrink-0 items-center gap-1.5 rounded-[var(--radius-control)] px-1.5 py-0.5 text-[var(--text-micro)] transition-colors ${
                       subtaskProgress.total > 0 &&
@@ -326,8 +383,10 @@ function TaskRowBody({
                     type="button"
                     onClick={() => setEditingTitle(true)}
                     aria-label={t.row.editButtonAria(task.title)}
-                    title={t.row.editTitleTooltip}
-                    className="shrink-0 rounded-[var(--radius-control)] p-1 text-ink-muted opacity-0 transition-opacity hover:bg-surface-hover hover:text-ink-primary focus:opacity-100 group-hover:opacity-100"
+                    title={`${t.row.editTitleTooltip} (E)`}
+                    className={`shrink-0 rounded-[var(--radius-control)] p-1 text-ink-muted transition-opacity hover:bg-surface-hover hover:text-ink-primary focus:opacity-100 ${
+                      isExpanded || isSelected ? 'opacity-70' : 'opacity-0 group-hover:opacity-100'
+                    }`}
                   >
                     <Pencil className="h-3 w-3" />
                   </button>
@@ -341,9 +400,10 @@ function TaskRowBody({
           <TaskRowActions
             task={task}
             now={now}
-            expanded={expanded}
+            selected={isSelected}
+            expanded={isExpanded}
             hasRichContent={hasRichContent}
-            onToggleExpand={() => setExpanded((prev) => !prev)}
+            onToggleExpand={onToggleExpand}
             onSetStatus={onSetStatus}
             onUpdateTask={onUpdateTask}
             onDeleteTask={onDeleteTask}
@@ -352,16 +412,18 @@ function TaskRowBody({
         </div>
       </div>
 
-      {expanded && (
-        <Suspense
-          fallback={
-            <div className="mt-2.5 pl-6 md:pl-7">
-              <div className="h-16 animate-pulse border-l border-line pl-3.5" />
-            </div>
-          }
-        >
-          <LazyTaskDetailPanel task={task} onUpdateTask={onUpdateTask} />
-        </Suspense>
+      {isExpanded && (
+        <div className="animate-detail-enter">
+          <Suspense
+            fallback={
+              <div className="mt-2.5 pl-6 md:pl-7">
+                <div className="h-16 animate-pulse border-l border-line pl-3.5" />
+              </div>
+            }
+          >
+            <LazyTaskDetailPanel task={task} onUpdateTask={onUpdateTask} />
+          </Suspense>
+        </div>
       )}
     </li>
   );

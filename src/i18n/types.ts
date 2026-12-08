@@ -42,6 +42,7 @@ export interface MessageCatalog {
     exportJson: string;
     importJson: string;
     resetStarter: string;
+    shortcuts: string;
     exportSuccess: string;
     exportMarkdownSuccess: (attachmentCount: number, isZip: boolean) => string;
     exportFolderSuccess: (fileName: string, attachmentCount: number) => string;
@@ -56,6 +57,11 @@ export interface MessageCatalog {
     jumpTitleOn: string;
     jumpTitleOff: string;
     add: string;
+    quickToday: string;
+    quickTomorrow: string;
+    quickPlus2h: string;
+    quickEod: string;
+    shortcutHint: string;
     emptyTitleError: string;
     createFailed: string;
   };
@@ -237,6 +243,26 @@ export interface MessageCatalog {
     migratedToFile: string;
     mergedLocalTasks: (count: number) => string;
     copiedPath: string;
+  };
+  shortcuts: {
+    title: string;
+    closeAria: string;
+    groupNavigation: string;
+    groupTask: string;
+    groupGlobal: string;
+    newTask: string;
+    search: string;
+    undo: string;
+    toggleHelp: string;
+    switchFilter: string;
+    moveSelection: string;
+    toggleExpand: string;
+    toggleComplete: string;
+    toggleProgress: string;
+    toggleQueue: string;
+    renameTask: string;
+    deleteTask: string;
+    clearFocus: string;
   };
 }
 

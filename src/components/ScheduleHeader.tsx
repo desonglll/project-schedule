@@ -4,6 +4,7 @@ import {
   Download,
   FileDown,
   FolderDown,
+  Keyboard,
   MoreHorizontal,
   RotateCcw,
   Upload,
@@ -41,6 +42,8 @@ interface ScheduleHeaderProps {
   onImportMarkdown: (rawMarkdown: string, mode?: 'append' | 'replace') => number;
   onResetStarter: () => void;
   onSelectFilter: (filter: TaskFilter) => void;
+  onFocusQueued: () => void;
+  onOpenShortcuts: () => void;
   onNotify: (message: string, tone?: 'default' | 'success' | 'warning') => void;
 }
 
@@ -59,6 +62,8 @@ export function ScheduleHeader({
   onImportMarkdown,
   onResetStarter,
   onSelectFilter,
+  onFocusQueued,
+  onOpenShortcuts,
   onNotify,
 }: ScheduleHeaderProps) {
   const { locale, t } = useI18n();
@@ -266,6 +271,22 @@ export function ScheduleHeader({
                 <div className="my-1 border-t border-line" />
                 <button
                   type="button"
+                  onClick={() => {
+                    setMenuOpen(false);
+                    onOpenShortcuts();
+                  }}
+                  className="flex w-full items-center justify-between gap-2 rounded-[var(--radius-control)] px-2.5 py-2 text-left text-[var(--text-caption)] text-ink-primary transition-colors hover:bg-surface-hover sm:py-1.5"
+                >
+                  <span className="flex min-w-0 items-center gap-2">
+                    <Keyboard className="h-3.5 w-3.5 shrink-0 text-ink-secondary" />
+                    <span className="truncate">{t.header.shortcuts}</span>
+                  </span>
+                  <kbd className="hidden rounded border border-line bg-surface-subtle px-1 py-px font-mono text-[var(--text-micro)] leading-none text-ink-muted sm:inline-block">
+                    ?
+                  </kbd>
+                </button>
+                <button
+                  type="button"
                   onClick={handleReset}
                   className="flex w-full items-center gap-2 rounded-[var(--radius-control)] px-2.5 py-2 text-left text-[var(--text-caption)] text-ink-secondary transition-colors hover:bg-surface-hover hover:text-ink-primary sm:py-1.5"
                 >
@@ -302,7 +323,7 @@ export function ScheduleHeader({
             {queuedCount > 0 && (
               <button
                 type="button"
-                onClick={() => onSelectFilter('active')}
+                onClick={onFocusQueued}
                 className="inline-flex items-center gap-1.5 rounded-[var(--radius-control)] px-1.5 py-0.5 text-[var(--text-caption)] text-ink-secondary transition-colors hover:bg-surface-hover hover:text-ink-primary"
               >
                 <span className="h-1.5 w-1.5 rounded-full bg-queue-fg" aria-hidden="true" />
