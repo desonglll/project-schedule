@@ -3,6 +3,7 @@ import {
   collectShareTaskBundle,
   formatShareCleanMarkdown,
   formatSharePlainText,
+  formatSharePlainTitles,
   formatShareTitlesOnly,
   selectTasksByCopyPreset,
   stripMarkdownForChat,
@@ -134,6 +135,12 @@ describe('shareFormat domain', () => {
     );
     expect(titlesWithoutSubtasks).toBe(
       '- [x] Finish SQLite migration\n- [ ] Cold start recovery engine',
+    );
+    expect(formatSharePlainTitles({ tasks: bundle }, { includeSubtasks: false })).toBe(
+      'Finish SQLite migration\nCold start recovery engine',
+    );
+    expect(formatSharePlainTitles({ tasks: bundle }, { includeSubtasks: true })).toBe(
+      'Finish SQLite migration\nCold start recovery engine\n  Persist provider_session_id',
     );
   });
 });

@@ -514,6 +514,18 @@ export interface MessageCatalog {
     copyProjectTitlesOnly: string;
     copiedTitleToast: string;
     copiedTitlesToast: (count: number) => string;
+    copyMenuLabel: string;
+    copySelectedMenuLabel: (count: number) => string;
+    copyCurrentTaskMenuLabel: string;
+    copyMilestoneMenuLabel: string;
+    copyProjectMenuLabel: string;
+    copyLevel1Plain: string;
+    copyLevel12Plain: string;
+    copyCheckboxSubmenu: string;
+    copyCheckboxLevel1: string;
+    copyCheckboxLevel12: string;
+    copyRichPlainText: string;
+    copyCompactMarkdown: string;
   };
   share: {
     modalTitle: string;

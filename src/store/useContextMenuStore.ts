@@ -8,7 +8,9 @@ export interface ContextMenuItem {
   icon?: ReactNode;
   danger?: boolean;
   dividerBefore?: boolean;
-  onSelect: () => void;
+  /** Optional nested submenu items opened on hover / click */
+  children?: ContextMenuItem[];
+  onSelect?: () => void;
 }
 
 export interface ContextMenuState {

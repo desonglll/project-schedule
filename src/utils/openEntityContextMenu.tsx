@@ -1,9 +1,12 @@
 import {
+  CheckSquare,
   Copy,
   CopyPlus,
   FileCode2,
   FileText,
   Hash,
+  ListTree,
+  MessageSquareText,
   Pencil,
   Share2,
   Sparkles,
@@ -41,10 +44,82 @@ import {
   openShareModalForProject,
   openShareModalForTask,
   openShareModalForTasks,
+  type TitleCopyMode,
 } from './entityCopyActions';
 
 function getCtxMessages() {
   return getMessages(useLocaleStore.getState().locale).contextMenu;
+}
+
+function buildCopySubmenuItems(options: {
+  prefix: string;
+  onCopyTitleMode: (mode: TitleCopyMode) => void;
+  onCopyRichPlainText: () => void;
+  onCopyCompactMarkdown: () => void;
+  copyId?: { shortId: string; onSelect: () => void };
+}): ContextMenuItem[] {
+  const ctx = getCtxMessages();
+  const { prefix, onCopyTitleMode, onCopyRichPlainText, onCopyCompactMarkdown, copyId } = options;
+
+  const items: ContextMenuItem[] = [
+    {
+      id: `${prefix}-plain-l1`,
+      label: ctx.copyLevel1Plain,
+      icon: <Type className="h-3.5 w-3.5" />,
+      onSelect: () => onCopyTitleMode('plain-l1'),
+    },
+    {
+      id: `${prefix}-plain-l12`,
+      label: ctx.copyLevel12Plain,
+      icon: <ListTree className="h-3.5 w-3.5" />,
+      onSelect: () => onCopyTitleMode('plain-l12'),
+    },
+    {
+      id: `${prefix}-md-checkbox`,
+      label: ctx.copyCheckboxSubmenu,
+      icon: <CheckSquare className="h-3.5 w-3.5" />,
+      children: [
+        {
+          id: `${prefix}-md-l1`,
+          label: ctx.copyCheckboxLevel1,
+          hint: '- [ ]',
+          onSelect: () => onCopyTitleMode('md-l1'),
+        },
+        {
+          id: `${prefix}-md-l12`,
+          label: ctx.copyCheckboxLevel12,
+          hint: '↳',
+          onSelect: () => onCopyTitleMode('md-l12'),
+        },
+      ],
+    },
+    {
+      id: `${prefix}-rich-plain`,
+      label: ctx.copyRichPlainText,
+      icon: <MessageSquareText className="h-3.5 w-3.5" />,
+      dividerBefore: true,
+      onSelect: onCopyRichPlainText,
+    },
+    {
+      id: `${prefix}-compact-md`,
+      label: ctx.copyCompactMarkdown,
+      icon: <FileCode2 className="h-3.5 w-3.5" />,
+      onSelect: onCopyCompactMarkdown,
+    },
+  ];
+
+  if (copyId) {
+    items.push({
+      id: `${prefix}-id`,
+      label: ctx.copyId,
+      hint: copyId.shortId,
+      icon: <Hash className="h-3.5 w-3.5" />,
+      dividerBefore: true,
+      onSelect: copyId.onSelect,
+    });
+  }
+
+  return items;
 }
 
 export function openTaskContextMenu(
@@ -73,28 +148,21 @@ export function openTaskContextMenu(
     const selectedIds = [...multiSelectedIds];
     items.push(
       {
+        id: 'copy-multi-menu',
+        label: ctx.copySelectedMenuLabel(selectedIds.length),
+        icon: <Copy className="h-3.5 w-3.5" />,
+        children: buildCopySubmenuItems({
+          prefix: 'multi',
+          onCopyTitleMode: (mode) => void copyMultipleTaskTitlesAction(selectedIds, mode),
+          onCopyRichPlainText: () => void copyMultipleTasksPlainTextAction(selectedIds),
+          onCopyCompactMarkdown: () => void copyMultipleTasksMarkdownAction(selectedIds),
+        }),
+      },
+      {
         id: 'share-multi',
         label: ctx.shareSelected(selectedIds.length),
         icon: <Share2 className="h-3.5 w-3.5" />,
         onSelect: () => openShareModalForTasks(selectedIds),
-      },
-      {
-        id: 'copy-multi-title',
-        label: ctx.copySelectedTitlesOnly(selectedIds.length),
-        icon: <Type className="h-3.5 w-3.5" />,
-        onSelect: () => void copyMultipleTaskTitlesAction(selectedIds),
-      },
-      {
-        id: 'copy-multi-plain',
-        label: ctx.copySelectedPlainText(selectedIds.length),
-        icon: <Copy className="h-3.5 w-3.5" />,
-        onSelect: () => void copyMultipleTasksPlainTextAction(selectedIds),
-      },
-      {
-        id: 'copy-multi-md',
-        label: ctx.copySelectedMarkdown(selectedIds.length),
-        icon: <FileCode2 className="h-3.5 w-3.5" />,
-        onSelect: () => void copyMultipleTasksMarkdownAction(selectedIds),
       },
       {
         id: 'dup-multi',
@@ -107,36 +175,23 @@ export function openTaskContextMenu(
 
   items.push(
     {
+      id: 'copy-task-menu',
+      label: isPartOfMulti ? ctx.copyCurrentTaskMenuLabel : ctx.copyMenuLabel,
+      icon: <Copy className="h-3.5 w-3.5" />,
+      dividerBefore: isPartOfMulti,
+      children: buildCopySubmenuItems({
+        prefix: 'task',
+        onCopyTitleMode: (mode) => void copyTaskTitleAction(task, mode),
+        onCopyRichPlainText: () => void copyTaskPlainTextAction(task),
+        onCopyCompactMarkdown: () => void copyTaskMarkdownAction(task),
+        copyId: { shortId, onSelect: () => void copyTaskIdAction(task) },
+      }),
+    },
+    {
       id: 'share-task',
       label: ctx.shareTask,
       icon: <Share2 className="h-3.5 w-3.5" />,
-      dividerBefore: isPartOfMulti,
       onSelect: () => openShareModalForTask(task),
-    },
-    {
-      id: 'copy-task-title',
-      label: ctx.copyTitleOnly,
-      icon: <Type className="h-3.5 w-3.5" />,
-      onSelect: () => void copyTaskTitleAction(task),
-    },
-    {
-      id: 'copy-task-plain',
-      label: ctx.copyPlainText,
-      icon: <Copy className="h-3.5 w-3.5" />,
-      onSelect: () => void copyTaskPlainTextAction(task),
-    },
-    {
-      id: 'copy-task-md',
-      label: ctx.copyMarkdown,
-      icon: <FileCode2 className="h-3.5 w-3.5" />,
-      onSelect: () => void copyTaskMarkdownAction(task),
-    },
-    {
-      id: 'copy-task-id',
-      label: ctx.copyId,
-      hint: shortId,
-      icon: <Hash className="h-3.5 w-3.5" />,
-      onSelect: () => void copyTaskIdAction(task),
     },
     {
       id: 'dup-task',
@@ -192,28 +247,21 @@ export function openMilestoneContextMenu(
   const ctx = getCtxMessages();
   const items: ContextMenuItem[] = [
     {
+      id: 'copy-milestone-menu',
+      label: ctx.copyMilestoneMenuLabel,
+      icon: <Copy className="h-3.5 w-3.5" />,
+      children: buildCopySubmenuItems({
+        prefix: 'milestone',
+        onCopyTitleMode: (mode) => void copyMilestoneTitlesAction(project, workItem, mode),
+        onCopyRichPlainText: () => void copyMilestonePlainTextAction(project, workItem),
+        onCopyCompactMarkdown: () => void copyMilestoneMarkdownAction(project, workItem),
+      }),
+    },
+    {
       id: 'share-milestone',
       label: ctx.shareMilestone,
       icon: <Share2 className="h-3.5 w-3.5" />,
       onSelect: () => openShareModalForMilestone(project, workItem),
-    },
-    {
-      id: 'copy-milestone-titles',
-      label: ctx.copyMilestoneTitlesOnly,
-      icon: <Type className="h-3.5 w-3.5" />,
-      onSelect: () => void copyMilestoneTitlesAction(project, workItem),
-    },
-    {
-      id: 'copy-milestone-plain',
-      label: ctx.copyMilestonePlainText,
-      icon: <Copy className="h-3.5 w-3.5" />,
-      onSelect: () => void copyMilestonePlainTextAction(project, workItem),
-    },
-    {
-      id: 'copy-milestone-md',
-      label: ctx.copyMilestoneMarkdown,
-      icon: <FileCode2 className="h-3.5 w-3.5" />,
-      onSelect: () => void copyMilestoneMarkdownAction(project, workItem),
     },
     {
       id: 'dup-milestone',
@@ -265,28 +313,21 @@ export function openProjectContextMenu(
   const ctx = getCtxMessages();
   const items: ContextMenuItem[] = [
     {
+      id: 'copy-project-menu',
+      label: ctx.copyProjectMenuLabel,
+      icon: <Copy className="h-3.5 w-3.5" />,
+      children: buildCopySubmenuItems({
+        prefix: 'project',
+        onCopyTitleMode: (mode) => void copyProjectTitlesAction(project, mode),
+        onCopyRichPlainText: () => void copyProjectPlainTextAction(project),
+        onCopyCompactMarkdown: () => void copyProjectMarkdownAction(project),
+      }),
+    },
+    {
       id: 'share-project',
       label: ctx.shareProject,
       icon: <Share2 className="h-3.5 w-3.5" />,
       onSelect: () => openShareModalForProject(project),
-    },
-    {
-      id: 'copy-project-titles',
-      label: ctx.copyProjectTitlesOnly,
-      icon: <Type className="h-3.5 w-3.5" />,
-      onSelect: () => void copyProjectTitlesAction(project),
-    },
-    {
-      id: 'copy-project-plain',
-      label: ctx.copyProjectPlainText,
-      icon: <Copy className="h-3.5 w-3.5" />,
-      onSelect: () => void copyProjectPlainTextAction(project),
-    },
-    {
-      id: 'copy-project-md',
-      label: ctx.copyProjectMarkdown,
-      icon: <FileCode2 className="h-3.5 w-3.5" />,
-      onSelect: () => void copyProjectMarkdownAction(project),
     },
     {
       id: 'dup-project',
