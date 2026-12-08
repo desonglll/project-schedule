@@ -3,6 +3,7 @@ import {
   collectShareTaskBundle,
   formatShareCleanMarkdown,
   formatSharePlainText,
+  formatShareTitlesOnly,
   selectTasksByCopyPreset,
   stripMarkdownForChat,
 } from '../shareFormat.ts';
@@ -122,5 +123,8 @@ describe('shareFormat domain', () => {
     expect(compactMd).toContain('**jwork 今日进展** (1/2)');
     expect(compactMd).toContain('**Plan**');
     expect(compactMd).not.toMatch(/^##\s/m);
+
+    const titlesOnly = formatShareTitlesOnly({ tasks: bundle });
+    expect(titlesOnly).toBe('Finish SQLite migration\nCold start recovery engine');
   });
 });

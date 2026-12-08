@@ -4,6 +4,7 @@ import {
   collectShareTaskBundle,
   formatShareCleanMarkdown,
   formatSharePlainText,
+  formatShareTitlesOnly,
 } from '@/domain/shareFormat';
 import { findMilestoneSkillConfig } from '@/domain/skill';
 import type { ScheduleTask } from '@/domain/task';
@@ -17,6 +18,63 @@ import { copyTextToClipboard } from './clipboard';
 
 function tCtx() {
   return getMessages(useLocaleStore.getState().locale).contextMenu;
+}
+
+export async function copyTaskTitleAction(task: ScheduleTask): Promise<void> {
+  const { showNotice } = useTaskStore.getState();
+  const ok = await copyTextToClipboard(task.title.trim());
+  showNotice(ok ? tCtx().copiedTitleToast : tCtx().copyFailedToast, ok ? 'success' : 'warning');
+}
+
+export async function copyMultipleTaskTitlesAction(taskIds: readonly string[]): Promise<void> {
+  const { tasks, showNotice } = useTaskStore.getState();
+  const idSet = new Set(taskIds);
+  const selected = tasks.filter((t) => idSet.has(t.id));
+  if (selected.length === 0) return;
+  const { roots, bundle } = collectShareTaskBundle(selected, tasks);
+  const text = formatShareTitlesOnly({ tasks: bundle });
+  const ok = await copyTextToClipboard(text);
+  showNotice(
+    ok ? tCtx().copiedTitlesToast(roots.length) : tCtx().copyFailedToast,
+    ok ? 'success' : 'warning',
+  );
+}
+
+export async function copyMilestoneTitlesAction(
+  project: string | undefined,
+  workItem: string,
+): Promise<void> {
+  const { tasks, showNotice } = useTaskStore.getState();
+  const normProject = normalizeProjectName(project)?.toLowerCase();
+  const normWorkItem = workItem.trim().toLowerCase();
+  const matching = tasks.filter((task) => {
+    if (task.parentId) return false;
+    if ((task.workItem ?? '').trim().toLowerCase() !== normWorkItem) return false;
+    if (normProject && (task.project ?? '').trim().toLowerCase() !== normProject) return false;
+    return true;
+  });
+  if (matching.length === 0) return;
+  const text = formatShareTitlesOnly({ tasks: matching });
+  const ok = await copyTextToClipboard(text);
+  showNotice(
+    ok ? tCtx().copiedTitlesToast(matching.length) : tCtx().copyFailedToast,
+    ok ? 'success' : 'warning',
+  );
+}
+
+export async function copyProjectTitlesAction(project: string): Promise<void> {
+  const { tasks, showNotice } = useTaskStore.getState();
+  const normProject = project.trim().toLowerCase();
+  const matching = tasks.filter(
+    (t) => !t.parentId && (t.project ?? '').trim().toLowerCase() === normProject,
+  );
+  if (matching.length === 0) return;
+  const text = formatShareTitlesOnly({ tasks: matching });
+  const ok = await copyTextToClipboard(text);
+  showNotice(
+    ok ? tCtx().copiedTitlesToast(matching.length) : tCtx().copyFailedToast,
+    ok ? 'success' : 'warning',
+  );
 }
 
 export async function copyTaskPlainTextAction(task: ScheduleTask): Promise<void> {

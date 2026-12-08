@@ -16,6 +16,7 @@ import { createRemoteShare } from '@/api/scheduleApi';
 import {
   formatShareCleanMarkdown,
   formatSharePlainText,
+  formatShareTitlesOnly,
   type ShareSnapshotPayload,
 } from '@/domain/shareFormat';
 import { useI18n } from '@/i18n/useI18n';
@@ -40,6 +41,7 @@ export function ShareExportModal() {
 
   const [tab, setTab] = useState<ShareTab>('text');
   const [titleDraft, setTitleDraft] = useState('');
+  const [titlesOnly, setTitlesOnly] = useState(false);
   const [includeSubtasks, setIncludeSubtasks] = useState(true);
   const [includeDetails, setIncludeDetails] = useState(true);
   const [includeSkills, setIncludeSkills] = useState(false);
@@ -51,6 +53,7 @@ export function ShareExportModal() {
   useEffect(() => {
     if (!open || !payload) return;
     setTitleDraft(payload.title);
+    setTitlesOnly(false);
     setShareUrl(null);
     setCopiedFlag(false);
     setIncludeSkills(Boolean(payload.milestoneSkills && payload.milestoneSkills.length > 0));
@@ -82,13 +85,16 @@ export function ShareExportModal() {
 
   const plainText = useMemo(() => {
     if (!snapshot) return '';
+    if (titlesOnly) {
+      return formatShareTitlesOnly(snapshot);
+    }
     return formatSharePlainText(snapshot, {
       includeSubtasks,
       includeDetails,
       includeSkills,
       locale,
     });
-  }, [includeDetails, includeSkills, includeSubtasks, locale, snapshot]);
+  }, [includeDetails, includeSkills, includeSubtasks, locale, snapshot, titlesOnly]);
 
   const cleanMarkdown = useMemo(() => {
     if (!snapshot) return '';
@@ -272,43 +278,58 @@ export function ShareExportModal() {
             </div>
 
             <div className="flex flex-wrap items-center gap-3 text-[12px] text-ink-secondary">
-              <label className="inline-flex cursor-pointer items-center gap-1.5">
-                <input
-                  type="checkbox"
-                  checked={includeSubtasks}
-                  onChange={(e) => {
-                    setIncludeSubtasks(e.target.checked);
-                    setShareUrl(null);
-                  }}
-                  className="h-3.5 w-3.5 accent-accent"
-                />
-                <span>{t.share.includeSubtasks}</span>
-              </label>
-              <label className="inline-flex cursor-pointer items-center gap-1.5">
-                <input
-                  type="checkbox"
-                  checked={includeDetails}
-                  onChange={(e) => {
-                    setIncludeDetails(e.target.checked);
-                    setShareUrl(null);
-                  }}
-                  className="h-3.5 w-3.5 accent-accent"
-                />
-                <span>{t.share.includeDetails}</span>
-              </label>
-              {tab !== 'image' && (
-                <label className="inline-flex cursor-pointer items-center gap-1.5">
+              {tab === 'text' && (
+                <label className="inline-flex cursor-pointer items-center gap-1.5 font-medium text-ink-primary">
                   <input
                     type="checkbox"
-                    checked={includeSkills}
-                    onChange={(e) => {
-                      setIncludeSkills(e.target.checked);
-                      setShareUrl(null);
-                    }}
+                    checked={titlesOnly}
+                    onChange={(e) => setTitlesOnly(e.target.checked)}
                     className="h-3.5 w-3.5 accent-accent"
                   />
-                  <span>{t.share.includeSkills}</span>
+                  <span>{t.share.titlesOnlyMode}</span>
                 </label>
+              )}
+              {!(tab === 'text' && titlesOnly) && (
+                <>
+                  <label className="inline-flex cursor-pointer items-center gap-1.5">
+                    <input
+                      type="checkbox"
+                      checked={includeSubtasks}
+                      onChange={(e) => {
+                        setIncludeSubtasks(e.target.checked);
+                        setShareUrl(null);
+                      }}
+                      className="h-3.5 w-3.5 accent-accent"
+                    />
+                    <span>{t.share.includeSubtasks}</span>
+                  </label>
+                  <label className="inline-flex cursor-pointer items-center gap-1.5">
+                    <input
+                      type="checkbox"
+                      checked={includeDetails}
+                      onChange={(e) => {
+                        setIncludeDetails(e.target.checked);
+                        setShareUrl(null);
+                      }}
+                      className="h-3.5 w-3.5 accent-accent"
+                    />
+                    <span>{t.share.includeDetails}</span>
+                  </label>
+                  {tab !== 'image' && (
+                    <label className="inline-flex cursor-pointer items-center gap-1.5">
+                      <input
+                        type="checkbox"
+                        checked={includeSkills}
+                        onChange={(e) => {
+                          setIncludeSkills(e.target.checked);
+                          setShareUrl(null);
+                        }}
+                        className="h-3.5 w-3.5 accent-accent"
+                      />
+                      <span>{t.share.includeSkills}</span>
+                    </label>
+                  )}
+                </>
               )}
             </div>
           </div>

@@ -505,9 +505,15 @@ export interface MessageCatalog {
     shareMilestone: string;
     shareProject: string;
     copyPlainText: string;
+    copyTitleOnly: string;
     copySelectedPlainText: (count: number) => string;
+    copySelectedTitlesOnly: (count: number) => string;
     copyMilestonePlainText: string;
+    copyMilestoneTitlesOnly: string;
     copyProjectPlainText: string;
+    copyProjectTitlesOnly: string;
+    copiedTitleToast: string;
+    copiedTitlesToast: (count: number) => string;
   };
   share: {
     modalTitle: string;
@@ -519,6 +525,8 @@ export interface MessageCatalog {
     includeSubtasks: string;
     includeDetails: string;
     includeSkills: string;
+    titlesOnlyMode: string;
+    fullTextMode: string;
     copyTextButton: string;
     copyMarkdownButton: string;
     copyImageButton: string;

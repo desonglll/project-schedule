@@ -440,3 +440,16 @@ export function formatShareCleanMarkdown(
 
   return lines.join('\n');
 }
+
+/**
+ * Format tasks as pure title lines only (one title per line, zero metadata/symbols/details).
+ */
+export function formatShareTitlesOnly(snapshot: Pick<ShareSnapshotPayload, 'tasks'>): string {
+  const allTasks = snapshot.tasks;
+  const taskIds = new Set(allTasks.map((t) => t.id));
+  const roots = allTasks.filter((t) => !t.parentId || !taskIds.has(t.parentId));
+  return roots
+    .map((t) => t.title.trim())
+    .filter(Boolean)
+    .join('\n');
+}

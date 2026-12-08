@@ -8,6 +8,7 @@ import {
   Share2,
   Sparkles,
   Trash2,
+  Type,
 } from 'lucide-react';
 import type { MouseEvent as ReactMouseEvent } from 'react';
 import type { ScheduleTask } from '@/domain/task';
@@ -21,13 +22,17 @@ import { useLocaleStore } from '@/store/useLocaleStore';
 import {
   copyMilestoneMarkdownAction,
   copyMilestonePlainTextAction,
+  copyMilestoneTitlesAction,
   copyMultipleTasksMarkdownAction,
   copyMultipleTasksPlainTextAction,
+  copyMultipleTaskTitlesAction,
   copyProjectMarkdownAction,
   copyProjectPlainTextAction,
+  copyProjectTitlesAction,
   copyTaskIdAction,
   copyTaskMarkdownAction,
   copyTaskPlainTextAction,
+  copyTaskTitleAction,
   duplicateMilestoneAction,
   duplicateMultipleTasksAction,
   duplicateProjectAction,
@@ -74,6 +79,12 @@ export function openTaskContextMenu(
         onSelect: () => openShareModalForTasks(selectedIds),
       },
       {
+        id: 'copy-multi-title',
+        label: ctx.copySelectedTitlesOnly(selectedIds.length),
+        icon: <Type className="h-3.5 w-3.5" />,
+        onSelect: () => void copyMultipleTaskTitlesAction(selectedIds),
+      },
+      {
         id: 'copy-multi-plain',
         label: ctx.copySelectedPlainText(selectedIds.length),
         icon: <Copy className="h-3.5 w-3.5" />,
@@ -101,6 +112,12 @@ export function openTaskContextMenu(
       icon: <Share2 className="h-3.5 w-3.5" />,
       dividerBefore: isPartOfMulti,
       onSelect: () => openShareModalForTask(task),
+    },
+    {
+      id: 'copy-task-title',
+      label: ctx.copyTitleOnly,
+      icon: <Type className="h-3.5 w-3.5" />,
+      onSelect: () => void copyTaskTitleAction(task),
     },
     {
       id: 'copy-task-plain',
@@ -181,6 +198,12 @@ export function openMilestoneContextMenu(
       onSelect: () => openShareModalForMilestone(project, workItem),
     },
     {
+      id: 'copy-milestone-titles',
+      label: ctx.copyMilestoneTitlesOnly,
+      icon: <Type className="h-3.5 w-3.5" />,
+      onSelect: () => void copyMilestoneTitlesAction(project, workItem),
+    },
+    {
       id: 'copy-milestone-plain',
       label: ctx.copyMilestonePlainText,
       icon: <Copy className="h-3.5 w-3.5" />,
@@ -246,6 +269,12 @@ export function openProjectContextMenu(
       label: ctx.shareProject,
       icon: <Share2 className="h-3.5 w-3.5" />,
       onSelect: () => openShareModalForProject(project),
+    },
+    {
+      id: 'copy-project-titles',
+      label: ctx.copyProjectTitlesOnly,
+      icon: <Type className="h-3.5 w-3.5" />,
+      onSelect: () => void copyProjectTitlesAction(project),
     },
     {
       id: 'copy-project-plain',

@@ -5,6 +5,7 @@ import {
   type CopyRangePreset,
   collectShareTaskBundle,
   formatSharePlainText,
+  formatShareTitlesOnly,
   selectTasksByCopyPreset,
 } from '@/domain/shareFormat';
 import type { ScheduleTask } from '@/domain/task';
@@ -27,6 +28,7 @@ export function QuickShareMenu({ scopedTasks, scopeLabel }: QuickShareMenuProps)
   const openShare = useShareModalStore((state) => state.openShare);
 
   const [open, setOpen] = useState(false);
+  const [titlesOnly, setTitlesOnly] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -74,14 +76,20 @@ export function QuickShareMenu({ scopedTasks, scopeLabel }: QuickShareMenuProps)
     }
     const { bundle } = collectShareTaskBundle(roots, allTasks);
     const title = buildPresetTitle(preset, label);
-    const text = formatSharePlainText(
-      { title, tasks: bundle, milestoneSkills },
-      { includeSubtasks: true, includeDetails: true, locale },
-      now,
-    );
+    const text = titlesOnly
+      ? formatShareTitlesOnly({ tasks: bundle })
+      : formatSharePlainText(
+          { title, tasks: bundle, milestoneSkills },
+          { includeSubtasks: true, includeDetails: true, locale },
+          now,
+        );
     const ok = await copyTextToClipboard(text);
     showNotice(
-      ok ? t.contextMenu.copiedSelectedToast(roots.length) : t.contextMenu.copyFailedToast,
+      ok
+        ? titlesOnly
+          ? t.contextMenu.copiedTitlesToast(roots.length)
+          : t.contextMenu.copiedSelectedToast(roots.length)
+        : t.contextMenu.copyFailedToast,
       ok ? 'success' : 'warning',
     );
     setOpen(false);
@@ -183,11 +191,43 @@ export function QuickShareMenu({ scopedTasks, scopeLabel }: QuickShareMenuProps)
       {open && (
         <div
           role="menu"
-          className="surface-floating animate-popover-enter absolute right-0 top-10 z-50 w-[264px] max-w-[calc(100vw-24px)] rounded-[var(--radius-card)] border border-line p-2 shadow-[var(--shadow-floating)]"
+          className="surface-floating animate-popover-enter absolute right-0 top-10 z-50 w-[272px] max-w-[calc(100vw-24px)] rounded-[var(--radius-card)] border border-line p-2 shadow-[var(--shadow-floating)]"
         >
-          <div className="mb-1.5 flex items-center justify-between px-2 pt-0.5 text-[11px] font-semibold text-ink-muted">
-            <span>{t.share.todaySection}</span>
-            <Sparkles className="h-3 w-3 opacity-60" />
+          <div className="mb-2 flex items-center justify-between gap-2 border-b border-line/70 px-1.5 pb-2">
+            <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-ink-secondary">
+              <Sparkles className="h-3 w-3 opacity-70" />
+              <span>{t.share.quickMenuTitle}</span>
+            </span>
+            <div className="inline-flex rounded-[6px] border border-line bg-surface-subtle p-0.5 text-[10.5px]">
+              <button
+                type="button"
+                aria-pressed={!titlesOnly}
+                onClick={() => setTitlesOnly(false)}
+                className={`rounded-[4px] px-1.5 py-0.5 font-medium transition-colors ${
+                  !titlesOnly
+                    ? 'bg-surface text-ink-primary shadow-[var(--shadow-card)]'
+                    : 'text-ink-muted hover:text-ink-primary'
+                }`}
+              >
+                {t.share.fullTextMode}
+              </button>
+              <button
+                type="button"
+                aria-pressed={titlesOnly}
+                onClick={() => setTitlesOnly(true)}
+                className={`rounded-[4px] px-1.5 py-0.5 font-medium transition-colors ${
+                  titlesOnly
+                    ? 'bg-surface text-ink-primary shadow-[var(--shadow-card)]'
+                    : 'text-ink-muted hover:text-ink-primary'
+                }`}
+              >
+                {t.share.titlesOnlyMode}
+              </button>
+            </div>
+          </div>
+
+          <div className="mb-1 px-2 text-[11px] font-semibold text-ink-muted">
+            {t.share.todaySection}
           </div>
           <div className="space-y-0.5">{todayRows.map(renderRow)}</div>
 
