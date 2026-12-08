@@ -1,5 +1,5 @@
 import { extractLocalDateTimeParts } from './deadline.ts';
-import { normalizeProjectName, normalizeWorkItemName } from './project.ts';
+import { compareNaturalNames, normalizeProjectName, normalizeWorkItemName } from './project.ts';
 import {
   findMilestoneSkillConfig,
   type MilestoneSkillConfig,
@@ -198,7 +198,9 @@ export function formatProjectAsMarkdown(input: {
     byMilestone.set(key, entry);
   }
 
-  const orderedMilestones = [...byMilestone.values()].sort((a, b) => a.name.localeCompare(b.name));
+  const orderedMilestones = [...byMilestone.values()].sort((a, b) =>
+    compareNaturalNames(a.name, b.name),
+  );
   for (const group of orderedMilestones) {
     sections.push(
       formatMilestoneAsMarkdown({

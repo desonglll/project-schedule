@@ -1,7 +1,7 @@
 import { Check, Folder, Plus, X } from 'lucide-react';
 import { type FormEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { getProjectColor } from '@/domain/project';
+import { compareNaturalNames, getProjectColor } from '@/domain/project';
 import { useI18n } from '@/i18n/useI18n';
 import { useProjectStore } from '@/store/useProjectStore';
 import { useTaskStore } from '@/store/useTaskStore';
@@ -61,7 +61,7 @@ export function ProjectPicker({
         }
       }
     }
-    return [...seen.values()].sort((a, b) => a.localeCompare(b));
+    return [...seen.values()].sort(compareNaturalNames);
   }, [savedProjects, tasks]);
 
   const colorMap = useMemo(() => {

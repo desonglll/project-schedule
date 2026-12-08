@@ -1,6 +1,6 @@
 import { Check, Layers, Sparkles } from 'lucide-react';
 import { useMemo } from 'react';
-import { normalizeProjectName, normalizeWorkItemName } from '@/domain/project';
+import { compareNaturalNames, normalizeProjectName, normalizeWorkItemName } from '@/domain/project';
 import { findMilestoneSkillConfig } from '@/domain/skill';
 import { isTaskCompleted, type ScheduleTask, type TaskStatus } from '@/domain/task';
 import { useI18n } from '@/i18n/useI18n';
@@ -169,7 +169,7 @@ export function BoardProgressPanel({
       const list = [...projMap.values()].sort((a, b) => {
         if (a.key === UNGROUPED_BOARD_GROUP_KEY) return 1;
         if (b.key === UNGROUPED_BOARD_GROUP_KEY) return -1;
-        return a.label.localeCompare(b.label);
+        return compareNaturalNames(a.label, b.label);
       });
       return { groupKind: 'project' as const, groups: list.length > 1 ? list : [] };
     }
@@ -198,7 +198,7 @@ export function BoardProgressPanel({
     const list = [...wiMap.values()].sort((a, b) => {
       if (a.key === UNGROUPED_BOARD_GROUP_KEY) return 1;
       if (b.key === UNGROUPED_BOARD_GROUP_KEY) return -1;
-      return a.label.localeCompare(b.label);
+      return compareNaturalNames(a.label, b.label);
     });
     return {
       groupKind: 'milestone' as const,

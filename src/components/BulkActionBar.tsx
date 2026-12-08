@@ -19,6 +19,7 @@ import {
 import { type FormEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
+  compareNaturalNames,
   getProjectColor,
   normalizeProjectName,
   normalizeWorkItemName,
@@ -173,7 +174,7 @@ export function BulkActionBar({
       }
     }
     return {
-      projectNames: [...seen.values()].sort((a, b) => a.localeCompare(b)),
+      projectNames: [...seen.values()].sort(compareNaturalNames),
       colorMap: colors,
     };
   }, [allTasks, savedProjects]);
@@ -211,7 +212,7 @@ export function BulkActionBar({
     if (workItemChoice.kind === 'set' && !seen.has(workItemChoice.value.toLowerCase())) {
       seen.set(workItemChoice.value.toLowerCase(), workItemChoice.value);
     }
-    return [...seen.values()].sort((a, b) => a.localeCompare(b));
+    return [...seen.values()].sort(compareNaturalNames);
   }, [allTasks, savedWorkItems, scopeProjectForWorkItems, workItemChoice]);
 
   const canApply = projectChoice.kind !== 'keep' || workItemChoice.kind !== 'keep';
