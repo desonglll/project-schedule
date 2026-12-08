@@ -255,9 +255,9 @@ prompt_tty_input :: (prompt: string, hidden: bool) -> string {
     } else {
         if POSIX.isatty(0) == 0 return "";
         script := ifx hidden
-            then sprint("printf '%' >/dev/tty; stty -echo </dev/tty; IFS= read -r val </dev/tty; stty echo </dev/tty; printf '\\n' >/dev/tty; printf '%s' \"$val\"", prompt)
-            else sprint("printf '%' >/dev/tty; IFS= read -r val </dev/tty; printf '%s' \"$val\"", prompt);
-        res, out, _ := Process.run_command("/bin/sh", "-c", script, capture_and_return_output = true);
+            then "trap 'stty echo </dev/tty 2>/dev/null' EXIT INT TERM; stty -echo </dev/tty; printf '%s' \"$1\" >/dev/tty; IFS= read -r val </dev/tty; stty echo </dev/tty; printf '\\n' >/dev/tty; printf '%s' \"$val\""
+            else "printf '%s' \"$1\" >/dev/tty; IFS= read -r val </dev/tty; printf '%s' \"$val\"";
+        res, out, _ := Process.run_command("/bin/sh", "-c", script, "sch-prompt", prompt, capture_and_return_output = true);
         if res.type != .EXITED || res.exit_code != 0 return "";
         return trim_right(out, "\r\n");
     }
