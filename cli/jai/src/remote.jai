@@ -205,7 +205,7 @@ remote_http_request :: (
 ) -> (resp_body: string, status_code: s64, ok: bool) {
     full_url := sprint("%1%2", base_url, endpoint);
     args: [..] string;
-    array_add(*args, "curl", "-sS", "-X", method, "-H", "Content-Type: application/json");
+    array_add(*args, "curl", "-sS", "-X", method, "-H", "Content-Type: application/json", "-H", "X-Schedule-Source: cli");
     if token.count > 0 {
         array_add(*args, "-H", sprint("Authorization: Bearer %", token));
     }
@@ -454,6 +454,46 @@ handle_auth_cli_command :: (cmd: string, opts: Cli_Options, conn: Remote_Connect
         }
         auth_label := ifx !auth_req then "not required" else ifx authed then "authenticated" else "not logged in";
         print("Backend:   %\nAuth:      %\nUser:      %\n", conn.api_url, auth_label, uname);
+        return true;
+    }
+
+    if cmd == "log" || cmd == "history" {
+        if !conn.enabled {
+            emit_error_and_exit("MISSING_ARGUMENT", "Change history log requires a remote SQLite backend (--url <url> or `sch remote use <url>`)", opts.json);
+        }
+        lim := ifx opts.has_limit && opts.limit > 0 then opts.limit else 20;
+        resp, _, _ := remote_http_request(conn.api_url, "GET", sprint("/api/v1/history?limit=%", lim), "", conn.token, opts.json);
+        if opts.json {
+            print("%\n", resp);
+            return true;
+        }
+        root, ok := json_parse(resp);
+        if !ok || !root || root.kind != .OBJECT {
+            print("%\n", resp);
+            return true;
+        }
+        revs := json_get(root, "revisions");
+        if !revs || revs.kind != .ARRAY || revs.array_values.count == 0 {
+            print("No change history yet.\n");
+            return true;
+        }
+        for revs.array_values {
+            if !it || it.kind != .OBJECT continue;
+            seq_v := json_get(it, "seq");
+            seq := ifx seq_v && seq_v.kind == .NUMBER then seq_v.number_value else 0;
+            src, _ := json_get_string(it, "source");
+            msg, _ := json_get_string(it, "message");
+            ts_raw, _ := json_get_string(it, "createdAt");
+            ts := ifx ts_raw.count >= 19 then slice(ts_raw, 0, 19) else ts_raw;
+            a: s64 = 0; m: s64 = 0; r: s64 = 0;
+            sum := json_get(it, "summary");
+            if sum && sum.kind == .OBJECT {
+                av := json_get(sum, "added"); if av && av.kind == .NUMBER a = av.number_value;
+                mv := json_get(sum, "modified"); if mv && mv.kind == .NUMBER m = mv.number_value;
+                rv := json_get(sum, "removed"); if rv && rv.kind == .NUMBER r = rv.number_value;
+            }
+            print("#% | % | % | +% ~% -% | %\n", seq, ts, src, a, m, r, msg);
+        }
         return true;
     }
 

@@ -13,6 +13,14 @@ import {
   type TaskStatus,
   type TaskSubtask,
 } from '../domain/task.ts';
+import {
+  computeTaskDiff,
+  formatDiffCommitMessage,
+  hasTaskDiff,
+  type RevisionSource,
+  type TaskDiffEntry,
+  type TaskRevision,
+} from '../domain/taskHistory.ts';
 import { expandUserPath, getDefaultDataDir } from './fileStore.ts';
 import { ServiceError, type TaskStore } from './service.ts';
 
@@ -45,6 +53,7 @@ function openSqliteDatabase(dbPath: string): SqliteDatabase {
 
 export const STANDARD_DB_FILE_NAME = 'schedule.db';
 const SESSION_TTL_MS = 90 * 24 * 60 * 60 * 1000;
+const MAX_REVISIONS_PER_USER = 100;
 const USERNAME_PATTERN = /^[a-zA-Z0-9._@+-]{2,64}$/;
 
 export interface AuthUser {
@@ -63,6 +72,9 @@ export interface UserTaskStore extends TaskStore {
   readonly userId: string;
   readonly filePath: string;
   countTasks(): number;
+  listRevisions(limit?: number): TaskRevision[];
+  getRevision(seq: number): TaskRevision | null;
+  restoreRevision(seq: number): { tasks: ScheduleTask[]; revision: TaskRevision | null };
   saveAttachment(input: { name: string; mimeType: string; bytes: Buffer }): Promise<TaskAttachment>;
   readAttachmentBytes(fileName: string): Promise<Buffer | null>;
 }
@@ -202,6 +214,23 @@ export class SqliteScheduleStore {
       );
 
       CREATE INDEX IF NOT EXISTS idx_tasks_user_status ON tasks(user_id, status);
+
+      CREATE TABLE IF NOT EXISTS task_revisions (
+        user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        seq INTEGER NOT NULL,
+        source TEXT NOT NULL,
+        message TEXT NOT NULL,
+        added_count INTEGER NOT NULL DEFAULT 0,
+        modified_count INTEGER NOT NULL DEFAULT 0,
+        removed_count INTEGER NOT NULL DEFAULT 0,
+        changes_json TEXT NOT NULL,
+        snapshot_json TEXT NOT NULL,
+        task_count INTEGER NOT NULL DEFAULT 0,
+        created_at TEXT NOT NULL,
+        PRIMARY KEY (user_id, seq)
+      );
+
+      CREATE INDEX IF NOT EXISTS idx_revisions_user_seq ON task_revisions(user_id, seq DESC);
     `);
   }
 
@@ -354,10 +383,17 @@ export class SqliteScheduleStore {
     return normalizeQueueOrders(rows.map(rowToScheduleTask));
   }
 
-  writeUserTasks(userId: string, tasks: readonly ScheduleTask[]): ScheduleTask[] {
+  writeUserTasks(
+    userId: string,
+    tasks: readonly ScheduleTask[],
+    meta: { source?: RevisionSource; message?: string } = {},
+  ): ScheduleTask[] {
     const normalized = normalizeQueueOrders(tasks);
     this.db.exec('BEGIN IMMEDIATE');
     try {
+      const prevTasks = this.readUserTasks(userId);
+      const diff = computeTaskDiff(prevTasks, normalized);
+
       this.db.prepare('DELETE FROM tasks WHERE user_id = ?').run(userId);
       const insert = this.db.prepare(
         `INSERT INTO tasks (
@@ -382,12 +418,147 @@ export class SqliteScheduleStore {
           task.completedAt,
         );
       }
+
+      if (hasTaskDiff(diff)) {
+        const lastRow = this.db
+          .prepare('SELECT MAX(seq) AS max_seq FROM task_revisions WHERE user_id = ?')
+          .get(userId) as { max_seq: number | null } | undefined;
+        const nextSeq = Number(lastRow?.max_seq ?? 0) + 1;
+        const source: RevisionSource = meta.source ?? 'api';
+        const message = meta.message?.trim() || formatDiffCommitMessage(diff);
+        const nowIso = new Date().toISOString();
+
+        this.db
+          .prepare(
+            `INSERT INTO task_revisions (
+              user_id, seq, source, message, added_count, modified_count, removed_count,
+              changes_json, snapshot_json, task_count, created_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          )
+          .run(
+            userId,
+            nextSeq,
+            source,
+            message,
+            diff.added,
+            diff.modified,
+            diff.removed,
+            JSON.stringify(diff.entries),
+            JSON.stringify(normalized),
+            normalized.length,
+            nowIso,
+          );
+
+        const cutoff = nextSeq - MAX_REVISIONS_PER_USER;
+        if (cutoff > 0) {
+          this.db
+            .prepare('DELETE FROM task_revisions WHERE user_id = ? AND seq <= ?')
+            .run(userId, cutoff);
+        }
+      }
+
       this.db.exec('COMMIT');
       return normalized;
     } catch (error) {
       this.db.exec('ROLLBACK');
       throw error;
     }
+  }
+
+  listUserRevisions(userId: string, limit: number = 30): TaskRevision[] {
+    const safeLimit = Math.max(1, Math.min(MAX_REVISIONS_PER_USER, Math.trunc(limit)));
+    const rows = this.db
+      .prepare(
+        `SELECT seq, source, message, added_count, modified_count, removed_count,
+                changes_json, task_count, created_at
+         FROM task_revisions
+         WHERE user_id = ?
+         ORDER BY seq DESC
+         LIMIT ?`,
+      )
+      .all(userId, safeLimit) as Array<{
+      seq: number;
+      source: string;
+      message: string;
+      added_count: number;
+      modified_count: number;
+      removed_count: number;
+      changes_json: string;
+      task_count: number;
+      created_at: string;
+    }>;
+
+    return rows.map((row) => ({
+      seq: Number(row.seq),
+      createdAt: row.created_at,
+      source: row.source as RevisionSource,
+      message: row.message,
+      summary: {
+        added: Number(row.added_count),
+        modified: Number(row.modified_count),
+        removed: Number(row.removed_count),
+      },
+      changes: parseJsonColumn<TaskDiffEntry[]>(row.changes_json) ?? [],
+      taskCount: Number(row.task_count),
+    }));
+  }
+
+  getUserRevision(userId: string, seq: number): TaskRevision | null {
+    const row = this.db
+      .prepare(
+        `SELECT seq, source, message, added_count, modified_count, removed_count,
+                changes_json, snapshot_json, task_count, created_at
+         FROM task_revisions
+         WHERE user_id = ? AND seq = ?`,
+      )
+      .get(userId, seq) as
+      | {
+          seq: number;
+          source: string;
+          message: string;
+          added_count: number;
+          modified_count: number;
+          removed_count: number;
+          changes_json: string;
+          snapshot_json: string;
+          task_count: number;
+          created_at: string;
+        }
+      | undefined;
+
+    if (!row) {
+      return null;
+    }
+    return {
+      seq: Number(row.seq),
+      createdAt: row.created_at,
+      source: row.source as RevisionSource,
+      message: row.message,
+      summary: {
+        added: Number(row.added_count),
+        modified: Number(row.modified_count),
+        removed: Number(row.removed_count),
+      },
+      changes: parseJsonColumn<TaskDiffEntry[]>(row.changes_json) ?? [],
+      taskCount: Number(row.task_count),
+      tasks: parseJsonColumn<ScheduleTask[]>(row.snapshot_json) ?? [],
+    };
+  }
+
+  restoreUserRevision(
+    userId: string,
+    seq: number,
+  ): { tasks: ScheduleTask[]; revision: TaskRevision | null } {
+    const target = this.getUserRevision(userId, seq);
+    if (!target?.tasks) {
+      throw new ServiceError('REVISION_NOT_FOUND', `Revision #${seq} not found`, 404);
+    }
+    const restored = this.writeUserTasks(userId, target.tasks, {
+      source: 'rollback',
+      message: `Restore to revision #${seq}`,
+    });
+    const latest = this.listUserRevisions(userId, 1)[0] ?? null;
+    return { tasks: restored, revision: latest };
   }
 
   countUserTasks(userId: string): number {
@@ -401,13 +572,16 @@ export class SqliteScheduleStore {
     return path.join(path.dirname(this.dbPath), 'attachments', userId);
   }
 
-  forUser(userId: string): UserTaskStore {
+  forUser(userId: string, source: RevisionSource = 'api'): UserTaskStore {
     return {
       userId,
       filePath: this.dbPath,
       readTasks: async () => this.readUserTasks(userId),
-      writeTasks: async (tasks) => this.writeUserTasks(userId, tasks),
+      writeTasks: async (tasks) => this.writeUserTasks(userId, tasks, { source }),
       countTasks: () => this.countUserTasks(userId),
+      listRevisions: (limit) => this.listUserRevisions(userId, limit),
+      getRevision: (seq) => this.getUserRevision(userId, seq),
+      restoreRevision: (seq) => this.restoreUserRevision(userId, seq),
       saveAttachment: async ({ name, mimeType, bytes }) => {
         const dir = this.getUserAttachmentsDir(userId);
         await mkdir(dir, { recursive: true });

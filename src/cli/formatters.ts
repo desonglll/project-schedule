@@ -70,6 +70,7 @@ Commands:
   register               Create an account on a remote backend and save token (--url <url> [--username <u>] [--password <p>] [--default])
   logout                 Revoke & remove saved session (--url <url>)
   whoami                 Show current remote backend & authenticated user
+  log [--limit N]        Show Git-style change history from remote backend
   remote [use|clear]     List saved backends, set default remote (remote use <url>), or revert to local (remote clear)
   serve                  Start the local Web UI & REST API server (--port 3456 --host 127.0.0.1 [--auth] [--db <sqlite>])
                          Daemon: sch serve --daemon [--open] | sch serve status | stop | restart | logs

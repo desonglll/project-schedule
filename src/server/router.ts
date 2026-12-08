@@ -10,6 +10,7 @@ import type {
   TaskStatus,
   TaskSubtask,
 } from '../domain/task.ts';
+import type { RevisionSource } from '../domain/taskHistory.ts';
 import {
   isActiveTaskStatus,
   isTaskStatus,
@@ -286,13 +287,13 @@ function buildCorsHeaders(req: IncomingMessage): Record<string, string> {
       'Access-Control-Allow-Credentials': 'true',
       Vary: 'Origin',
       'Access-Control-Allow-Methods': 'GET,POST,PATCH,PUT,DELETE,OPTIONS',
-      'Access-Control-Allow-Headers': 'Content-Type,Authorization',
+      'Access-Control-Allow-Headers': 'Content-Type,Authorization,X-Schedule-Source',
     };
   }
   return {
     'Access-Control-Allow-Origin': '*',
     'Access-Control-Allow-Methods': 'GET,POST,PATCH,PUT,DELETE,OPTIONS',
-    'Access-Control-Allow-Headers': 'Content-Type,Authorization',
+    'Access-Control-Allow-Headers': 'Content-Type,Authorization,X-Schedule-Source',
   };
 }
 
@@ -421,14 +422,58 @@ export function createScheduleServer(
       }
 
       // Resolve scoped service & attachment store (per-user SQLite when auth enabled, else local file)
+      const rawSource = String(req.headers['x-schedule-source'] ?? '').toLowerCase();
+      const revisionSource: RevisionSource =
+        rawSource === 'web' || rawSource === 'cli' ? rawSource : 'api';
       let reqService = service;
       let reqFilePath = store.filePath;
       const reqUserStore = sqliteStore
-        ? sqliteStore.forUser(authenticateRequest(req, sqliteStore).id)
+        ? sqliteStore.forUser(authenticateRequest(req, sqliteStore).id, revisionSource)
         : null;
       if (reqUserStore) {
         reqService = new ScheduleService(reqUserStore);
         reqFilePath = reqUserStore.filePath;
+      }
+
+      if (method === 'GET' && pathname === '/api/v1/history') {
+        if (!reqUserStore) {
+          reply(200, { revisions: [], supported: false });
+          return;
+        }
+        const limitParam = Number(url.searchParams.get('limit') ?? 30);
+        const revisions = reqUserStore.listRevisions(Number.isFinite(limitParam) ? limitParam : 30);
+        reply(200, { revisions, supported: true });
+        return;
+      }
+
+      const historyMatch = /^\/api\/v1\/history\/(\d+)(?:\/(restore))?$/.exec(pathname);
+      if (historyMatch) {
+        if (!reqUserStore) {
+          throw new ServiceError(
+            'HISTORY_UNAVAILABLE',
+            'Server revision history requires SQLite auth mode',
+            400,
+          );
+        }
+        const seq = Number(historyMatch[1]);
+        const action = historyMatch[2];
+        if (!action && method === 'GET') {
+          const revision = reqUserStore.getRevision(seq);
+          if (!revision) {
+            throw new ServiceError('REVISION_NOT_FOUND', `Revision #${seq} not found`, 404);
+          }
+          reply(200, { revision });
+          return;
+        }
+        if (action === 'restore' && method === 'POST') {
+          const restored = reqUserStore.restoreRevision(seq);
+          reply(200, {
+            tasks: restored.tasks,
+            count: restored.tasks.length,
+            revision: restored.revision,
+          });
+          return;
+        }
       }
 
       if (method === 'GET' && pathname === '/api/v1/stats') {

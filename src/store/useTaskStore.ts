@@ -1,7 +1,9 @@
 import { create } from 'zustand';
 import {
+  fetchRemoteHistory,
   fetchRemoteSchedule,
   fetchRemoteStorageInfo,
+  restoreRemoteRevision,
   syncRemoteTasks,
   updateRemoteStorageLocation,
 } from '@/api/scheduleApi';
@@ -27,6 +29,7 @@ import {
   transitionTaskStatus,
   type UpdateTaskPatch,
 } from '@/domain/task';
+import { type TaskRevision, threeWayMergeTasks } from '@/domain/taskHistory';
 import { getMessages } from '@/i18n';
 import {
   type LocalFileHandle,
@@ -34,7 +37,14 @@ import {
   pickSaveScheduleFile,
   writeTasksToFileHandle,
 } from '@/storage/localFileHandle';
-import { reconcileScheduleSync } from '@/storage/syncReconcile';
+import {
+  appendLocalRevision,
+  loadAutoSyncPreference,
+  loadLastSyncedTasks,
+  loadLocalRevisions,
+  saveAutoSyncPreference,
+  saveLastSyncedTasks,
+} from '@/storage/localSyncMeta';
 import { loadScheduleState, parseImportedTasks, saveScheduleState } from '@/storage/taskStorage';
 import { useLocaleStore } from '@/store/useLocaleStore';
 
@@ -48,6 +58,10 @@ function tStorage() {
 
 function tMarkdownImport() {
   return getMessages(useLocaleStore.getState().locale).markdownImport;
+}
+
+function tSync() {
+  return getMessages(useLocaleStore.getState().locale).sync;
 }
 
 export type StorageSyncMode = 'local' | 'file' | 'api';
@@ -66,6 +80,12 @@ interface TaskStoreState {
   searchQuery: string;
   lastSavedAt: string | null;
   syncMode: StorageSyncMode;
+  autoSync: boolean;
+  isSyncing: boolean;
+  lastSyncedAt: string | null;
+  lastSyncedTasks: ScheduleTask[] | null;
+  revisions: TaskRevision[];
+  historySource: 'server' | 'local';
   storagePath: string | null;
   storageSource: StorageSource | null;
   dirtySinceApiSync: boolean;
@@ -73,7 +93,11 @@ interface TaskStoreState {
   highlightSeq: number;
   toast: ToastNotice | null;
   undoSnapshot: ScheduleTask[] | null;
-  hydrateFromApi: () => Promise<void>;
+  hydrateFromApi: (options?: { force?: boolean; manual?: boolean }) => Promise<void>;
+  syncNow: () => Promise<void>;
+  setAutoSync: (enabled: boolean) => void;
+  loadHistory: () => Promise<void>;
+  restoreRevision: (seq: number) => Promise<boolean>;
   setApiStorageLocation: (nextPath: string | null, migrate?: boolean) => Promise<boolean>;
   linkLocalSaveFile: () => Promise<boolean>;
   linkLocalOpenFile: () => Promise<boolean>;
@@ -108,11 +132,20 @@ function persistAndStamp(
   filter: TaskFilter,
   syncTasksToApi: boolean = true,
 ): string | null {
-  const dirty = syncTasksToApi ? true : useTaskStore.getState().dirtySinceApiSync;
+  const prevState = useTaskStore.getState();
+  const dirty = syncTasksToApi ? true : prevState.dirtySinceApiSync;
   const saved = saveScheduleState({ tasks, filter, dirtySinceApiSync: dirty });
   if (syncTasksToApi && typeof window !== 'undefined') {
+    const localRevs = appendLocalRevision(prevState.tasks, tasks, { source: 'web' });
+    if (prevState.historySource === 'local') {
+      useTaskStore.setState({ revisions: localRevs });
+    }
     if (activeFileHandle) {
       void writeTasksToFileHandle(activeFileHandle, tasks);
+    }
+    if (!prevState.autoSync) {
+      useTaskStore.setState({ dirtySinceApiSync: true });
+      return saved ? new Date().toISOString() : null;
     }
     const seq = ++latestMutationSeq;
     void syncRemoteTasks(tasks).then((ok) => {
@@ -120,12 +153,19 @@ function persistAndStamp(
         const current = useTaskStore.getState();
         const stillLatest = seq === latestMutationSeq;
         if (stillLatest) {
+          const syncedAt = new Date().toISOString();
           saveScheduleState({
             tasks: current.tasks,
             filter: current.filter,
             dirtySinceApiSync: false,
           });
-          useTaskStore.setState({ syncMode: 'api', dirtySinceApiSync: false });
+          saveLastSyncedTasks(current.tasks);
+          useTaskStore.setState({
+            syncMode: 'api',
+            dirtySinceApiSync: false,
+            lastSyncedAt: syncedAt,
+            lastSyncedTasks: current.tasks,
+          });
         } else if (current.syncMode !== 'api') {
           useTaskStore.setState({ syncMode: 'api' });
         }
@@ -155,6 +195,12 @@ export const useTaskStore = create<TaskStoreState>((set, get) => ({
   searchQuery: '',
   lastSavedAt: null,
   syncMode: 'local',
+  autoSync: loadAutoSyncPreference(),
+  isSyncing: false,
+  lastSyncedAt: null,
+  lastSyncedTasks: loadLastSyncedTasks(),
+  revisions: loadLocalRevisions(),
+  historySource: 'local',
   storagePath: null,
   storageSource: null,
   dirtySinceApiSync: initialPersisted.dirtySinceApiSync ?? false,
@@ -163,48 +209,155 @@ export const useTaskStore = create<TaskStoreState>((set, get) => ({
   toast: null,
   undoSnapshot: null,
 
-  hydrateFromApi: async () => {
-    const [snapshot, storageInfo] = await Promise.all([
-      fetchRemoteSchedule(),
-      fetchRemoteStorageInfo(),
-    ]);
-    if (!snapshot) {
+  setAutoSync: (enabled) => {
+    saveAutoSyncPreference(enabled);
+    set({ autoSync: enabled });
+    if (enabled && get().dirtySinceApiSync) {
+      void get().hydrateFromApi({ force: true });
+    }
+  },
+
+  loadHistory: async () => {
+    const remote = await fetchRemoteHistory(50);
+    if (remote?.supported) {
+      set({ revisions: remote.revisions, historySource: 'server' });
       return;
     }
-    const { tasks: localTasks, filter, dirtySinceApiSync } = get();
-    const reconciled = reconcileScheduleSync({
-      localTasks,
-      remoteTasks: snapshot.tasks,
-      dirtySinceApiSync,
-    });
+    set({ revisions: loadLocalRevisions(), historySource: 'local' });
+  },
 
-    let finalTasks = reconciled.tasks;
-    let nextDirty = false;
-    let notice: ToastNotice | null = null;
+  syncNow: async () => {
+    await get().hydrateFromApi({ force: true, manual: true });
+  },
 
-    if (reconciled.action === 'push_local' || reconciled.action === 'merge_and_push') {
-      const pushed = await syncRemoteTasks(finalTasks);
-      nextDirty = !pushed;
-      if (pushed) {
-        notice =
-          reconciled.action === 'push_local'
-            ? makeToast(tToast().migratedToFile, { tone: 'success' })
-            : makeToast(tToast().mergedLocalTasks(reconciled.mergedCount), { tone: 'success' });
+  hydrateFromApi: async (options = {}) => {
+    const { force = false, manual = false } = options;
+    if (!force && !get().autoSync) {
+      return;
+    }
+    if (get().isSyncing) {
+      return;
+    }
+    set({ isSyncing: true });
+    try {
+      const [snapshot, storageInfo] = await Promise.all([
+        fetchRemoteSchedule(),
+        fetchRemoteStorageInfo(),
+      ]);
+      if (!snapshot) {
+        if (manual) {
+          set({ toast: makeToast(tSync().syncFailedToast, { tone: 'warning' }) });
+        }
+        return;
       }
-    } else {
-      finalTasks = reconciled.tasks;
+
+      const { tasks: localTasks, filter, dirtySinceApiSync, lastSyncedTasks } = get();
+      const merged = threeWayMergeTasks({
+        base: lastSyncedTasks,
+        local: localTasks,
+        remote: snapshot.tasks,
+        dirtySinceApiSync,
+      });
+
+      const finalTasks = merged.tasks;
+      let nextDirty = false;
+      let notice: ToastNotice | null = null;
+
+      if (merged.needsPush) {
+        const pushed = await syncRemoteTasks(finalTasks);
+        nextDirty = !pushed;
+        if (pushed) {
+          if (manual) {
+            notice = makeToast(tSync().syncedToast, { tone: 'success' });
+          } else if (merged.action === 'push_local') {
+            notice = makeToast(tToast().migratedToFile, { tone: 'success' });
+          } else if (merged.mergedCount > 0) {
+            notice = makeToast(tToast().mergedLocalTasks(merged.mergedCount), { tone: 'success' });
+          }
+        } else if (manual) {
+          notice = makeToast(tSync().syncFailedToast, { tone: 'warning' });
+        }
+      } else if (manual) {
+        notice = makeToast(
+          merged.changedLocally ? tSync().syncedToast : tSync().syncedUpToDateToast,
+          {
+            tone: 'success',
+          },
+        );
+      }
+
+      const syncedAt = new Date().toISOString();
+      saveScheduleState({ tasks: finalTasks, filter, dirtySinceApiSync: nextDirty });
+      if (!nextDirty) {
+        saveLastSyncedTasks(finalTasks);
+      }
+
+      set((state) => ({
+        tasks: finalTasks,
+        syncMode: 'api',
+        storagePath: storageInfo?.dataFile ?? snapshot.dataFile ?? state.storagePath,
+        storageSource: storageInfo?.source ?? state.storageSource,
+        dirtySinceApiSync: nextDirty,
+        lastSavedAt: syncedAt,
+        lastSyncedAt: nextDirty ? state.lastSyncedAt : syncedAt,
+        lastSyncedTasks: nextDirty ? state.lastSyncedTasks : finalTasks,
+        toast: notice ?? state.toast,
+      }));
+
+      void get().loadHistory();
+    } finally {
+      set({ isSyncing: false });
+    }
+  },
+
+  restoreRevision: async (seq) => {
+    const { historySource, revisions, filter, tasks: prevTasks } = get();
+    if (historySource === 'server') {
+      try {
+        const res = await restoreRemoteRevision(seq);
+        const nowIso = new Date().toISOString();
+        saveScheduleState({ tasks: res.tasks, filter, dirtySinceApiSync: false });
+        saveLastSyncedTasks(res.tasks);
+        set({
+          tasks: res.tasks,
+          syncMode: 'api',
+          dirtySinceApiSync: false,
+          lastSavedAt: nowIso,
+          lastSyncedAt: nowIso,
+          lastSyncedTasks: res.tasks,
+          undoSnapshot: prevTasks,
+          toast: makeToast(tSync().restoredToast(seq), { tone: 'success', canUndo: true }),
+        });
+        await get().loadHistory();
+        return true;
+      } catch (error) {
+        set({
+          toast: makeToast(error instanceof Error ? error.message : tSync().syncFailedToast, {
+            tone: 'warning',
+          }),
+        });
+        return false;
+      }
     }
 
-    saveScheduleState({ tasks: finalTasks, filter, dirtySinceApiSync: nextDirty });
-    set((state) => ({
-      tasks: finalTasks,
-      syncMode: 'api',
-      storagePath: storageInfo?.dataFile ?? snapshot.dataFile ?? state.storagePath,
-      storageSource: storageInfo?.source ?? state.storageSource,
-      dirtySinceApiSync: nextDirty,
-      lastSavedAt: new Date().toISOString(),
-      toast: notice ?? state.toast,
-    }));
+    const target = revisions.find((rev) => rev.seq === seq);
+    if (!target?.tasks) {
+      return false;
+    }
+    const restoredTasks = normalizeQueueOrders(target.tasks);
+    const localRevs = appendLocalRevision(prevTasks, restoredTasks, {
+      source: 'rollback',
+      message: `Restore to revision #${seq}`,
+    });
+    const lastSavedAt = persistAndStamp(restoredTasks, filter);
+    set({
+      tasks: restoredTasks,
+      revisions: localRevs,
+      lastSavedAt,
+      undoSnapshot: prevTasks,
+      toast: makeToast(tSync().restoredToast(seq), { tone: 'success', canUndo: true }),
+    });
+    return true;
   },
 
   setApiStorageLocation: async (nextPath, migrate = true) => {

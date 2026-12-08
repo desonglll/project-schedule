@@ -37,6 +37,8 @@ Cli_Options :: struct {
     position:       s64;
     has_port:       bool;
     port:           s64;
+    has_limit:      bool;
+    limit:          s64;
     host:           string;
     web_dir:        string;
     data_file:      string;
@@ -91,6 +93,13 @@ parse_cli_args :: (raw_args: [] string) -> Cli_Options {
             }
             opts.has_port = true;
             opts.port = pval;
+        } else if (arg == "-n" || arg == "--limit") && i + 1 < raw_args.count {
+            i += 1;
+            lv, lok := string_to_int(raw_args[i]);
+            if lok && lv > 0 {
+                opts.has_limit = true;
+                opts.limit = lv;
+            }
         } else if arg == "--host" && i + 1 < raw_args.count {
             i += 1; opts.host = raw_args[i];
         } else if arg == "--web" && i + 1 < raw_args.count {

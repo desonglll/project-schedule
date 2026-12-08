@@ -7,9 +7,11 @@ import {
   FileDown,
   FolderDown,
   HardDrive,
+  History,
   Keyboard,
   Moon,
   MoreHorizontal,
+  RefreshCw,
   RotateCcw,
   Sun,
   Upload,
@@ -49,6 +51,12 @@ interface ScheduleHeaderProps {
   onResetStarter: () => void;
   onOpenShortcuts: () => void;
   onOpenAuth: () => void;
+  onOpenSync: () => void;
+  syncSummary: {
+    isSyncing: boolean;
+    pendingCount: number;
+    autoSync: boolean;
+  };
   authSummary: {
     showHeaderButton: boolean;
     authenticated: boolean;
@@ -74,6 +82,8 @@ export function ScheduleHeader({
   onResetStarter,
   onOpenShortcuts,
   onOpenAuth,
+  onOpenSync,
+  syncSummary,
   authSummary,
   onNotify,
 }: ScheduleHeaderProps) {
@@ -210,6 +220,20 @@ export function ScheduleHeader({
         </h1>
 
         <div className="flex shrink-0 items-center gap-1">
+          <button
+            type="button"
+            onClick={onOpenSync}
+            title={t.sync.buttonTitle}
+            aria-label={t.sync.buttonTitle}
+            className="relative inline-flex h-8 items-center gap-1 rounded-[var(--radius-control)] px-2 text-[var(--text-micro)] text-ink-muted transition-colors hover:bg-surface-hover hover:text-ink-primary active:scale-[0.97]"
+          >
+            <RefreshCw className={`h-3.5 w-3.5 ${syncSummary.isSyncing ? 'animate-spin' : ''}`} />
+            {syncSummary.pendingCount > 0 && (
+              <span className="inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-queue-bg px-1 font-mono text-[10px] font-semibold text-queue-fg">
+                {syncSummary.pendingCount}
+              </span>
+            )}
+          </button>
           {authSummary.showHeaderButton && (
             <button
               type="button"
@@ -334,6 +358,24 @@ export function ScheduleHeader({
                     {authSummary.username ??
                       (authSummary.authRequired ? t.auth.statusSignedOut : t.auth.statusNoAuth)}
                   </span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMenuOpen(false);
+                    onOpenSync();
+                  }}
+                  className="flex w-full items-center justify-between gap-2 rounded-[var(--radius-control)] px-2 py-1.5 text-left text-[var(--text-caption)] text-ink-primary transition-colors hover:bg-surface-hover"
+                >
+                  <span className="flex min-w-0 items-center gap-2">
+                    <History className="h-3.5 w-3.5 shrink-0 text-ink-secondary" />
+                    <span className="truncate">{t.sync.menuItem}</span>
+                  </span>
+                  {syncSummary.pendingCount > 0 && (
+                    <span className="rounded bg-queue-bg px-1.5 py-px font-mono text-[10px] text-queue-fg">
+                      {syncSummary.pendingCount}
+                    </span>
+                  )}
                 </button>
                 <button
                   type="button"

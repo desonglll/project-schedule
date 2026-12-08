@@ -18,6 +18,7 @@ export async function callRemoteApi<T>(
   const base = apiUrl.replace(/\/+$/, '');
   const headers: Record<string, string> = {
     'Content-Type': 'application/json',
+    'X-Schedule-Source': 'cli',
     ...((init?.headers as Record<string, string> | undefined) ?? {}),
   };
   if (token) {
@@ -245,6 +246,49 @@ export async function handleAuthCliCommand(params: {
         `User:      ${status.user ? status.user.username : '(none)'}`,
       ].join('\n'),
     );
+    return true;
+  }
+
+  if (command === 'log' || command === 'history') {
+    if (!apiUrl) {
+      throw new ServiceError(
+        'MISSING_ARGUMENT',
+        'Change history log requires a remote SQLite backend (--url <url> or `sch remote use <url>`)',
+        400,
+      );
+    }
+    const rawLimit = typeof values.limit === 'string' ? Number(values.limit) : 20;
+    const limit = Number.isFinite(rawLimit) && rawLimit > 0 ? Math.trunc(rawLimit) : 20;
+    const res = await callRemoteApi<{
+      supported: boolean;
+      revisions: Array<{
+        seq: number;
+        createdAt: string;
+        source: string;
+        message: string;
+        summary: { added: number; modified: number; removed: number };
+        taskCount: number;
+      }>;
+    }>(apiUrl, `/api/v1/history?limit=${limit}`, undefined, token);
+
+    const lines =
+      res.revisions.length === 0
+        ? 'No change history yet.'
+        : res.revisions
+            .map((r) => {
+              const delta = [
+                r.summary.added > 0 ? `+${r.summary.added}` : '',
+                r.summary.modified > 0 ? `~${r.summary.modified}` : '',
+                r.summary.removed > 0 ? `-${r.summary.removed}` : '',
+              ]
+                .filter(Boolean)
+                .join(' ');
+              const ts = r.createdAt.slice(0, 19).replace('T', ' ');
+              return `#${String(r.seq).padEnd(3)} | ${ts}Z | ${r.source.padEnd(8)} | ${delta.padEnd(10)} | ${r.message}`;
+            })
+            .join('\n');
+
+    emit(res, lines);
     return true;
   }
 

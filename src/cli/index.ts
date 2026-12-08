@@ -72,6 +72,7 @@ export async function runCli(
         default: { type: 'boolean' },
         auth: { type: 'boolean' },
         db: { type: 'string' },
+        limit: { type: 'string', short: 'n' },
         filter: { type: 'string' },
         status: { type: 'string' },
         queued: { type: 'boolean' },

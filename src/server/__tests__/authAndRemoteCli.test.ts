@@ -101,12 +101,53 @@ describe('SQLite multi-user auth server and CLI --url remote workflow', () => {
       expect(whoami.user.username).toBe('alice');
 
       expect(await runCli(['add', 'Alice remote task', '--json'], io)).toBe(0);
-      const aliceAdded = JSON.parse(out.pop() ?? '{}') as { task: { title: string } };
+      const aliceAdded = JSON.parse(out.pop() ?? '{}') as { task: { id: string; title: string } };
       expect(aliceAdded.task.title).toBe('Alice remote task');
 
       expect(await runCli(['list', '--json'], io)).toBe(0);
       const aliceList = JSON.parse(out.pop() ?? '{}') as { tasks: Array<{ title: string }> };
       expect(aliceList.tasks.map((t) => t.title)).toEqual(['Alice remote task']);
+
+      // 3b. Edit task -> check Git-style history via `sch log` -> restore to revision #1
+      expect(
+        await runCli(['edit', aliceAdded.task.id, '--title', 'Alice edited task', '--json'], io),
+      ).toBe(0);
+      out.pop();
+
+      expect(await runCli(['log', '--json'], io)).toBe(0);
+      const logRes = JSON.parse(out.pop() ?? '{}') as {
+        supported: boolean;
+        revisions: Array<{
+          seq: number;
+          source: string;
+          summary: { added: number; modified: number };
+        }>;
+      };
+      expect(logRes.supported).toBe(true);
+      expect(logRes.revisions.length).toBe(2);
+      expect(logRes.revisions[0]?.seq).toBe(2);
+      expect(logRes.revisions[0]?.source).toBe('cli');
+      expect(logRes.revisions[0]?.summary.modified).toBe(1);
+      expect(logRes.revisions[1]?.seq).toBe(1);
+      expect(logRes.revisions[1]?.summary.added).toBe(1);
+
+      // Restore revision #1 via API and verify rollback creates revision #3
+      const aliceAuth = JSON.parse(
+        await (await import('node:fs/promises')).readFile(authFile, 'utf8'),
+      ) as { profiles: Record<string, { token: string }> };
+      const aliceToken = aliceAuth.profiles[baseUrl]?.token ?? '';
+      const restoreRes = await fetch(`${baseUrl}/api/v1/history/1/restore`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${aliceToken}` },
+      });
+      expect(restoreRes.status).toBe(200);
+      const restoredBody = (await restoreRes.json()) as {
+        tasks: Array<{ title: string }>;
+        revision: { seq: number; source: string };
+      };
+      expect(restoredBody.tasks.map((t) => t.title)).toEqual(['Alice remote task']);
+      expect(restoredBody.revision.seq).toBe(3);
+      expect(restoredBody.revision.source).toBe('rollback');
 
       // 4. Register Bob directly and verify complete task isolation
       const bobReg = await fetch(`${baseUrl}/api/v1/auth/register`, {

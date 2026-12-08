@@ -3,11 +3,13 @@ import { AuthModal } from '@/components/AuthModal';
 import { FilterBar, type FilterCounts } from '@/components/FilterBar';
 import { ScheduleHeader } from '@/components/ScheduleHeader';
 import { ShortcutHelpModal } from '@/components/ShortcutHelpModal';
+import { SyncHistoryModal } from '@/components/SyncHistoryModal';
 import { TaskComposer } from '@/components/TaskComposer';
 import { TaskList } from '@/components/TaskList';
 import { ToastBar } from '@/components/ToastBar';
 import { partitionScheduleTasks } from '@/domain/scheduleSort';
 import { isTaskCompleted, type ScheduleTask } from '@/domain/task';
+import { computeTaskDiff } from '@/domain/taskHistory';
 import { useTaskKeyboardNav } from '@/hooks/useTaskKeyboardNav';
 import { useAppearanceStore } from '@/store/useAppearanceStore';
 import { useAuthStore } from '@/store/useAuthStore';
@@ -19,6 +21,9 @@ export function App() {
   const searchQuery = useTaskStore((state) => state.searchQuery);
   const lastSavedAt = useTaskStore((state) => state.lastSavedAt);
   const syncMode = useTaskStore((state) => state.syncMode);
+  const autoSync = useTaskStore((state) => state.autoSync);
+  const isSyncing = useTaskStore((state) => state.isSyncing);
+  const lastSyncedTasks = useTaskStore((state) => state.lastSyncedTasks);
   const storagePath = useTaskStore((state) => state.storagePath);
   const storageSource = useTaskStore((state) => state.storageSource);
   const highlightedTaskId = useTaskStore((state) => state.highlightedTaskId);
@@ -67,6 +72,15 @@ export function App() {
   const [expandedTaskId, setExpandedTaskId] = useState<string | null>(null);
   const [renameRequest, setRenameRequest] = useState<{ taskId: string; seq: number } | null>(null);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
+  const [syncModalOpen, setSyncModalOpen] = useState(false);
+
+  const pendingSyncCount = useMemo(() => {
+    if (!lastSyncedTasks) {
+      return 0;
+    }
+    const diff = computeTaskDiff(lastSyncedTasks, tasks);
+    return diff.added + diff.modified + diff.removed;
+  }, [lastSyncedTasks, tasks]);
 
   useEffect(() => {
     void refreshAuthStatus().then(() => hydrateFromApi());
@@ -75,12 +89,18 @@ export function App() {
       void refreshAuthStatus().then(() => hydrateFromApi());
     };
     const timer = window.setInterval(() => setNow(new Date()), 30_000);
+    const syncTimer = window.setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        void hydrateFromApi();
+      }
+    }, 45_000);
     const mediaQuery = window.matchMedia('(prefers-color-scheme: dark)');
     const handleSchemeChange = () => syncSystemPreference();
     window.addEventListener('focus', handleFocus);
     mediaQuery.addEventListener('change', handleSchemeChange);
     return () => {
       window.clearInterval(timer);
+      window.clearInterval(syncTimer);
       window.removeEventListener('focus', handleFocus);
       mediaQuery.removeEventListener('change', handleSchemeChange);
     };
@@ -193,6 +213,12 @@ export function App() {
           onResetStarter={resetToStarterTasks}
           onOpenShortcuts={() => setShortcutsOpen(true)}
           onOpenAuth={openAuthModal}
+          onOpenSync={() => setSyncModalOpen(true)}
+          syncSummary={{
+            isSyncing,
+            pendingCount: pendingSyncCount,
+            autoSync,
+          }}
           authSummary={{
             showHeaderButton: authRequired || Boolean(authBackendUrl),
             authenticated,
@@ -241,10 +267,19 @@ export function App() {
 
       <ToastBar toast={toast} onUndo={undoLastAction} onDismiss={dismissToast} />
       {shortcutsOpen && <ShortcutHelpModal onClose={() => setShortcutsOpen(false)} />}
+      {syncModalOpen && <SyncHistoryModal onClose={() => setSyncModalOpen(false)} />}
       {authModalOpen && (
         <AuthModal
-          onSynced={hydrateFromApi}
-          onSignedOut={() => useTaskStore.setState({ syncMode: 'local', dirtySinceApiSync: false })}
+          onSynced={() => hydrateFromApi({ force: true })}
+          onSignedOut={() =>
+            useTaskStore.setState({
+              syncMode: 'local',
+              dirtySinceApiSync: false,
+              lastSyncedAt: null,
+              lastSyncedTasks: null,
+              historySource: 'local',
+            })
+          }
           onNotify={showNotice}
           onClose={closeAuthModal}
         />

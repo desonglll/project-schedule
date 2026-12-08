@@ -1,4 +1,5 @@
 import type { ScheduleTask, TaskAttachment } from '@/domain/task';
+import type { TaskRevision } from '@/domain/taskHistory';
 
 const REQUEST_TIMEOUT_MS = 2500;
 const AUTH_TIMEOUT_MS = 8000;
@@ -376,11 +377,60 @@ export async function syncRemoteTasks(tasks: readonly ScheduleTask[]): Promise<b
   try {
     const response = await fetchWithTimeout('/api/v1/tasks/sync', {
       method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Schedule-Source': 'web',
+      },
       body: JSON.stringify({ tasks }),
     });
     return response.ok;
   } catch {
     return false;
   }
+}
+
+export async function fetchRemoteHistory(
+  limit: number = 40,
+): Promise<{ supported: boolean; revisions: TaskRevision[] } | null> {
+  try {
+    const response = await fetchWithTimeout(`/api/v1/history?limit=${limit}`);
+    if (!response.ok) {
+      return null;
+    }
+    const payload = (await response.json()) as {
+      supported?: boolean;
+      revisions?: TaskRevision[];
+    };
+    return {
+      supported: Boolean(payload.supported),
+      revisions: Array.isArray(payload.revisions) ? payload.revisions : [],
+    };
+  } catch {
+    return null;
+  }
+}
+
+export async function restoreRemoteRevision(
+  seq: number,
+): Promise<{ tasks: ScheduleTask[]; revision: TaskRevision | null }> {
+  const response = await fetchWithTimeout(`/api/v1/history/${seq}/restore`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'X-Schedule-Source': 'web',
+    },
+    body: '{}',
+  });
+  const payload = (await response.json().catch(() => ({}))) as {
+    tasks?: ScheduleTask[];
+    revision?: TaskRevision | null;
+    error?: { message?: string };
+  };
+  if (!response.ok || !Array.isArray(payload.tasks)) {
+    throw new Error(payload.error?.message ?? `HTTP ${response.status}`);
+  }
+  return {
+    tasks: payload.tasks,
+    revision: payload.revision ?? null,
+  };
 }

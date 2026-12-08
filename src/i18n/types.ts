@@ -313,6 +313,38 @@ export interface MessageCatalog {
     statusSignedOut: string;
     statusNoAuth: string;
   };
+  sync: {
+    buttonTitle: string;
+    menuItem: string;
+    modalTitle: string;
+    closeAria: string;
+    autoSyncLabel: string;
+    autoSyncHintOn: string;
+    autoSyncHintOff: string;
+    syncNow: string;
+    syncing: string;
+    lastSynced: (timeLabel: string) => string;
+    neverSynced: string;
+    pendingTitle: (count: number) => string;
+    upToDate: string;
+    historyTitle: string;
+    historySourceServer: string;
+    historySourceLocal: string;
+    historyEmpty: string;
+    restoreButton: string;
+    restoreConfirmTitle: (seq: number) => string;
+    restoreConfirmDescription: (seq: number, taskCount: number) => string;
+    restoreConfirmLabel: string;
+    syncedToast: string;
+    syncedUpToDateToast: string;
+    syncFailedToast: string;
+    restoredToast: (seq: number) => string;
+    sourceLabels: Record<'web' | 'cli' | 'api' | 'rollback', string>;
+    fieldLabels: Record<
+      'title' | 'deadline' | 'status' | 'queueOrder' | 'details' | 'subtasks' | 'attachments',
+      string
+    >;
+  };
 }
 
 export function isSupportedLocale(value: unknown): value is Locale {
