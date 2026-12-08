@@ -210,7 +210,7 @@ export function ShareExportModal() {
   ];
 
   return createPortal(
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4">
       <button
         type="button"
         aria-label={t.confirm.cancel}
@@ -221,10 +221,10 @@ export function ShareExportModal() {
         role="dialog"
         aria-modal="true"
         aria-label={t.share.modalTitle}
-        className="surface-floating relative z-10 flex max-h-[88vh] w-full max-w-[620px] flex-col overflow-hidden rounded-[var(--radius-card)] border border-line shadow-[var(--shadow-floating)]"
+        className="surface-floating relative z-10 flex max-h-[92dvh] w-full max-w-[620px] flex-col overflow-hidden rounded-[var(--radius-card)] border border-line shadow-[var(--shadow-floating)] sm:max-h-[88vh]"
       >
         {/* Header */}
-        <header className="flex items-center justify-between gap-3 border-b border-line/80 px-5 py-3.5">
+        <header className="flex items-center justify-between gap-3 border-b border-line/80 px-4 py-3 sm:px-5 sm:py-3.5">
           <div className="flex items-center gap-2">
             <Share2 className="h-4 w-4 text-accent" />
             <h2 className="text-[15px] font-semibold text-ink-primary">{t.share.modalTitle}</h2>
@@ -240,7 +240,7 @@ export function ShareExportModal() {
         </header>
 
         {/* Controls: Title + Format tabs + Options */}
-        <div className="space-y-3 border-b border-line/70 bg-surface-subtle/35 px-5 py-3.5">
+        <div className="space-y-3 border-b border-line/70 bg-surface-subtle/35 px-4 py-3 sm:px-5 sm:py-3.5">
           <div className="flex flex-wrap items-center gap-2">
             <label htmlFor="share-title-input" className="text-[12px] font-medium text-ink-muted">
               {t.share.titleLabel}
@@ -253,19 +253,19 @@ export function ShareExportModal() {
                 setTitleDraft(event.target.value);
                 setShareUrl(null);
               }}
-              className="h-8 min-w-[200px] flex-1 rounded-[var(--radius-control)] border border-line bg-surface px-2.5 text-[13px] font-medium text-ink-primary focus:border-line-strong focus:outline-none"
+              className="h-8 min-w-0 flex-1 rounded-[var(--radius-control)] border border-line bg-surface px-2.5 text-[13px] font-medium text-ink-primary focus:border-line-strong focus:outline-none sm:min-w-[200px]"
             />
           </div>
 
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="inline-flex flex-wrap items-center rounded-[var(--radius-control)] border border-line bg-surface p-0.5">
+            <div className="grid w-full grid-cols-2 rounded-[var(--radius-control)] border border-line bg-surface p-0.5 sm:inline-flex sm:w-auto sm:flex-wrap sm:items-center">
               {tabs.map((item) => (
                 <button
                   key={item.id}
                   type="button"
                   aria-pressed={tab === item.id}
                   onClick={() => setTab(item.id)}
-                  className={`inline-flex h-7 items-center gap-1.5 rounded-[calc(var(--radius-control)-2px)] px-2.5 text-[12px] font-medium transition-colors ${
+                  className={`inline-flex h-8 items-center justify-center gap-1.5 rounded-[calc(var(--radius-control)-2px)] px-2.5 text-[12px] font-medium transition-colors sm:h-7 ${
                     tab === item.id
                       ? 'bg-ink-primary text-canvas'
                       : 'text-ink-muted hover:text-ink-primary'

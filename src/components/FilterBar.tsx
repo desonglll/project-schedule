@@ -45,108 +45,131 @@ export function FilterBar({
       : filter;
 
   return (
-    <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2.5 border-b border-line pb-2.5">
-      <div
-        role="tablist"
-        aria-label={t.filters.ariaLabel}
-        className="flex shrink-0 items-center gap-0.5"
-      >
-        {PRIMARY_FILTERS.map((value) => {
-          const active = effectiveTab === value;
-          const count = counts[value];
-          return (
-            <button
-              key={value}
-              type="button"
-              role="tab"
-              aria-selected={active}
-              onClick={() => onFilterChange(value)}
-              className={`relative inline-flex shrink-0 items-center justify-center gap-1 px-2 py-1.5 text-[var(--text-caption)] transition-colors ${
-                active ? 'font-medium text-ink-primary' : 'text-ink-muted hover:text-ink-primary'
-              }`}
-            >
-              <span className="whitespace-nowrap">{t.filters.labels[value]}</span>
-              <span
-                className={`rounded-full px-1.5 text-[var(--text-micro)] tabular-nums transition-colors ${
-                  active ? 'bg-surface-hover font-medium text-ink-primary' : 'text-ink-muted/80'
+    <div className="flex flex-col gap-2.5 border-b border-line pb-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:gap-x-3 sm:gap-y-2.5 sm:pb-2.5">
+      {/* Row 1 on mobile: Filter tabs + Share & Multi-select buttons */}
+      <div className="flex items-center justify-between gap-2 sm:contents">
+        <div
+          role="tablist"
+          aria-label={t.filters.ariaLabel}
+          className="no-scrollbar flex min-w-0 items-center gap-0.5 overflow-x-auto sm:shrink-0 sm:overflow-visible"
+        >
+          {PRIMARY_FILTERS.map((value) => {
+            const active = effectiveTab === value;
+            const count = counts[value];
+            return (
+              <button
+                key={value}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                onClick={() => onFilterChange(value)}
+                className={`relative inline-flex shrink-0 items-center justify-center gap-1 px-2 py-1.5 text-[var(--text-caption)] transition-colors ${
+                  active ? 'font-medium text-ink-primary' : 'text-ink-muted hover:text-ink-primary'
                 }`}
               >
-                {count}
-              </span>
-              {active && (
+                <span className="whitespace-nowrap">{t.filters.labels[value]}</span>
                 <span
-                  aria-hidden="true"
-                  className="pointer-events-none absolute inset-x-1.5 bottom-0 h-[2px] rounded-full bg-ink-primary"
-                />
-              )}
-            </button>
-          );
-        })}
+                  className={`rounded-full px-1.5 text-[var(--text-micro)] tabular-nums transition-colors ${
+                    active ? 'bg-surface-hover font-medium text-ink-primary' : 'text-ink-muted/80'
+                  }`}
+                >
+                  {count}
+                </span>
+                {active && (
+                  <span
+                    aria-hidden="true"
+                    className="pointer-events-none absolute inset-x-1.5 bottom-0 h-[2px] rounded-full bg-ink-primary"
+                  />
+                )}
+              </button>
+            );
+          })}
+        </div>
+
+        {/* Mobile-only right controls on Row 1 (QuickShare + Multi-select) */}
+        <div className="flex shrink-0 items-center gap-1.5 sm:hidden">
+          <QuickShareMenu scopedTasks={scopedTasks} scopeLabel={scopeLabel} />
+          <button
+            type="button"
+            aria-pressed={selectionMode}
+            onClick={onToggleSelectionMode}
+            className={`inline-flex h-8 shrink-0 items-center gap-1 whitespace-nowrap rounded-[var(--radius-control)] border px-2 text-[var(--text-micro)] font-medium transition-colors ${
+              selectionMode
+                ? 'border-ink-primary bg-ink-primary text-canvas'
+                : 'border-line bg-surface text-ink-secondary hover:border-line-strong hover:text-ink-primary'
+            }`}
+          >
+            <ListChecks className="h-3.5 w-3.5 shrink-0" />
+            <span>{selectionMode ? t.bulk.toggleSelectExit : t.bulk.toggleSelect}</span>
+          </button>
+        </div>
       </div>
 
-      <div className="flex min-w-0 flex-1 flex-wrap items-center justify-end gap-1.5">
-        <QuickShareMenu scopedTasks={scopedTasks} scopeLabel={scopeLabel} />
-
-        <button
-          type="button"
-          aria-pressed={selectionMode}
-          onClick={onToggleSelectionMode}
-          className={`inline-flex h-8 shrink-0 items-center gap-1 whitespace-nowrap rounded-[var(--radius-control)] border px-2 text-[var(--text-micro)] font-medium transition-colors ${
-            selectionMode
-              ? 'border-ink-primary bg-ink-primary text-canvas'
-              : 'border-line bg-surface text-ink-secondary hover:border-line-strong hover:text-ink-primary'
-          }`}
-        >
-          <ListChecks className="h-3.5 w-3.5 shrink-0" />
-          <span>{selectionMode ? t.bulk.toggleSelectExit : t.bulk.toggleSelect}</span>
-        </button>
+      {/* Row 2 & 3 on mobile (full-width equal 3-col view switcher + full-width search); inline right group on desktop */}
+      <div className="flex flex-col gap-2 sm:min-w-0 sm:flex-1 sm:flex-row sm:flex-wrap sm:items-center sm:justify-end sm:gap-1.5">
+        <div className="hidden shrink-0 items-center gap-1.5 sm:flex">
+          <QuickShareMenu scopedTasks={scopedTasks} scopeLabel={scopeLabel} />
+          <button
+            type="button"
+            aria-pressed={selectionMode}
+            onClick={onToggleSelectionMode}
+            className={`inline-flex h-8 shrink-0 items-center gap-1 whitespace-nowrap rounded-[var(--radius-control)] border px-2 text-[var(--text-micro)] font-medium transition-colors ${
+              selectionMode
+                ? 'border-ink-primary bg-ink-primary text-canvas'
+                : 'border-line bg-surface text-ink-secondary hover:border-line-strong hover:text-ink-primary'
+            }`}
+          >
+            <ListChecks className="h-3.5 w-3.5 shrink-0" />
+            <span>{selectionMode ? t.bulk.toggleSelectExit : t.bulk.toggleSelect}</span>
+          </button>
+        </div>
 
         <fieldset
           aria-label={t.workItems.viewToggleAria}
-          className="inline-flex h-8 shrink-0 items-center rounded-[var(--radius-control)] border border-line bg-surface-subtle/80 p-0.5"
+          className="grid h-9 w-full grid-cols-3 items-center rounded-[var(--radius-control)] border border-line bg-surface-subtle/80 p-0.5 sm:inline-flex sm:h-8 sm:w-auto sm:shrink-0"
         >
           <button
             type="button"
             aria-pressed={viewMode === 'schedule'}
             onClick={() => onViewModeChange('schedule')}
-            className={`inline-flex h-full shrink-0 items-center gap-1 whitespace-nowrap rounded-[calc(var(--radius-control)-2px)] px-2 text-[var(--text-micro)] font-medium transition-colors ${
+            className={`inline-flex h-full min-w-0 items-center justify-center gap-1 whitespace-nowrap rounded-[calc(var(--radius-control)-2px)] px-2 text-[12px] font-medium transition-colors sm:shrink-0 sm:text-[var(--text-micro)] ${
               viewMode === 'schedule'
                 ? 'bg-surface text-ink-primary shadow-[var(--shadow-card)]'
                 : 'text-ink-muted hover:text-ink-primary'
             }`}
           >
-            <CalendarClock className="h-3 w-3 shrink-0" />
-            <span>{t.workItems.viewSchedule}</span>
+            <CalendarClock className="h-3.5 w-3.5 shrink-0 sm:h-3 sm:w-3" />
+            <span className="truncate">{t.workItems.viewSchedule}</span>
           </button>
           <button
             type="button"
             aria-pressed={viewMode === 'grouped'}
             onClick={() => onViewModeChange('grouped')}
-            className={`inline-flex h-full shrink-0 items-center gap-1 whitespace-nowrap rounded-[calc(var(--radius-control)-2px)] px-2 text-[var(--text-micro)] font-medium transition-colors ${
+            className={`inline-flex h-full min-w-0 items-center justify-center gap-1 whitespace-nowrap rounded-[calc(var(--radius-control)-2px)] px-2 text-[12px] font-medium transition-colors sm:shrink-0 sm:text-[var(--text-micro)] ${
               viewMode === 'grouped'
                 ? 'bg-surface text-ink-primary shadow-[var(--shadow-card)]'
                 : 'text-ink-muted hover:text-ink-primary'
             }`}
           >
-            <Layers className="h-3 w-3 shrink-0" />
-            <span>{t.workItems.viewGrouped}</span>
+            <Layers className="h-3.5 w-3.5 shrink-0 sm:h-3 sm:w-3" />
+            <span className="truncate">{t.workItems.viewGrouped}</span>
           </button>
           <button
             type="button"
             aria-pressed={viewMode === 'board'}
             onClick={() => onViewModeChange('board')}
-            className={`inline-flex h-full shrink-0 items-center gap-1 whitespace-nowrap rounded-[calc(var(--radius-control)-2px)] px-2 text-[var(--text-micro)] font-medium transition-colors ${
+            className={`inline-flex h-full min-w-0 items-center justify-center gap-1 whitespace-nowrap rounded-[calc(var(--radius-control)-2px)] px-2 text-[12px] font-medium transition-colors sm:shrink-0 sm:text-[var(--text-micro)] ${
               viewMode === 'board'
                 ? 'bg-surface text-ink-primary shadow-[var(--shadow-card)]'
                 : 'text-ink-muted hover:text-ink-primary'
             }`}
           >
-            <Kanban className="h-3 w-3 shrink-0" />
-            <span>{t.workItems.viewBoard}</span>
+            <Kanban className="h-3.5 w-3.5 shrink-0 sm:h-3 sm:w-3" />
+            <span className="truncate">{t.workItems.viewBoard}</span>
           </button>
         </fieldset>
 
-        <label className="group/search relative flex min-w-[128px] max-w-full flex-1 items-center sm:max-w-[188px]">
+        <label className="group/search relative flex w-full min-w-0 items-center sm:min-w-[128px] sm:max-w-[188px] sm:flex-1">
           <Search className="pointer-events-none absolute left-2.5 h-3.5 w-3.5 text-ink-muted transition-colors group-focus-within/search:text-ink-secondary" />
           <input
             ref={searchInputRef}
@@ -161,7 +184,7 @@ export function FilterBar({
             }}
             placeholder={t.filters.searchPlaceholder}
             aria-label={t.filters.searchAria}
-            className="h-8 w-full min-w-0 rounded-[var(--radius-control)] border border-line/75 bg-surface-subtle/85 pl-8 pr-7 text-base text-ink-primary placeholder:text-ink-muted/85 transition-colors hover:border-line-strong hover:bg-surface-hover/70 focus:border-line-strong focus:bg-surface focus:outline-none sm:text-[var(--text-caption)]"
+            className="h-9 w-full min-w-0 rounded-[var(--radius-control)] border border-line/75 bg-surface-subtle/85 pl-8 pr-7 text-base text-ink-primary placeholder:text-ink-muted/85 transition-colors hover:border-line-strong hover:bg-surface-hover/70 focus:border-line-strong focus:bg-surface focus:outline-none sm:h-8 sm:text-[var(--text-caption)]"
           />
           {searchQuery ? (
             <button

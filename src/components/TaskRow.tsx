@@ -415,72 +415,74 @@ function TaskRowBody({
                 />
               </div>
             ) : (
-              <div className="flex min-h-[26px] min-w-0 items-start gap-1.5 md:items-center">
+              <div className="flex min-w-0 flex-col gap-1 md:min-h-[26px] md:flex-row md:items-center md:gap-1.5">
                 <TaskScopePrefixBadge
                   task={task}
                   hideWorkItemBadge={hideWorkItemBadge}
                   disabled={multiSelectMode}
                   onUpdateTask={onUpdateTask}
                 />
-                <button
-                  type="button"
-                  onClick={(event) => {
-                    if (multiSelectMode) {
-                      onToggleMultiSelect?.(task.id, event.shiftKey);
-                      return;
-                    }
-                    if (event.metaKey || event.ctrlKey || event.shiftKey) {
-                      return;
-                    }
-                    onToggleExpand();
-                  }}
-                  onDoubleClick={(event) => {
-                    if (multiSelectMode) return;
-                    event.stopPropagation();
-                    if (!completed) {
-                      setEditingTitle(true);
-                    }
-                  }}
-                  title={t.row.doubleClickToEdit}
-                  className={`min-w-0 line-clamp-2 break-words text-left text-[var(--text-body)] leading-[26px] transition-colors md:line-clamp-none md:truncate ${
-                    completed ? 'text-ink-muted line-through' : 'font-[450] text-ink-primary'
-                  }`}
-                >
-                  {task.title}
-                </button>
-                {!isExpanded && hasRichContent && (
+                <div className="flex min-w-0 items-start gap-1.5 md:flex-1 md:items-center">
                   <button
                     type="button"
-                    onClick={onToggleExpand}
-                    title={t.row.hasDetailsTitle}
-                    className={`inline-flex shrink-0 items-center gap-1.5 rounded-[var(--radius-control)] px-1.5 py-0.5 text-[var(--text-micro)] transition-colors ${
-                      subtaskProgress.total > 0 &&
-                      subtaskProgress.completed === subtaskProgress.total
-                        ? 'text-done-fg hover:bg-done-bg/60'
-                        : 'text-ink-muted hover:bg-surface-hover hover:text-ink-primary'
+                    onClick={(event) => {
+                      if (multiSelectMode) {
+                        onToggleMultiSelect?.(task.id, event.shiftKey);
+                        return;
+                      }
+                      if (event.metaKey || event.ctrlKey || event.shiftKey) {
+                        return;
+                      }
+                      onToggleExpand();
+                    }}
+                    onDoubleClick={(event) => {
+                      if (multiSelectMode) return;
+                      event.stopPropagation();
+                      if (!completed) {
+                        setEditingTitle(true);
+                      }
+                    }}
+                    title={t.row.doubleClickToEdit}
+                    className={`min-w-0 line-clamp-2 break-words text-left text-[var(--text-body)] leading-[22px] transition-colors md:line-clamp-none md:truncate md:leading-[26px] ${
+                      completed ? 'text-ink-muted line-through' : 'font-[450] text-ink-primary'
                     }`}
                   >
-                    {subtaskProgress.total > 0 && (
-                      <span className="inline-flex items-center gap-0.5 tabular-nums">
-                        <CheckSquare className="h-3 w-3" />
-                        {subtaskProgress.completed}/{subtaskProgress.total}
-                      </span>
-                    )}
-                    {hasDetails && <FileText className="h-3 w-3" />}
-                    {attachmentCount > 0 && (
-                      <span className="inline-flex items-center gap-0.5 tabular-nums">
-                        <Paperclip className="h-3 w-3" />
-                        {attachmentCount}
-                      </span>
-                    )}
+                    {task.title}
                   </button>
-                )}
+                  {!isExpanded && hasRichContent && (
+                    <button
+                      type="button"
+                      onClick={onToggleExpand}
+                      title={t.row.hasDetailsTitle}
+                      className={`mt-0.5 inline-flex shrink-0 items-center gap-1.5 rounded-[var(--radius-control)] px-1.5 py-0.5 text-[var(--text-micro)] transition-colors md:mt-0 ${
+                        subtaskProgress.total > 0 &&
+                        subtaskProgress.completed === subtaskProgress.total
+                          ? 'text-done-fg hover:bg-done-bg/60'
+                          : 'text-ink-muted hover:bg-surface-hover hover:text-ink-primary'
+                      }`}
+                    >
+                      {subtaskProgress.total > 0 && (
+                        <span className="inline-flex items-center gap-0.5 tabular-nums">
+                          <CheckSquare className="h-3 w-3" />
+                          {subtaskProgress.completed}/{subtaskProgress.total}
+                        </span>
+                      )}
+                      {hasDetails && <FileText className="h-3 w-3" />}
+                      {attachmentCount > 0 && (
+                        <span className="inline-flex items-center gap-0.5 tabular-nums">
+                          <Paperclip className="h-3 w-3" />
+                          {attachmentCount}
+                        </span>
+                      )}
+                    </button>
+                  )}
+                </div>
               </div>
             )}
           </div>
         </div>
 
-        <div className="relative shrink-0 pl-7 md:pl-0">
+        <div className="relative shrink-0 pl-0 sm:pl-7 md:pl-0">
           <TaskRowActions
             task={task}
             now={now}

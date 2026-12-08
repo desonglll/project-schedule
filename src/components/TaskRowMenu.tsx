@@ -1,6 +1,7 @@
 import {
   AlertTriangle,
   ArrowUpToLine,
+  CheckSquare,
   ChevronDown,
   Eye,
   MoreHorizontal,
@@ -8,12 +9,14 @@ import {
   Pencil,
   Play,
   RotateCcw,
+  Share2,
   Trash2,
 } from 'lucide-react';
 import { type RefObject, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { isTaskCompleted, isTaskQueued, type ScheduleTask, type TaskStatus } from '@/domain/task';
 import { useI18n } from '@/i18n/useI18n';
+import { copyTaskTitleAction, openShareModalForTask } from '@/utils/entityCopyActions';
 
 interface TaskRowMenuProps {
   task: ScheduleTask;
@@ -312,6 +315,32 @@ function TaskRowMenuPopover({
         <kbd className="hidden shrink-0 font-mono text-[var(--text-micro)] text-ink-muted sm:inline">
           ↵
         </kbd>
+      </button>
+
+      <div className="my-1 border-t border-line/70" />
+
+      <button
+        type="button"
+        role="menuitem"
+        onClick={() => run(() => openShareModalForTask(task))}
+        className={itemClass}
+      >
+        <span className="flex min-w-0 items-center gap-2">
+          <Share2 className="h-3.5 w-3.5 shrink-0 text-ink-secondary" />
+          <span className="truncate">{t.contextMenu.shareTask}</span>
+        </span>
+      </button>
+
+      <button
+        type="button"
+        role="menuitem"
+        onClick={() => run(() => void copyTaskTitleAction(task, 'md-l12'))}
+        className={itemClass}
+      >
+        <span className="flex min-w-0 items-center gap-2">
+          <CheckSquare className="h-3.5 w-3.5 shrink-0 text-ink-secondary" />
+          <span className="truncate">{t.contextMenu.copyCheckboxLevel12}</span>
+        </span>
       </button>
 
       <div className="my-1 border-t border-line/70" />

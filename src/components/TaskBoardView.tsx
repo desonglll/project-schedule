@@ -103,7 +103,7 @@ function BoardColumn({
     <section
       ref={setNodeRef}
       aria-label={t.status[status]}
-      className={`flex min-h-[260px] w-[252px] shrink-0 flex-col rounded-[var(--radius-card)] border p-2.5 transition-colors lg:w-auto lg:min-w-0 lg:flex-1 ${
+      className={`flex min-h-[260px] w-[min(84vw,300px)] shrink-0 snap-start flex-col rounded-[var(--radius-card)] border p-2.5 transition-colors lg:w-auto lg:min-w-0 lg:flex-1 ${
         isOver
           ? 'border-line-strong bg-surface-hover/70 ring-1 ring-inset ring-ink-primary/15'
           : 'border-line bg-surface-subtle/55'
@@ -345,7 +345,7 @@ export function TaskBoardView({
       >
         <section
           aria-label={t.board.ariaLabel}
-          className="flex items-stretch gap-3 overflow-x-auto pb-3 lg:grid lg:grid-cols-5 lg:overflow-x-visible"
+          className="-mx-4 flex snap-x snap-mandatory items-stretch gap-3 overflow-x-auto px-4 pb-3 sm:mx-0 sm:px-0 lg:grid lg:grid-cols-5 lg:overflow-x-visible"
         >
           {TASK_STATUSES.map((status) => (
             <BoardColumn

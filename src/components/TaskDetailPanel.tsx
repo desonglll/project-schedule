@@ -279,7 +279,7 @@ export function TaskDetailPanel({
           void handleAttachFiles(files);
         }
       }}
-      className={isNestedSubtask || layout === 'drawer' ? '' : 'mt-2.5 pl-7 md:pl-[30px]'}
+      className={isNestedSubtask || layout === 'drawer' ? '' : 'mt-2.5 pl-0 sm:pl-7 md:pl-[30px]'}
     >
       <div
         className={`transition-colors ${

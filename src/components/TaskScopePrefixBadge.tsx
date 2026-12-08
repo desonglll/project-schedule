@@ -78,7 +78,7 @@ export function TaskScopePrefixBadge({
         aria-haspopup="dialog"
         aria-expanded={open}
         title={[task.project, showWorkItem ? task.workItem : undefined].filter(Boolean).join(' / ')}
-        className={`mt-0.5 inline-flex h-[22px] shrink-0 items-center gap-1 whitespace-nowrap rounded-[var(--radius-pill)] px-2 text-[12px] font-medium transition-opacity hover:opacity-85 md:mt-0 ${
+        className={`inline-flex h-[21px] max-w-full shrink-0 self-start items-center gap-1 whitespace-nowrap rounded-[var(--radius-pill)] px-2 text-[11.5px] font-medium transition-opacity hover:opacity-85 md:h-[22px] md:self-auto md:text-[12px] ${
           showProject && pColor
             ? ''
             : 'border border-line/80 bg-surface-subtle/90 text-ink-secondary hover:border-line-strong hover:text-ink-primary'
@@ -94,13 +94,17 @@ export function TaskScopePrefixBadge({
         ) : (
           <Layers className="h-3 w-3 shrink-0 opacity-75" aria-hidden="true" />
         )}
-        {showProject && <span className="max-w-[104px] truncate">{task.project}</span>}
+        {showProject && (
+          <span className="min-w-0 max-w-[128px] truncate md:max-w-[104px]">{task.project}</span>
+        )}
         {showProject && showWorkItem && (
-          <span className="opacity-45" aria-hidden="true">
+          <span className="shrink-0 opacity-45" aria-hidden="true">
             /
           </span>
         )}
-        {showWorkItem && <span className="max-w-[112px] truncate">{task.workItem}</span>}
+        {showWorkItem && (
+          <span className="min-w-0 max-w-[140px] truncate md:max-w-[112px]">{task.workItem}</span>
+        )}
       </button>
 
       {open && (

@@ -213,7 +213,7 @@ export function BulkActionBar({
     <>
       <section
         aria-label={t.bulk.toggleSelect}
-        className="surface-floating animate-popover-enter fixed bottom-[max(1.25rem,env(safe-area-inset-bottom))] left-1/2 z-40 flex max-w-[calc(100vw-1.5rem)] -translate-x-1/2 items-center gap-2 rounded-[var(--radius-pill)] border border-line-strong px-3 py-2 shadow-[var(--shadow-floating)]"
+        className="surface-floating animate-popover-enter fixed bottom-[max(1rem,env(safe-area-inset-bottom))] left-1/2 z-40 flex w-[calc(100vw-1.5rem)] max-w-[calc(100vw-1.5rem)] -translate-x-1/2 flex-wrap items-center justify-center gap-1.5 rounded-[var(--radius-card)] border border-line-strong px-2.5 py-2 shadow-[var(--shadow-floating)] sm:w-auto sm:flex-nowrap sm:gap-2 sm:rounded-[var(--radius-pill)] sm:px-3"
       >
         <span className="shrink-0 whitespace-nowrap pl-1 text-[var(--text-caption)] font-medium text-ink-primary tabular-nums">
           {selectedCount > 0 ? t.bulk.selectedCount(selectedCount) : t.bulk.pickHint}
@@ -288,7 +288,12 @@ export function BulkActionBar({
         createPortal(
           <div
             ref={popoverRef}
-            style={{ bottom: popoverPos.bottom, left: popoverPos.left, width: POPOVER_WIDTH }}
+            style={{
+              bottom: popoverPos.bottom,
+              left: popoverPos.left,
+              width: POPOVER_WIDTH,
+              maxWidth: 'calc(100vw - 24px)',
+            }}
             className="surface-floating animate-popover-enter fixed z-50 space-y-3 rounded-[var(--radius-card)] border border-line p-3.5 shadow-[var(--shadow-floating)]"
           >
             <div className="text-[var(--text-caption)] font-semibold text-ink-primary">

@@ -208,6 +208,13 @@ export function useHoverQuickOrganize(
 
   const handleMouseEnterTrigger = useCallback(() => {
     if (disabled) return;
+    if (
+      typeof window !== 'undefined' &&
+      typeof window.matchMedia === 'function' &&
+      !window.matchMedia('(hover: hover)').matches
+    ) {
+      return;
+    }
     if (closeTimerRef.current !== null) {
       window.clearTimeout(closeTimerRef.current);
       closeTimerRef.current = null;

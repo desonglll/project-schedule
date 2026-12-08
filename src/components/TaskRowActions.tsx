@@ -68,7 +68,7 @@ export function TaskRowActions({
         : 'flex md:hidden md:group-hover:flex md:group-focus-within:flex';
 
   return (
-    <div className="relative flex items-center justify-between gap-2 md:justify-end">
+    <div className="relative flex flex-wrap items-center justify-between gap-x-2 gap-y-1.5 md:flex-nowrap md:justify-end">
       <div
         className={`order-2 shrink-0 items-center gap-0.5 md:order-1 ${actionBarVisibilityClass}`}
       >
@@ -110,7 +110,7 @@ export function TaskRowActions({
             onClick={() => onJumpToFront(task.id)}
             aria-label={t.row.jump}
             title={`${t.row.jumpTitle} (P)`}
-            className="inline-flex h-7 shrink-0 items-center gap-1 whitespace-nowrap rounded-[var(--radius-control)] px-2 text-[var(--text-micro)] font-medium text-ink-secondary transition-colors hover:bg-queue-bg hover:text-queue-fg active:scale-[0.96] md:h-6 md:px-1.5"
+            className="hidden h-7 shrink-0 items-center gap-1 whitespace-nowrap rounded-[var(--radius-control)] px-2 text-[var(--text-micro)] font-medium text-ink-secondary transition-colors hover:bg-queue-bg hover:text-queue-fg active:scale-[0.96] sm:inline-flex md:h-6 md:px-1.5"
           >
             <ArrowUpToLine className="h-3 w-3 shrink-0" />
             <span>{t.row.jump}</span>

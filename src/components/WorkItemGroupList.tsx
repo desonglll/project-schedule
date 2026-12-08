@@ -21,6 +21,7 @@ import { useI18n } from '@/i18n/useI18n';
 import { loadStoredUiViewState, saveStoredUiViewState } from '@/storage/uiViewState';
 import { useMilestoneSkillStore } from '@/store/useMilestoneSkillStore';
 import { useProjectStore } from '@/store/useProjectStore';
+import { openShareModalForMilestone } from '@/utils/entityCopyActions';
 import { openMilestoneContextMenu } from '@/utils/openEntityContextMenu';
 import { MilestoneSkillsModal } from './MilestoneSkillsModal';
 import { TaskRow } from './TaskRow';
@@ -440,6 +441,7 @@ export function WorkItemGroupList({
             onOpenSkills={() =>
               setSkillsModalTarget({ project: inferredProject, workItem: group.name })
             }
+            onShare={() => openShareModalForMilestone(inferredProject, group.name)}
             onHeaderContextMenu={(event) => {
               const anchor = event.currentTarget;
               openMilestoneContextMenu(event, {
