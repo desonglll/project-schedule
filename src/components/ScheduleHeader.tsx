@@ -1,19 +1,24 @@
 import {
+  Check,
   ClipboardCopy,
   ClipboardPaste,
   Download,
   FileDown,
   FolderDown,
+  HardDrive,
   Keyboard,
+  Moon,
   MoreHorizontal,
   RotateCcw,
+  Sun,
   Upload,
 } from 'lucide-react';
 import { type ChangeEvent, useEffect, useRef, useState } from 'react';
-import { describeDeadline, formatLocalIsoDate } from '@/domain/deadline';
+import { THEME_CATALOG } from '@/domain/appearance';
+import { formatLocalIsoDate } from '@/domain/deadline';
 import { buildMarkdownExportBundle } from '@/domain/markdownSchedule';
-import { isTaskCompleted, isTaskQueued, type ScheduleTask, type TaskFilter } from '@/domain/task';
-import { formatHeaderDate } from '@/i18n';
+import { isTaskCompleted, type ScheduleTask } from '@/domain/task';
+import { formatHeaderDate, LOCALE_OPTIONS } from '@/i18n';
 import { useI18n } from '@/i18n/useI18n';
 import {
   downloadMarkdownExport,
@@ -21,9 +26,8 @@ import {
   supportsDirectoryExport,
 } from '@/storage/markdownExportClient';
 import { serializeTasksForExport } from '@/storage/taskStorage';
+import { useAppearanceStore } from '@/store/useAppearanceStore';
 import type { StorageSource, StorageSyncMode } from '@/store/useTaskStore';
-import { AppearanceMenu } from './AppearanceMenu';
-import { LanguageMenu } from './LanguageMenu';
 import { MarkdownImportModal } from './MarkdownImportModal';
 import { StorageStatusPopover } from './StorageStatusPopover';
 
@@ -41,8 +45,6 @@ interface ScheduleHeaderProps {
   onImportJson: (rawJson: string) => number;
   onImportMarkdown: (rawMarkdown: string, mode?: 'append' | 'replace') => number;
   onResetStarter: () => void;
-  onSelectFilter: (filter: TaskFilter) => void;
-  onFocusQueued: () => void;
   onOpenShortcuts: () => void;
   onNotify: (message: string, tone?: 'default' | 'success' | 'warning') => void;
 }
@@ -61,13 +63,17 @@ export function ScheduleHeader({
   onImportJson,
   onImportMarkdown,
   onResetStarter,
-  onSelectFilter,
-  onFocusQueued,
   onOpenShortcuts,
   onNotify,
 }: ScheduleHeaderProps) {
-  const { locale, t } = useI18n();
+  const { locale, t, setLocale } = useI18n();
+  const theme = useAppearanceStore((state) => state.theme);
+  const resolvedMode = useAppearanceStore((state) => state.resolvedMode);
+  const setTheme = useAppearanceStore((state) => state.setTheme);
+  const toggleLightDark = useAppearanceStore((state) => state.toggleLightDark);
+
   const [menuOpen, setMenuOpen] = useState(false);
+  const [storageOpen, setStorageOpen] = useState(false);
   const [mdImportOpen, setMdImportOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -77,14 +83,17 @@ export function ScheduleHeader({
   const todayFormatted = formatHeaderDate(now, locale);
 
   const totalCount = tasks.length;
-  const activeTasks = tasks.filter((item) => !isTaskCompleted(item));
-  const doneCount = totalCount - activeTasks.length;
+  const doneCount = tasks.filter(isTaskCompleted).length;
   const completionPct = totalCount === 0 ? 0 : Math.round((doneCount / totalCount) * 100);
-  const queuedCount = activeTasks.filter(isTaskQueued).length;
-  const dueOrOverdueCount = activeTasks.filter((item) => {
-    const urgency = describeDeadline(item.deadline, now, locale).urgency;
-    return urgency === 'today' || urgency === 'overdue';
-  }).length;
+
+  const syncDotClass =
+    syncMode === 'api' ? 'bg-progress-fg' : syncMode === 'file' ? 'bg-done-fg' : 'bg-ink-muted/70';
+  const syncLabel =
+    syncMode === 'api'
+      ? t.app.syncApiShort
+      : syncMode === 'file'
+        ? t.app.syncFileShort
+        : t.app.syncLocalShort;
 
   useEffect(() => {
     if (!menuOpen) {
@@ -174,33 +183,34 @@ export function ScheduleHeader({
   };
 
   return (
-    <header className="flex flex-col gap-2.5">
-      <div className="flex items-center justify-between gap-2 sm:gap-4">
+    <header className="flex flex-col gap-2">
+      <div className="flex items-center justify-between gap-3">
         <h1 className="truncate text-[var(--text-heading)] font-semibold tracking-[-0.025em] text-ink-primary">
           {t.app.title}
         </h1>
 
-        <div className="flex shrink-0 items-center gap-0.5">
-          <StorageStatusPopover
-            syncMode={syncMode}
-            storagePath={storagePath}
-            storageSource={storageSource}
-            lastSavedAt={lastSavedAt}
-            onSetApiStoragePath={onSetApiStoragePath}
-            onLinkSaveFile={onLinkSaveFile}
-            onLinkOpenFile={onLinkOpenFile}
-            onUnlinkFile={onUnlinkFile}
-            onExportJson={handleExport}
-            onNotify={onNotify}
-          />
-          <LanguageMenu />
-          <AppearanceMenu />
+        <div className="flex shrink-0 items-center gap-1">
+          <button
+            type="button"
+            onClick={toggleLightDark}
+            aria-label={
+              resolvedMode === 'dark' ? t.appearance.switchToLight : t.appearance.switchToDark
+            }
+            title={resolvedMode === 'dark' ? t.appearance.switchToLight : t.appearance.switchToDark}
+            className="inline-flex h-8 w-8 items-center justify-center rounded-[var(--radius-control)] text-ink-muted transition-colors hover:bg-surface-hover hover:text-ink-primary active:scale-[0.96]"
+          >
+            {resolvedMode === 'dark' ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
+          </button>
+
           <div className="relative" ref={menuRef}>
             <button
               type="button"
-              onClick={() => setMenuOpen((prev) => !prev)}
+              onClick={() => {
+                setStorageOpen(false);
+                setMenuOpen((prev) => !prev);
+              }}
               className={`inline-flex h-8 w-8 items-center justify-center rounded-[var(--radius-control)] transition-colors active:scale-[0.96] ${
-                menuOpen
+                menuOpen || storageOpen
                   ? 'bg-surface-hover text-ink-primary'
                   : 'text-ink-muted hover:bg-surface-hover hover:text-ink-primary'
               }`}
@@ -211,11 +221,91 @@ export function ScheduleHeader({
             </button>
 
             {menuOpen && (
-              <div className="surface-floating animate-popover-enter absolute right-0 top-10 z-30 w-56 rounded-[var(--radius-card)] border border-line p-1.5 shadow-[var(--shadow-floating)]">
+              <div className="surface-floating animate-popover-enter absolute right-0 top-10 z-30 w-64 rounded-[var(--radius-card)] border border-line p-2 shadow-[var(--shadow-floating)]">
+                {/* Theme switcher */}
+                <div className="px-1.5 pb-2 pt-0.5">
+                  <div className="mb-1.5 text-[var(--text-micro)] font-medium text-ink-muted">
+                    {t.appearance.panelTitle}
+                  </div>
+                  <div className="grid grid-cols-2 gap-1">
+                    {THEME_CATALOG.map((item) => {
+                      const active = theme === item.id;
+                      const palette = item.preview[resolvedMode];
+                      return (
+                        <button
+                          key={item.id}
+                          type="button"
+                          onClick={() => setTheme(item.id)}
+                          aria-pressed={active}
+                          className={`flex items-center justify-between rounded-[var(--radius-control)] px-2 py-1.5 text-[var(--text-caption)] transition-colors ${
+                            active
+                              ? 'bg-surface-hover font-medium text-ink-primary'
+                              : 'text-ink-secondary hover:bg-surface-hover/70 hover:text-ink-primary'
+                          }`}
+                        >
+                          <span className="flex items-center gap-1.5">
+                            <span
+                              className="h-2.5 w-2.5 shrink-0 rounded-full border border-black/15"
+                              style={{ backgroundColor: palette.accent }}
+                            />
+                            <span>{t.appearance.themes[item.id].name}</span>
+                          </span>
+                          {active && <Check className="h-3 w-3 text-ink-primary" />}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* Language switcher */}
+                <div className="border-t border-line/70 px-1.5 py-2">
+                  <div className="grid grid-cols-3 gap-1 rounded-[var(--radius-control)] bg-surface-subtle p-0.5">
+                    {LOCALE_OPTIONS.map((option) => {
+                      const active = option.code === locale;
+                      return (
+                        <button
+                          key={option.code}
+                          type="button"
+                          onClick={() => setLocale(option.code)}
+                          aria-pressed={active}
+                          className={`rounded-[6px] py-1 text-[var(--text-micro)] font-medium transition-colors ${
+                            active
+                              ? 'bg-surface text-ink-primary shadow-[var(--shadow-card)]'
+                              : 'text-ink-muted hover:text-ink-primary'
+                          }`}
+                        >
+                          {option.shortLabel}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <div className="my-1 border-t border-line/70" />
+
+                {/* Storage & Data */}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMenuOpen(false);
+                    setStorageOpen(true);
+                  }}
+                  className="flex w-full items-center justify-between gap-2 rounded-[var(--radius-control)] px-2 py-1.5 text-left text-[var(--text-caption)] text-ink-primary transition-colors hover:bg-surface-hover"
+                >
+                  <span className="flex min-w-0 items-center gap-2">
+                    <HardDrive className="h-3.5 w-3.5 shrink-0 text-ink-secondary" />
+                    <span className="truncate">{t.storage.panelTitle}</span>
+                  </span>
+                  <span className="inline-flex shrink-0 items-center gap-1 text-[var(--text-micro)] text-ink-muted">
+                    <span className={`h-1.5 w-1.5 rounded-full ${syncDotClass}`} />
+                    {syncLabel}
+                  </span>
+                </button>
+
                 <button
                   type="button"
                   onClick={() => void handleExportMarkdown()}
-                  className="flex w-full items-center gap-2 rounded-[var(--radius-control)] px-2.5 py-2 text-left text-[var(--text-caption)] text-ink-primary transition-colors hover:bg-surface-hover sm:py-1.5"
+                  className="flex w-full items-center gap-2 rounded-[var(--radius-control)] px-2 py-1.5 text-left text-[var(--text-caption)] text-ink-primary transition-colors hover:bg-surface-hover"
                 >
                   <FileDown className="h-3.5 w-3.5 shrink-0 text-ink-secondary" />
                   <span className="truncate">{t.header.exportMarkdown}</span>
@@ -224,7 +314,7 @@ export function ScheduleHeader({
                   <button
                     type="button"
                     onClick={() => void handleExportMarkdownFolder()}
-                    className="flex w-full items-center gap-2 rounded-[var(--radius-control)] px-2.5 py-2 text-left text-[var(--text-caption)] text-ink-primary transition-colors hover:bg-surface-hover sm:py-1.5"
+                    className="flex w-full items-center gap-2 rounded-[var(--radius-control)] px-2 py-1.5 text-left text-[var(--text-caption)] text-ink-primary transition-colors hover:bg-surface-hover"
                   >
                     <FolderDown className="h-3.5 w-3.5 shrink-0 text-ink-secondary" />
                     <span className="truncate">{t.header.exportMarkdownFolder}</span>
@@ -233,7 +323,7 @@ export function ScheduleHeader({
                 <button
                   type="button"
                   onClick={() => void handleCopyMarkdown()}
-                  className="flex w-full items-center gap-2 rounded-[var(--radius-control)] px-2.5 py-2 text-left text-[var(--text-caption)] text-ink-primary transition-colors hover:bg-surface-hover sm:py-1.5"
+                  className="flex w-full items-center gap-2 rounded-[var(--radius-control)] px-2 py-1.5 text-left text-[var(--text-caption)] text-ink-primary transition-colors hover:bg-surface-hover"
                 >
                   <ClipboardCopy className="h-3.5 w-3.5 shrink-0 text-ink-secondary" />
                   <span className="truncate">{t.header.copyMarkdown}</span>
@@ -244,16 +334,18 @@ export function ScheduleHeader({
                     setMenuOpen(false);
                     setMdImportOpen(true);
                   }}
-                  className="flex w-full items-center gap-2 rounded-[var(--radius-control)] px-2.5 py-2 text-left text-[var(--text-caption)] text-ink-primary transition-colors hover:bg-surface-hover sm:py-1.5"
+                  className="flex w-full items-center gap-2 rounded-[var(--radius-control)] px-2 py-1.5 text-left text-[var(--text-caption)] text-ink-primary transition-colors hover:bg-surface-hover"
                 >
                   <ClipboardPaste className="h-3.5 w-3.5 shrink-0 text-ink-secondary" />
                   <span className="truncate">{t.header.importMarkdown}</span>
                 </button>
-                <div className="my-1 border-t border-line" />
+
+                <div className="my-1 border-t border-line/70" />
+
                 <button
                   type="button"
                   onClick={handleExport}
-                  className="flex w-full items-center gap-2 rounded-[var(--radius-control)] px-2.5 py-2 text-left text-[var(--text-caption)] text-ink-primary transition-colors hover:bg-surface-hover sm:py-1.5"
+                  className="flex w-full items-center gap-2 rounded-[var(--radius-control)] px-2 py-1.5 text-left text-[var(--text-caption)] text-ink-primary transition-colors hover:bg-surface-hover"
                 >
                   <Download className="h-3.5 w-3.5 shrink-0 text-ink-secondary" />
                   <span className="truncate">{t.header.exportJson}</span>
@@ -261,19 +353,21 @@ export function ScheduleHeader({
                 <button
                   type="button"
                   onClick={() => fileInputRef.current?.click()}
-                  className="flex w-full items-center gap-2 rounded-[var(--radius-control)] px-2.5 py-2 text-left text-[var(--text-caption)] text-ink-primary transition-colors hover:bg-surface-hover sm:py-1.5"
+                  className="flex w-full items-center gap-2 rounded-[var(--radius-control)] px-2 py-1.5 text-left text-[var(--text-caption)] text-ink-primary transition-colors hover:bg-surface-hover"
                 >
                   <Upload className="h-3.5 w-3.5 shrink-0 text-ink-secondary" />
                   <span className="truncate">{t.header.importJson}</span>
                 </button>
-                <div className="my-1 border-t border-line" />
+
+                <div className="my-1 border-t border-line/70" />
+
                 <button
                   type="button"
                   onClick={() => {
                     setMenuOpen(false);
                     onOpenShortcuts();
                   }}
-                  className="flex w-full items-center justify-between gap-2 rounded-[var(--radius-control)] px-2.5 py-2 text-left text-[var(--text-caption)] text-ink-primary transition-colors hover:bg-surface-hover sm:py-1.5"
+                  className="flex w-full items-center justify-between gap-2 rounded-[var(--radius-control)] px-2 py-1.5 text-left text-[var(--text-caption)] text-ink-primary transition-colors hover:bg-surface-hover"
                 >
                   <span className="flex min-w-0 items-center gap-2">
                     <Keyboard className="h-3.5 w-3.5 shrink-0 text-ink-secondary" />
@@ -286,13 +380,29 @@ export function ScheduleHeader({
                 <button
                   type="button"
                   onClick={handleReset}
-                  className="flex w-full items-center gap-2 rounded-[var(--radius-control)] px-2.5 py-2 text-left text-[var(--text-caption)] text-ink-secondary transition-colors hover:bg-surface-hover hover:text-ink-primary sm:py-1.5"
+                  className="flex w-full items-center gap-2 rounded-[var(--radius-control)] px-2 py-1.5 text-left text-[var(--text-caption)] text-ink-secondary transition-colors hover:bg-surface-hover hover:text-ink-primary"
                 >
                   <RotateCcw className="h-3.5 w-3.5 shrink-0" />
                   <span className="truncate">{t.header.resetStarter}</span>
                 </button>
               </div>
             )}
+
+            <StorageStatusPopover
+              syncMode={syncMode}
+              storagePath={storagePath}
+              storageSource={storageSource}
+              lastSavedAt={lastSavedAt}
+              onSetApiStoragePath={onSetApiStoragePath}
+              onLinkSaveFile={onLinkSaveFile}
+              onLinkOpenFile={onLinkOpenFile}
+              onUnlinkFile={onUnlinkFile}
+              onExportJson={handleExport}
+              onNotify={onNotify}
+              open={storageOpen}
+              onOpenChange={setStorageOpen}
+              hideTrigger
+            />
 
             <input
               ref={fileInputRef}
@@ -305,53 +415,22 @@ export function ScheduleHeader({
         </div>
       </div>
 
-      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 text-[var(--text-caption)] text-ink-secondary">
-        <div className="flex flex-wrap items-center gap-2.5">
-          <span>{todayFormatted}</span>
-          <span aria-hidden="true" className="text-line-strong">
-            ·
+      <div className="flex items-center gap-2.5 text-[var(--text-caption)] text-ink-secondary">
+        <span>{todayFormatted}</span>
+        <span aria-hidden="true" className="text-line-strong">
+          ·
+        </span>
+        <div className="inline-flex items-center gap-2">
+          <div className="h-1.5 w-16 overflow-hidden rounded-full bg-line">
+            <div
+              className="h-full rounded-full bg-done-fg transition-[width] duration-400 ease-[var(--ease-spring)]"
+              style={{ width: `${completionPct}%` }}
+            />
+          </div>
+          <span className="tabular-nums text-ink-muted">
+            {t.header.completedProgress(doneCount, totalCount)}
           </span>
-          <div className="inline-flex items-center gap-2">
-            <div className="h-1.5 w-16 overflow-hidden rounded-full bg-line">
-              <div
-                className="h-full rounded-full bg-done-fg transition-[width] duration-400 ease-[var(--ease-spring)]"
-                style={{ width: `${completionPct}%` }}
-              />
-            </div>
-            <span className="tabular-nums text-ink-muted">
-              {t.header.completedProgress(doneCount, totalCount)}
-            </span>
-          </div>
         </div>
-
-        {(queuedCount > 0 || dueOrOverdueCount > 0) && (
-          <div className="flex items-center gap-3">
-            {queuedCount > 0 && (
-              <button
-                type="button"
-                onClick={onFocusQueued}
-                className="inline-flex items-center gap-1.5 rounded-[var(--radius-control)] px-1.5 py-0.5 text-[var(--text-caption)] text-ink-secondary transition-colors hover:bg-surface-hover hover:text-ink-primary"
-              >
-                <span className="h-1.5 w-1.5 rounded-full bg-queue-fg" aria-hidden="true" />
-                <span>{t.header.queuedPill}</span>
-                <span className="font-medium tabular-nums text-ink-primary">{queuedCount}</span>
-              </button>
-            )}
-            {dueOrOverdueCount > 0 && (
-              <button
-                type="button"
-                onClick={() => onSelectFilter('active')}
-                className="inline-flex items-center gap-1.5 rounded-[var(--radius-control)] px-1.5 py-0.5 text-[var(--text-caption)] text-ink-secondary transition-colors hover:bg-surface-hover hover:text-overdue-fg"
-              >
-                <span className="h-1.5 w-1.5 rounded-full bg-overdue-fg" aria-hidden="true" />
-                <span>{t.header.urgentPill}</span>
-                <span className="font-medium tabular-nums text-overdue-fg">
-                  {dueOrOverdueCount}
-                </span>
-              </button>
-            )}
-          </div>
-        )}
       </div>
 
       {mdImportOpen && (

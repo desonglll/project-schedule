@@ -2,7 +2,7 @@ import { type DraggableAttributes, useDraggable, useDroppable } from '@dnd-kit/c
 import type { SyntheticListenerMap } from '@dnd-kit/core/dist/hooks/utilities';
 import { useSortable } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
-import { CheckSquare, FileText, GripVertical, Paperclip, Pencil } from 'lucide-react';
+import { CheckSquare, FileText, GripVertical, Paperclip } from 'lucide-react';
 import {
   type CSSProperties,
   type KeyboardEvent,
@@ -380,19 +380,6 @@ function TaskRowBody({
                     )}
                   </button>
                 )}
-                {!completed && (
-                  <button
-                    type="button"
-                    onClick={() => setEditingTitle(true)}
-                    aria-label={t.row.editButtonAria(task.title)}
-                    title={`${t.row.editTitleTooltip} (E)`}
-                    className={`shrink-0 rounded-[var(--radius-control)] p-1 text-ink-muted transition-opacity hover:bg-surface-hover hover:text-ink-primary focus:opacity-100 ${
-                      isExpanded || isSelected ? 'opacity-65' : 'opacity-0 group-hover:opacity-100'
-                    }`}
-                  >
-                    <Pencil className="h-3 w-3" />
-                  </button>
-                )}
               </div>
             )}
           </div>
@@ -405,12 +392,13 @@ function TaskRowBody({
             selected={isSelected}
             expanded={isExpanded}
             editing={editingTitle}
-            hasRichContent={hasRichContent}
             onToggleExpand={onToggleExpand}
+            onEditTitle={() => setEditingTitle(true)}
             onSetStatus={onSetStatus}
             onUpdateTask={onUpdateTask}
             onDeleteTask={onDeleteTask}
             onJumpToFront={onJumpToFront}
+            onReleaseFromQueue={onReleaseFromQueue}
           />
         </div>
       </div>

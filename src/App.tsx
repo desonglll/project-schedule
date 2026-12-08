@@ -6,7 +6,7 @@ import { TaskComposer } from '@/components/TaskComposer';
 import { TaskList } from '@/components/TaskList';
 import { ToastBar } from '@/components/ToastBar';
 import { partitionScheduleTasks } from '@/domain/scheduleSort';
-import { isTaskCompleted, isTaskQueued, type ScheduleTask } from '@/domain/task';
+import { isTaskCompleted, type ScheduleTask } from '@/domain/task';
 import { useTaskKeyboardNav } from '@/hooks/useTaskKeyboardNav';
 import { useAppearanceStore } from '@/store/useAppearanceStore';
 import { useTaskStore } from '@/store/useTaskStore';
@@ -141,14 +141,6 @@ export function App() {
     setRenameRequest((prev) => ({ taskId, seq: (prev?.seq ?? 0) + 1 }));
   }, []);
 
-  const handleFocusQueued = useCallback(() => {
-    setFilter('active');
-    const firstQueued = tasks.find((item) => !isTaskCompleted(item) && isTaskQueued(item));
-    if (firstQueued) {
-      setSelectedTaskId(firstQueued.id);
-    }
-  }, [setFilter, tasks]);
-
   useTaskKeyboardNav({
     orderedTasks: orderedVisibleTasks,
     selectedTaskId,
@@ -189,8 +181,6 @@ export function App() {
           onImportJson={importTasksJson}
           onImportMarkdown={importTasksMarkdown}
           onResetStarter={resetToStarterTasks}
-          onSelectFilter={setFilter}
-          onFocusQueued={handleFocusQueued}
           onOpenShortcuts={() => setShortcutsOpen(true)}
           onNotify={showNotice}
         />
@@ -204,7 +194,6 @@ export function App() {
           searchInputRef={searchInputRef}
           onFilterChange={setFilter}
           onSearchChange={setSearchQuery}
-          onClearCompleted={clearCompleted}
         />
 
         <TaskList
@@ -229,6 +218,7 @@ export function App() {
           onReleaseFromQueue={releaseFromQueue}
           onMoveInQueue={moveInQueue}
           onReorderByDrop={reorderByDrop}
+          onClearCompleted={clearCompleted}
         />
       </main>
 

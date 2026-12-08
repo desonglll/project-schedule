@@ -63,6 +63,7 @@ interface TaskListProps {
   onReleaseFromQueue: (taskId: string) => void;
   onMoveInQueue: (taskId: string, delta: -1 | 1) => void;
   onReorderByDrop: (activeId: string, overId: string) => void;
+  onClearCompleted: () => void;
 }
 
 const MEASURING_CONFIG = {
@@ -98,6 +99,7 @@ export function TaskList({
   onReleaseFromQueue,
   onMoveInQueue,
   onReorderByDrop,
+  onClearCompleted,
 }: TaskListProps) {
   const { locale, t } = useI18n();
   const [draggingId, setDraggingId] = useState<string | null>(null);
@@ -322,13 +324,13 @@ export function TaskList({
 
       {completed.length > 0 && (
         <section aria-label={t.list.completed}>
-          <button
-            type="button"
-            onClick={onToggleCompletedExpanded}
-            aria-expanded={completedExpanded}
-            className="mb-2 flex h-7 w-full items-center justify-between rounded-[var(--radius-control)] px-1 text-left transition-colors hover:bg-surface-hover/60"
-          >
-            <div className="flex items-center gap-1.5 text-[var(--text-micro)] font-semibold uppercase tracking-[0.05em] text-ink-muted">
+          <div className="mb-2 flex h-7 items-center justify-between gap-2 px-1">
+            <button
+              type="button"
+              onClick={onToggleCompletedExpanded}
+              aria-expanded={completedExpanded}
+              className="inline-flex items-center gap-1.5 rounded-[var(--radius-control)] py-0.5 pr-1.5 text-left text-[var(--text-micro)] font-semibold uppercase tracking-[0.05em] text-ink-muted transition-colors hover:text-ink-primary"
+            >
               <ChevronRight
                 className={`h-3.5 w-3.5 text-ink-muted transition-transform duration-200 ease-[var(--ease-spring)] ${
                   completedExpanded ? 'rotate-90' : ''
@@ -337,11 +339,16 @@ export function TaskList({
               <CheckCircle2 className="h-3.5 w-3.5 text-done-fg/80" />
               <span>{t.list.completed}</span>
               <span className="font-normal tabular-nums opacity-80">{completed.length}</span>
-            </div>
-            <span className="text-[var(--text-micro)] text-ink-muted">
-              {completedExpanded ? t.list.collapse : t.list.expand}
-            </span>
-          </button>
+            </button>
+
+            <button
+              type="button"
+              onClick={onClearCompleted}
+              className="rounded-[var(--radius-control)] px-1.5 py-0.5 text-[var(--text-micro)] text-ink-muted transition-colors hover:bg-overdue-bg/80 hover:text-overdue-fg"
+            >
+              {t.filters.clearCompleted}
+            </button>
+          </div>
 
           <div
             className={`grid transition-[grid-template-rows,opacity] duration-200 ease-[var(--ease-spring)] ${

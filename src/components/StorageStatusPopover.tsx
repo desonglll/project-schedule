@@ -9,7 +9,7 @@ import {
   Unlink,
   X,
 } from 'lucide-react';
-import { type FormEvent, useEffect, useRef, useState } from 'react';
+import { type FormEvent, useCallback, useEffect, useRef, useState } from 'react';
 import { STANDARD_DATA_DISPLAY_PATH } from '@/domain/version';
 import { useI18n } from '@/i18n/useI18n';
 import { supportsLocalFilePicker } from '@/storage/localFileHandle';
@@ -27,6 +27,9 @@ interface StorageStatusPopoverProps {
   onUnlinkFile: () => void;
   onExportJson: () => void;
   onNotify: (message: string, tone?: 'default' | 'success' | 'warning') => void;
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
+  hideTrigger?: boolean;
 }
 
 export function StorageStatusPopover({
@@ -40,9 +43,23 @@ export function StorageStatusPopover({
   onUnlinkFile,
   onExportJson,
   onNotify,
+  open: controlledOpen,
+  onOpenChange,
+  hideTrigger = false,
 }: StorageStatusPopoverProps) {
   const { t } = useI18n();
-  const [open, setOpen] = useState(false);
+  const [internalOpen, setInternalOpen] = useState(false);
+  const open = controlledOpen ?? internalOpen;
+  const setOpen = useCallback(
+    (next: boolean | ((prev: boolean) => boolean)) => {
+      const resolved = typeof next === 'function' ? next(open) : next;
+      if (controlledOpen === undefined) {
+        setInternalOpen(resolved);
+      }
+      onOpenChange?.(resolved);
+    },
+    [controlledOpen, onOpenChange, open],
+  );
   const [copied, setCopied] = useState(false);
   const [editingPath, setEditingPath] = useState(false);
   const [draftPath, setDraftPath] = useState('');
@@ -78,7 +95,7 @@ export function StorageStatusPopover({
       window.removeEventListener('mousedown', handleOutsideClick);
       window.removeEventListener('keydown', handleEscape);
     };
-  }, [open]);
+  }, [open, setOpen]);
 
   const badgeLabelShort =
     syncMode === 'api'
@@ -135,22 +152,27 @@ export function StorageStatusPopover({
 
   return (
     <div className="relative shrink-0" ref={containerRef}>
-      <button
-        type="button"
-        onClick={() => setOpen((prev) => !prev)}
-        title={t.storage.badgeTitle}
-        aria-expanded={open}
-        aria-haspopup="dialog"
-        className={`inline-flex h-6 items-center gap-1.5 rounded-[var(--radius-pill)] px-2 text-[var(--text-micro)] transition-colors ${
-          open
-            ? 'bg-surface-hover text-ink-primary'
-            : 'text-ink-muted hover:bg-surface-hover hover:text-ink-secondary'
-        }`}
-      >
-        <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${syncDotClass}`} aria-hidden="true" />
-        <span className="sm:hidden">{badgeLabelShort}</span>
-        <span className="hidden sm:inline">{badgeLabelFull}</span>
-      </button>
+      {!hideTrigger && (
+        <button
+          type="button"
+          onClick={() => setOpen((prev) => !prev)}
+          title={t.storage.badgeTitle}
+          aria-expanded={open}
+          aria-haspopup="dialog"
+          className={`inline-flex h-6 items-center gap-1.5 rounded-[var(--radius-pill)] px-2 text-[var(--text-micro)] transition-colors ${
+            open
+              ? 'bg-surface-hover text-ink-primary'
+              : 'text-ink-muted hover:bg-surface-hover hover:text-ink-secondary'
+          }`}
+        >
+          <span
+            className={`h-1.5 w-1.5 shrink-0 rounded-full ${syncDotClass}`}
+            aria-hidden="true"
+          />
+          <span className="sm:hidden">{badgeLabelShort}</span>
+          <span className="hidden sm:inline">{badgeLabelFull}</span>
+        </button>
+      )}
 
       {open && (
         <div

@@ -130,6 +130,9 @@ export function useTaskKeyboardNav({
       }
 
       if (event.key === 'Escape') {
+        if (document.querySelector('[role="menu"]')) {
+          return;
+        }
         if (shortcutsOpen) {
           event.preventDefault();
           onCloseShortcuts();
