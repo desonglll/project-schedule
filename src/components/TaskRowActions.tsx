@@ -45,17 +45,17 @@ export function TaskRowActions({
     onSetStatus(task.id, inProgress ? 'todo' : 'in_progress');
   };
 
+  const actionBarVisibilityClass = editing
+    ? 'md:pointer-events-none md:opacity-0'
+    : expanded || selected
+      ? 'md:pointer-events-auto md:opacity-100'
+      : 'md:pointer-events-none md:opacity-0 md:group-hover:pointer-events-auto md:group-hover:opacity-100 md:focus-within:pointer-events-auto md:focus-within:opacity-100';
+
   return (
     <div className="relative flex items-center justify-between gap-2 md:justify-end">
       {/* Desktop: pure opacity fade-in to the left of status/date — 0px horizontal shift */}
       <div
-        className={`order-2 flex shrink-0 items-center gap-0.5 md:pointer-events-none md:absolute md:right-full md:top-1/2 md:order-1 md:mr-2 md:-translate-y-1/2 md:rounded-[var(--radius-control)] md:bg-surface/95 md:px-1 md:py-0.5 md:shadow-[0_0_0_1px_var(--color-line)] md:backdrop-blur-sm md:transition-opacity md:duration-150 ${
-          editing
-            ? 'md:opacity-0'
-            : expanded || selected
-              ? 'md:pointer-events-auto md:opacity-100'
-              : 'md:opacity-0 md:group-hover:pointer-events-auto md:group-hover:opacity-100 md:focus-within:pointer-events-auto md:focus-within:opacity-100'
-        }`}
+        className={`order-2 flex shrink-0 items-center gap-0.5 md:absolute md:right-full md:top-1/2 md:order-1 md:mr-2 md:-translate-y-1/2 md:rounded-[var(--radius-control)] md:bg-surface/95 md:px-1 md:py-0.5 md:shadow-[0_0_0_1px_var(--color-line)] md:backdrop-blur-sm md:transition-opacity md:duration-150 ${actionBarVisibilityClass}`}
       >
         {!completed && !inProgress && (
           <button
