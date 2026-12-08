@@ -6,6 +6,7 @@ import { isTaskCompleted, type ScheduleTask, type TaskStatus } from '@/domain/ta
 import { useI18n } from '@/i18n/useI18n';
 import { useMilestoneSkillStore } from '@/store/useMilestoneSkillStore';
 import { useTaskStore } from '@/store/useTaskStore';
+import { openMilestoneContextMenu, openProjectContextMenu } from '@/utils/openEntityContextMenu';
 
 export const UNGROUPED_BOARD_GROUP_KEY = '__ungrouped__';
 
@@ -357,6 +358,17 @@ export function BoardProgressPanel({
                   type="button"
                   aria-pressed={isActive}
                   onClick={() => onSelectGroupKey(isActive ? null : group.key)}
+                  onContextMenu={(event) => {
+                    if (group.key === UNGROUPED_BOARD_GROUP_KEY) return;
+                    if (groupKind === 'milestone') {
+                      openMilestoneContextMenu(event, {
+                        project: selectedProject ?? undefined,
+                        workItem: group.label,
+                      });
+                    } else {
+                      openProjectContextMenu(event, { project: group.label });
+                    }
+                  }}
                   className={`flex items-center gap-2.5 rounded-[var(--radius-control)] border px-3 py-2 text-left transition-all ${
                     isActive
                       ? 'border-ink-primary/45 bg-surface-hover/85 shadow-[var(--shadow-card)]'

@@ -24,6 +24,7 @@ import {
 } from '@/domain/task';
 import { useI18n } from '@/i18n/useI18n';
 import { useTaskStore } from '@/store/useTaskStore';
+import { openTaskContextMenu } from '@/utils/openEntityContextMenu';
 import { QueueRankBadge } from './QueueRankBadge';
 import { TaskRowActions } from './TaskRowActions';
 import { TaskScopePrefixBadge } from './TaskScopePrefixBadge';
@@ -42,6 +43,7 @@ export interface TaskRowProps {
   hideWorkItemBadge?: boolean;
   multiSelectMode?: boolean;
   isMultiSelected?: boolean;
+  multiSelectedIds?: ReadonlySet<string>;
   isHighlighted?: boolean;
   highlightSeq?: number;
   isSelected?: boolean;
@@ -129,6 +131,7 @@ function TaskRowBody({
   hideWorkItemBadge = false,
   multiSelectMode = false,
   isMultiSelected = false,
+  multiSelectedIds,
   isHighlighted = false,
   highlightSeq = 0,
   isSelected = false,
@@ -226,6 +229,15 @@ function TaskRowBody({
       ref={setCombinedRef}
       style={drag?.style}
       data-selected={isSelected ? 'true' : undefined}
+      onContextMenu={(event) => {
+        openTaskContextMenu(event, {
+          task,
+          isExpanded,
+          multiSelectedIds,
+          onToggleExpand,
+          onDelete: () => onDeleteTask(task.id),
+        });
+      }}
       onMouseDown={(event) => {
         if (!multiSelectMode && !isSelected) {
           onSelect();

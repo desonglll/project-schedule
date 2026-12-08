@@ -470,6 +470,36 @@ export interface MessageCatalog {
     noSkillsConfigured: string;
     countBadge: (count: number) => string;
   };
+  contextMenu: {
+    copyMarkdown: string;
+    copyId: string;
+    duplicateTask: string;
+    copySelectedMarkdown: (count: number) => string;
+    duplicateSelected: (count: number) => string;
+    copyMilestoneMarkdown: string;
+    duplicateMilestone: string;
+    copyProjectMarkdown: string;
+    duplicateProject: string;
+    editMilestone: string;
+    editProject: string;
+    configureSkills: string;
+    expandDetails: string;
+    collapseDetails: string;
+    deleteTask: string;
+    copySuffix: string;
+    copiedMarkdownToast: string;
+    copiedSelectedToast: (count: number) => string;
+    copiedIdToast: (id: string) => string;
+    copiedMilestoneToast: (name: string) => string;
+    copiedProjectToast: (name: string) => string;
+    duplicatedTaskToast: string;
+    duplicatedSelectedToast: (count: number) => string;
+    duplicatedMilestoneToast: (name: string) => string;
+    duplicatedProjectToast: (name: string) => string;
+    copyFailedToast: string;
+    bulkCopyButton: string;
+    bulkDuplicateButton: string;
+  };
 }
 
 export function isSupportedLocale(value: unknown): value is Locale {

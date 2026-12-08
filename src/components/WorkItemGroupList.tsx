@@ -21,6 +21,7 @@ import { useI18n } from '@/i18n/useI18n';
 import { loadStoredUiViewState, saveStoredUiViewState } from '@/storage/uiViewState';
 import { useMilestoneSkillStore } from '@/store/useMilestoneSkillStore';
 import { useProjectStore } from '@/store/useProjectStore';
+import { openMilestoneContextMenu } from '@/utils/openEntityContextMenu';
 import { MilestoneSkillsModal } from './MilestoneSkillsModal';
 import { TaskRow } from './TaskRow';
 import { WorkItemCard } from './WorkItemCard';
@@ -306,6 +307,7 @@ export function WorkItemGroupList({
           hideWorkItemBadge
           multiSelectMode={multiSelectMode}
           isMultiSelected={Boolean(multiSelectedIds?.has(task.id))}
+          multiSelectedIds={multiSelectedIds}
           isHighlighted={highlightedTaskId === task.id}
           highlightSeq={highlightSeq}
           isSelected={selectedTaskId === task.id}
@@ -438,6 +440,21 @@ export function WorkItemGroupList({
             onOpenSkills={() =>
               setSkillsModalTarget({ project: inferredProject, workItem: group.name })
             }
+            onHeaderContextMenu={(event) => {
+              const anchor = event.currentTarget;
+              openMilestoneContextMenu(event, {
+                project: inferredProject,
+                workItem: group.name,
+                onOpenSkills: () =>
+                  setSkillsModalTarget({ project: inferredProject, workItem: group.name }),
+                onOpenManage: () => {
+                  manageAnchorRef.current = anchor;
+                  setPopoverPos(computePopoverPosition(anchor));
+                  setManageTarget(group.name);
+                  setRenameDraft(group.name);
+                },
+              });
+            }}
             onOpenManage={(event) => {
               if (manageTarget === group.name) {
                 setManageTarget(null);

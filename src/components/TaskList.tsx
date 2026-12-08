@@ -262,6 +262,7 @@ export function TaskList({
                           dragMode={dragEnabled ? 'sortable' : 'none'}
                           multiSelectMode={multiSelectMode}
                           isMultiSelected={Boolean(multiSelectedIds?.has(task.id))}
+                          multiSelectedIds={multiSelectedIds}
                           isHighlighted={highlightedTaskId === task.id}
                           highlightSeq={highlightSeq}
                           isSelected={selectedTaskId === task.id}
@@ -310,6 +311,7 @@ export function TaskList({
                         dragMode={dragEnabled ? 'draggable' : 'none'}
                         multiSelectMode={multiSelectMode}
                         isMultiSelected={Boolean(multiSelectedIds?.has(task.id))}
+                        multiSelectedIds={multiSelectedIds}
                         isHighlighted={highlightedTaskId === task.id}
                         highlightSeq={highlightSeq}
                         isSelected={selectedTaskId === task.id}
@@ -387,6 +389,7 @@ export function TaskList({
                       dragMode="none"
                       multiSelectMode={multiSelectMode}
                       isMultiSelected={Boolean(multiSelectedIds?.has(task.id))}
+                      multiSelectedIds={multiSelectedIds}
                       isHighlighted={highlightedTaskId === task.id}
                       highlightSeq={highlightSeq}
                       isSelected={selectedTaskId === task.id}

@@ -12,6 +12,7 @@ import {
 } from '@/domain/task';
 import { useI18n } from '@/i18n/useI18n';
 import { useTaskStore } from '@/store/useTaskStore';
+import { openTaskContextMenu } from '@/utils/openEntityContextMenu';
 import { TaskQuickOrganizeButton } from './TaskQuickOrganizeButton';
 import { TaskScopePrefixBadge } from './TaskScopePrefixBadge';
 
@@ -21,6 +22,7 @@ export interface TaskBoardCardProps {
   isExpanded: boolean;
   multiSelectMode: boolean;
   isMultiSelected: boolean;
+  multiSelectedIds?: ReadonlySet<string>;
   onToggleExpand: () => void;
   onToggleMultiSelect: (taskId: string, shiftKey: boolean) => void;
   onSetStatus: (taskId: string, status: TaskStatus) => void;
@@ -58,6 +60,7 @@ function BoardCardSurface({
   isExpanded,
   multiSelectMode,
   isMultiSelected,
+  multiSelectedIds,
   onToggleExpand,
   onToggleMultiSelect,
   onSetStatus,
@@ -68,6 +71,7 @@ function BoardCardSurface({
 }: BoardCardSurfaceProps) {
   const { locale, t } = useI18n();
   const allTasks = useTaskStore((state) => state.tasks);
+  const deleteTask = useTaskStore((state) => state.deleteTask);
   const completed = isTaskCompleted(task);
   const queued = isTaskQueued(task);
   const deadlineMeta = describeDeadline(task.deadline, now, locale);
@@ -85,6 +89,16 @@ function BoardCardSurface({
 
   return (
     <article
+      onContextMenu={(event) => {
+        if (isDragPreview) return;
+        openTaskContextMenu(event, {
+          task,
+          isExpanded,
+          multiSelectedIds,
+          onToggleExpand,
+          onDelete: () => deleteTask(task.id),
+        });
+      }}
       onMouseDown={(event) => {
         if (isDragPreview) return;
         if (event.button !== 0) return;

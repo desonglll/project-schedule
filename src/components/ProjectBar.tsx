@@ -10,6 +10,7 @@ import {
 import { isTaskCompleted, type ScheduleTask } from '@/domain/task';
 import { useI18n } from '@/i18n/useI18n';
 import { useProjectStore } from '@/store/useProjectStore';
+import { openProjectContextMenu } from '@/utils/openEntityContextMenu';
 
 interface ProjectBarProps {
   tasks: readonly ScheduleTask[];
@@ -197,6 +198,19 @@ export function ProjectBar({ tasks, onRenameProject, onClearProject }: ProjectBa
                 role="tab"
                 aria-selected
                 onClick={() => setSelectedProject(null)}
+                onContextMenu={(event) => {
+                  const anchor = event.currentTarget;
+                  openProjectContextMenu(event, {
+                    project: group.name,
+                    onOpenManage: () => {
+                      setCreateOpen(false);
+                      manageAnchorRef.current = anchor;
+                      setPopoverPos(computePopoverPosition(anchor));
+                      setManageTarget(group.name);
+                      setRenameDraft(group.name);
+                    },
+                  });
+                }}
                 className="inline-flex h-full items-center gap-1.5 whitespace-nowrap pl-2.5 pr-1.5 text-[var(--text-micro)] font-medium text-ink-primary"
               >
                 <span
@@ -237,6 +251,19 @@ export function ProjectBar({ tasks, onRenameProject, onClearProject }: ProjectBa
               role="tab"
               aria-selected={false}
               onClick={() => setSelectedProject(group.name)}
+              onContextMenu={(event) => {
+                const anchor = event.currentTarget;
+                openProjectContextMenu(event, {
+                  project: group.name,
+                  onOpenManage: () => {
+                    setCreateOpen(false);
+                    manageAnchorRef.current = anchor;
+                    setPopoverPos(computePopoverPosition(anchor));
+                    setManageTarget(group.name);
+                    setRenameDraft(group.name);
+                  },
+                });
+              }}
               className="inline-flex h-7 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-[var(--radius-pill)] border border-line bg-surface px-2.5 text-[var(--text-micro)] font-medium text-ink-secondary transition-colors hover:border-line-strong hover:text-ink-primary"
             >
               <span

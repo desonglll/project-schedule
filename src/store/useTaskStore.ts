@@ -7,6 +7,7 @@ import {
   syncRemoteTasks,
   updateRemoteStorageLocation,
 } from '@/api/scheduleApi';
+import { cloneTasksWithChildren } from '@/domain/copyFormat';
 import { parseScheduleFromMarkdown } from '@/domain/markdownSchedule';
 import {
   addTaskWithQueueHandling,
@@ -113,6 +114,15 @@ interface TaskStoreState {
   addTask: (input: CreateTaskInput) => void;
   updateTask: (taskId: string, patch: UpdateTaskPatch) => void;
   bulkUpdateTasks: (taskIds: readonly string[], patch: UpdateTaskPatch, notice?: string) => number;
+  duplicateTasks: (
+    taskIds: readonly string[],
+    options?: {
+      projectOverride?: string;
+      workItemOverride?: string;
+      titleSuffix?: string;
+      notice?: string;
+    },
+  ) => number;
   deleteTask: (taskId: string) => void;
   toggleComplete: (taskId: string) => void;
   setTaskStatus: (taskId: string, status: TaskStatus) => void;
@@ -619,6 +629,31 @@ export const useTaskStore = create<TaskStoreState>((set, get) => ({
       toast: notice ? makeToast(notice, { tone: 'success', canUndo: true }) : null,
     });
     return updatedCount;
+  },
+
+  duplicateTasks: (taskIds, options = {}) => {
+    const idSet = new Set(taskIds);
+    if (idSet.size === 0) return 0;
+    const prevTasks = get().tasks;
+    const sourceTasks = prevTasks.filter((t) => idSet.has(t.id));
+    if (sourceTasks.length === 0) return 0;
+    const clones = cloneTasksWithChildren({
+      sourceTasks,
+      allTasks: prevTasks,
+      projectOverride: options.projectOverride,
+      workItemOverride: options.workItemOverride,
+      titleSuffix: options.titleSuffix,
+    });
+    if (clones.length === 0) return 0;
+    const nextTasks = normalizeQueueOrders([...prevTasks, ...clones]);
+    const lastSavedAt = persistAndStamp(nextTasks, get().filter);
+    set({
+      tasks: nextTasks,
+      lastSavedAt,
+      undoSnapshot: prevTasks,
+      toast: options.notice ? makeToast(options.notice, { tone: 'success', canUndo: true }) : null,
+    });
+    return clones.filter((c) => !c.parentId).length || clones.length;
   },
 
   deleteTask: (taskId) => {

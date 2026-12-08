@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { AppContextMenu } from '@/components/AppContextMenu';
 import { AuthModal } from '@/components/AuthModal';
 import { BulkActionBar } from '@/components/BulkActionBar';
 import { FilterBar, type FilterCounts } from '@/components/FilterBar';
@@ -29,6 +30,10 @@ import { useAppearanceStore } from '@/store/useAppearanceStore';
 import { useAuthStore } from '@/store/useAuthStore';
 import { useProjectStore } from '@/store/useProjectStore';
 import { useTaskStore } from '@/store/useTaskStore';
+import {
+  copyMultipleTasksMarkdownAction,
+  duplicateMultipleTasksAction,
+} from '@/utils/entityCopyActions';
 
 export function App() {
   const tasks = useTaskStore((state) => state.tasks);
@@ -555,6 +560,8 @@ export function App() {
           }
           onClearSelection={() => setMultiSelectedIds(new Set())}
           onBulkMove={handleBulkMove}
+          onBulkCopy={() => void copyMultipleTasksMarkdownAction([...multiSelectedIds])}
+          onBulkDuplicate={() => duplicateMultipleTasksAction([...multiSelectedIds])}
           onExit={() => {
             setSelectionMode(false);
             setMultiSelectedIds(new Set());
@@ -564,6 +571,7 @@ export function App() {
       )}
 
       <ToastBar toast={toast} onUndo={undoLastAction} onDismiss={dismissToast} />
+      <AppContextMenu />
       {shortcutsOpen && <ShortcutHelpModal onClose={() => setShortcutsOpen(false)} />}
       {syncModalOpen && <SyncHistoryModal onClose={() => setSyncModalOpen(false)} />}
       {authModalOpen && (

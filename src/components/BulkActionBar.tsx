@@ -1,4 +1,4 @@
-import { Check, FolderInput, Layers, Plus, X } from 'lucide-react';
+import { Check, Copy, CopyPlus, FolderInput, Layers, Plus, X } from 'lucide-react';
 import { type FormEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
@@ -19,6 +19,8 @@ interface BulkActionBarProps {
   onSelectAll: () => void;
   onClearSelection: () => void;
   onBulkMove: (patch: UpdateTaskPatch) => void;
+  onBulkCopy: () => void;
+  onBulkDuplicate: () => void;
   onExit: () => void;
 }
 
@@ -34,6 +36,8 @@ export function BulkActionBar({
   onSelectAll,
   onClearSelection,
   onBulkMove,
+  onBulkCopy,
+  onBulkDuplicate,
   onExit,
 }: BulkActionBarProps) {
   const { t } = useI18n();
@@ -222,6 +226,28 @@ export function BulkActionBar({
             {allSelected ? t.bulk.clearSelection : t.bulk.selectAll}
           </button>
         )}
+
+        <button
+          type="button"
+          disabled={selectedCount === 0}
+          onClick={onBulkCopy}
+          title={t.contextMenu.copySelectedMarkdown(selectedCount)}
+          className="inline-flex h-7 shrink-0 items-center gap-1 whitespace-nowrap rounded-[var(--radius-pill)] border border-line bg-surface px-2.5 text-[var(--text-micro)] font-medium text-ink-secondary transition-colors hover:border-line-strong hover:text-ink-primary disabled:opacity-35"
+        >
+          <Copy className="h-3.5 w-3.5 shrink-0" />
+          <span>{t.contextMenu.bulkCopyButton}</span>
+        </button>
+
+        <button
+          type="button"
+          disabled={selectedCount === 0}
+          onClick={onBulkDuplicate}
+          title={t.contextMenu.duplicateSelected(selectedCount)}
+          className="inline-flex h-7 shrink-0 items-center gap-1 whitespace-nowrap rounded-[var(--radius-pill)] border border-line bg-surface px-2.5 text-[var(--text-micro)] font-medium text-ink-secondary transition-colors hover:border-line-strong hover:text-ink-primary disabled:opacity-35"
+        >
+          <CopyPlus className="h-3.5 w-3.5 shrink-0" />
+          <span className="hidden sm:inline">{t.contextMenu.bulkDuplicateButton}</span>
+        </button>
 
         <button
           ref={moveBtnRef}

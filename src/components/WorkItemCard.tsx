@@ -19,6 +19,7 @@ export interface WorkItemCardProps {
   onQuickAddSubmit: (event: FormEvent) => void;
   onOpenSkills: () => void;
   onOpenManage: (event: MouseEvent<HTMLButtonElement>) => void;
+  onHeaderContextMenu?: (event: MouseEvent<HTMLElement>) => void;
   children: ReactNode;
 }
 
@@ -38,6 +39,7 @@ export function WorkItemCard({
   onQuickAddSubmit,
   onOpenSkills,
   onOpenManage,
+  onHeaderContextMenu,
   children,
 }: WorkItemCardProps) {
   const { t } = useI18n();
@@ -61,6 +63,7 @@ export function WorkItemCard({
         <button
           type="button"
           onClick={onToggleCollapse}
+          onContextMenu={onHeaderContextMenu}
           aria-expanded={!collapsed}
           className="flex min-w-0 flex-1 items-center gap-2 text-left"
         >

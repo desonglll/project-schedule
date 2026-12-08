@@ -11,6 +11,7 @@ import {
 import { getChildTasks, isTaskCompleted, type ScheduleTask } from '@/domain/task';
 import { useI18n } from '@/i18n/useI18n';
 import { useTaskStore } from '@/store/useTaskStore';
+import { openTaskContextMenu } from '@/utils/openEntityContextMenu';
 import { DeadlinePicker } from './DeadlinePicker';
 import { TaskStatusBadge } from './TaskStatusBadge';
 
@@ -160,6 +161,18 @@ export function SubtaskList({ parentTask, renderChildDetail }: SubtaskListProps)
             return (
               <li
                 key={child.id}
+                onContextMenu={(event) => {
+                  openTaskContextMenu(event, {
+                    task: child,
+                    isExpanded,
+                    onToggleExpand: () =>
+                      setExpandedChildId((prev) => (prev === child.id ? null : child.id)),
+                    onDelete: () => {
+                      if (expandedChildId === child.id) setExpandedChildId(null);
+                      deleteTask(child.id);
+                    },
+                  });
+                }}
                 className={`-mx-2 rounded-[var(--radius-control)] transition-colors ${
                   isExpanded
                     ? 'border border-line/90 bg-surface shadow-[var(--shadow-card)]'

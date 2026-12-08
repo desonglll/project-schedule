@@ -142,6 +142,7 @@ function BoardColumn({
             isExpanded={expandedTaskId === task.id}
             multiSelectMode={multiSelectMode}
             isMultiSelected={multiSelectedIds.has(task.id)}
+            multiSelectedIds={multiSelectedIds}
             onToggleExpand={() => onToggleExpand(task.id)}
             onToggleMultiSelect={onToggleMultiSelect}
             onSetStatus={onSetStatus}
