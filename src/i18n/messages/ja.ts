@@ -375,6 +375,7 @@ export const jaMessages: MessageCatalog = {
       deadline: '締切',
       status: 'ステータス',
       queueOrder: '優先順位',
+      parentId: '親タスク',
       project: 'プロジェクト',
       workItem: 'マイルストーン',
       details: '詳細',

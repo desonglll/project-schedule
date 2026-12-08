@@ -16,13 +16,15 @@ import {
   sortTasksForSchedule,
 } from '../domain/scheduleSort.ts';
 import {
+  type ActiveTaskStatus,
   appendTaskNote,
   applyTaskPatch,
   type CreateTaskInput,
   createScheduleTask,
-  createSubtask,
+  getChildTasks,
   isTaskCompleted,
   isTaskQueued,
+  migrateLegacySubtasks,
   type ScheduleTask,
   type TaskFilter,
   type TaskStatus,
@@ -48,9 +50,37 @@ export interface ListTasksOptions {
   filter?: TaskFilter;
   status?: TaskStatus;
   queued?: boolean;
+  parentId?: string;
   project?: string;
   workItem?: string;
   q?: string;
+}
+
+export interface CreateSubtaskDraftInput {
+  title: string;
+  deadline?: string;
+  status?: ActiveTaskStatus;
+  details?: string;
+}
+
+export interface CreateTaskServiceInput extends CreateTaskInput {
+  childTasks?: CreateSubtaskDraftInput[];
+}
+
+export interface SubtaskMutationInput {
+  op: 'add' | 'done' | 'undone' | 'toggle' | 'rm';
+  title?: string;
+  details?: string;
+  deadline?: string;
+  status?: ActiveTaskStatus;
+  target?: string;
+  ifUnmodifiedSince?: string;
+}
+
+export interface SubtaskMutationResult {
+  task: ScheduleTask;
+  subtask?: ScheduleTask;
+  subtasks: ScheduleTask[];
 }
 
 export interface ScheduleStats {
@@ -64,13 +94,6 @@ export interface ScheduleStats {
   queued: number;
   overdue: number;
   dueToday: number;
-}
-
-export interface SubtaskMutationInput {
-  op: 'add' | 'done' | 'undone' | 'toggle' | 'rm';
-  title?: string;
-  target?: string;
-  ifUnmodifiedSince?: string;
 }
 
 function assertUnmodifiedSince(task: ScheduleTask, expectedUpdatedAt?: string): void {
@@ -147,7 +170,19 @@ export class ScheduleService {
         ? workItemFilter.toLowerCase()
         : undefined;
 
+    const parentFilter = options.parentId?.trim();
+    let resolvedParentId: string | undefined;
+    if (parentFilter && parentFilter !== '__none__') {
+      resolvedParentId = resolveTaskOrThrow(tasks, parentFilter).id;
+    }
+
     return sorted.filter((task) => {
+      if (parentFilter === '__none__' && task.parentId) {
+        return false;
+      }
+      if (resolvedParentId && task.parentId !== resolvedParentId) {
+        return false;
+      }
       if (options.status && task.status !== options.status) {
         return false;
       }
@@ -196,11 +231,50 @@ export class ScheduleService {
     return resolveTaskOrThrow(tasks, idOrPrefix);
   }
 
-  async createTask(input: CreateTaskInput): Promise<ScheduleTask> {
-    const tasks = await this.store.readTasks();
+  private appendTaskAndChildren(
+    existingTasks: readonly ScheduleTask[],
+    input: CreateTaskServiceInput,
+    now: Date,
+  ): { tasks: ScheduleTask[]; parent: ScheduleTask; children: ScheduleTask[] } {
+    let tasks = [...existingTasks];
+    let resolvedParent: ScheduleTask | undefined;
+    if (input.parentId?.trim()) {
+      resolvedParent = resolveTaskOrThrow(tasks, input.parentId);
+      if (resolvedParent.parentId) {
+        throw new ServiceError(
+          'VALIDATION_ERROR',
+          'Subtasks cannot be nested more than 1 level deep',
+          400,
+        );
+      }
+    }
+
+    const legacySubs = input.subtasks ?? [];
+    const richChildren = input.childTasks ?? [];
+    if (resolvedParent && (legacySubs.length > 0 || richChildren.length > 0)) {
+      throw new ServiceError(
+        'VALIDATION_ERROR',
+        'Subtasks cannot contain nested subtasks (max 1 level)',
+        400,
+      );
+    }
+
     let created: ScheduleTask;
     try {
-      created = createScheduleTask(input);
+      created = createScheduleTask(
+        {
+          title: input.title,
+          deadline: input.deadline ?? resolvedParent?.deadline,
+          status: input.status,
+          jumpToFront: resolvedParent ? false : input.jumpToFront,
+          parentId: resolvedParent?.id,
+          project: input.project ?? resolvedParent?.project,
+          workItem: input.workItem ?? resolvedParent?.workItem,
+          details: input.details,
+          attachments: input.attachments,
+        },
+        now,
+      );
     } catch (error) {
       throw new ServiceError(
         'VALIDATION_ERROR',
@@ -208,31 +282,76 @@ export class ScheduleService {
         400,
       );
     }
-    const nextTasks = addTaskWithQueueHandling(tasks, created);
-    const saved = await this.store.writeTasks(nextTasks);
-    return resolveTaskOrThrow(saved, created.id);
+
+    tasks = addTaskWithQueueHandling(tasks, created);
+    const createdChildren: ScheduleTask[] = [];
+
+    const childDrafts: CreateSubtaskDraftInput[] =
+      richChildren.length > 0
+        ? richChildren
+        : legacySubs.map((sub) => ({
+            title: sub.title,
+            status: sub.completed ? undefined : 'todo',
+          }));
+
+    for (let i = 0; i < childDrafts.length; i += 1) {
+      const draft = childDrafts[i];
+      if (!draft?.title.trim()) continue;
+      // Offset createdAt by 1ms per child to preserve declaration order deterministically
+      const childNow = new Date(now.getTime() + i + 1);
+      let childTask: ScheduleTask;
+      try {
+        childTask = createScheduleTask(
+          {
+            title: draft.title,
+            deadline: draft.deadline ?? created.deadline,
+            status: draft.status ?? 'todo',
+            parentId: created.id,
+            project: created.project,
+            workItem: created.workItem,
+            details: draft.details,
+          },
+          childNow,
+        );
+      } catch (error) {
+        throw new ServiceError(
+          'VALIDATION_ERROR',
+          error instanceof Error ? error.message : 'Invalid subtask parameters',
+          400,
+        );
+      }
+      const legacyMatch = richChildren.length === 0 ? legacySubs[i] : undefined;
+      if (legacyMatch?.completed) {
+        childTask = transitionTaskStatus(childTask, 'done', childNow.toISOString());
+      }
+      tasks.push(childTask);
+      createdChildren.push(childTask);
+    }
+
+    return { tasks, parent: created, children: createdChildren };
   }
 
-  async createBatchTasks(inputs: readonly CreateTaskInput[]): Promise<ScheduleTask[]> {
+  async createTask(input: CreateTaskServiceInput): Promise<ScheduleTask> {
+    const tasks = await this.store.readTasks();
+    const { tasks: nextTasks, parent } = this.appendTaskAndChildren(tasks, input, new Date());
+    const saved = await this.store.writeTasks(nextTasks);
+    return resolveTaskOrThrow(saved, parent.id);
+  }
+
+  async createBatchTasks(inputs: readonly CreateTaskServiceInput[]): Promise<ScheduleTask[]> {
     if (inputs.length === 0) {
       return [];
     }
     let tasks = await this.store.readTasks();
     const createdIds: string[] = [];
-    const now = new Date();
-    for (const input of inputs) {
-      let created: ScheduleTask;
-      try {
-        created = createScheduleTask(input, now);
-      } catch (error) {
-        throw new ServiceError(
-          'VALIDATION_ERROR',
-          error instanceof Error ? error.message : 'Invalid task parameters',
-          400,
-        );
-      }
-      tasks = addTaskWithQueueHandling(tasks, created);
-      createdIds.push(created.id);
+    const baseMs = Date.now();
+    for (let i = 0; i < inputs.length; i += 1) {
+      const input = inputs[i];
+      if (!input) continue;
+      const stepNow = new Date(baseMs + i * 100);
+      const res = this.appendTaskAndChildren(tasks, input, stepNow);
+      tasks = res.tasks;
+      createdIds.push(res.parent.id, ...res.children.map((c) => c.id));
     }
     const saved = await this.store.writeTasks(tasks);
     const idSet = new Set(createdIds);
@@ -240,17 +359,29 @@ export class ScheduleService {
   }
 
   async getNextTask(
-    options: { project?: string; workItem?: string; includeInProgress?: boolean } = {},
+    options: {
+      project?: string;
+      workItem?: string;
+      parentId?: string;
+      includeInProgress?: boolean;
+    } = {},
   ): Promise<{
     task: ScheduleTask | null;
     counts: { todo: number; inProgress: number; blocked: number; inReview: number };
   }> {
+    const allTasks = await this.store.readTasks();
+    let resolvedParentId: string | undefined;
+    if (options.parentId?.trim()) {
+      resolvedParentId = resolveTaskOrThrow(allTasks, options.parentId).id;
+    }
     const scoped = await this.listTasks({
       project: options.project,
       workItem: options.workItem,
+      parentId: resolvedParentId,
     });
     const next = pickNextActionableTask(scoped, {
       includeInProgress: options.includeInProgress ?? true,
+      parentId: resolvedParentId,
     });
     let todo = 0;
     let inProgress = 0;
@@ -271,6 +402,7 @@ export class ScheduleService {
       title?: string;
       deadline?: string;
       status?: TaskStatus;
+      parentId?: string | null;
       project?: string | null;
       workItem?: string | null;
       details?: string;
@@ -286,6 +418,37 @@ export class ScheduleService {
     const now = new Date();
     const nowIso = now.toISOString();
 
+    let nextParentIdPatch = patch.parentId;
+    let inheritedProject = patch.project;
+    let inheritedWorkItem = patch.workItem;
+    if (typeof patch.parentId === 'string' && patch.parentId.trim()) {
+      const parent = resolveTaskOrThrow(tasks, patch.parentId);
+      if (parent.id === target.id) {
+        throw new ServiceError('VALIDATION_ERROR', 'A task cannot be its own parent', 400);
+      }
+      if (parent.parentId) {
+        throw new ServiceError(
+          'VALIDATION_ERROR',
+          'Subtasks cannot be nested more than 1 level deep',
+          400,
+        );
+      }
+      if (tasks.some((t) => t.parentId === target.id)) {
+        throw new ServiceError(
+          'VALIDATION_ERROR',
+          'Cannot nest a parent task that already has subtasks',
+          400,
+        );
+      }
+      nextParentIdPatch = parent.id;
+      if (inheritedProject === undefined && parent.project !== undefined) {
+        inheritedProject = parent.project;
+      }
+      if (inheritedWorkItem === undefined && parent.workItem !== undefined) {
+        inheritedWorkItem = parent.workItem;
+      }
+    }
+
     let updatedTarget: ScheduleTask;
     try {
       updatedTarget = applyTaskPatch(
@@ -293,8 +456,9 @@ export class ScheduleService {
         {
           title: patch.title,
           deadline: patch.deadline,
-          project: patch.project,
-          workItem: patch.workItem,
+          parentId: nextParentIdPatch,
+          project: inheritedProject,
+          workItem: inheritedWorkItem,
           details: patch.details,
           subtasks: patch.subtasks,
           attachments: patch.attachments,
@@ -315,9 +479,28 @@ export class ScheduleService {
       );
     }
 
-    const nextTasks = normalizeQueueOrders(
-      tasks.map((task) => (task.id === target.id ? updatedTarget : task)),
-    );
+    const scopeChanged =
+      !updatedTarget.parentId &&
+      (updatedTarget.project !== target.project || updatedTarget.workItem !== target.workItem);
+
+    const mapped = tasks.map((task) => {
+      if (task.id === target.id) {
+        return updatedTarget;
+      }
+      if (scopeChanged && task.parentId === target.id) {
+        return applyTaskPatch(
+          task,
+          {
+            project: updatedTarget.project ?? null,
+            workItem: updatedTarget.workItem ?? null,
+          },
+          now,
+        );
+      }
+      return task;
+    });
+
+    const nextTasks = normalizeQueueOrders(migrateLegacySubtasks(mapped).tasks);
     const saved = await this.store.writeTasks(nextTasks);
     return resolveTaskOrThrow(saved, target.id);
   }
@@ -345,54 +528,101 @@ export class ScheduleService {
     });
   }
 
-  async mutateSubtask(idOrPrefix: string, input: SubtaskMutationInput): Promise<ScheduleTask> {
+  async mutateSubtask(
+    idOrPrefix: string,
+    input: SubtaskMutationInput,
+  ): Promise<SubtaskMutationResult> {
     const tasks = await this.store.readTasks();
-    const target = resolveTaskOrThrow(tasks, idOrPrefix);
-    assertUnmodifiedSince(target, input.ifUnmodifiedSince);
+    const parent = resolveTaskOrThrow(tasks, idOrPrefix);
+    assertUnmodifiedSince(parent, input.ifUnmodifiedSince);
 
-    const current = [...(target.subtasks ?? [])];
+    if (parent.parentId) {
+      throw new ServiceError(
+        'VALIDATION_ERROR',
+        'Subtasks cannot contain nested subtasks (max 1 level)',
+        400,
+      );
+    }
+
+    const currentChildren = getChildTasks(tasks, parent.id);
     const now = new Date();
     const nowIso = now.toISOString();
+    let nextTasks = [...tasks];
+    let mutatedChildId: string | undefined;
 
     if (input.op === 'add') {
       const title = input.title?.trim();
       if (!title) {
         throw new ServiceError('VALIDATION_ERROR', 'Subtask title cannot be empty', 400);
       }
-      current.push(createSubtask(title, nowIso));
+      let createdChild: ScheduleTask;
+      try {
+        createdChild = createScheduleTask(
+          {
+            title,
+            deadline: input.deadline ?? parent.deadline,
+            status: input.status ?? 'todo',
+            parentId: parent.id,
+            project: parent.project,
+            workItem: parent.workItem,
+            details: input.details,
+          },
+          now,
+        );
+      } catch (error) {
+        throw new ServiceError(
+          'VALIDATION_ERROR',
+          error instanceof Error ? error.message : 'Invalid subtask parameters',
+          400,
+        );
+      }
+      nextTasks.push(createdChild);
+      mutatedChildId = createdChild.id;
     } else {
       const key = input.target?.trim();
       if (!key) {
         throw new ServiceError('MISSING_ARGUMENT', 'Missing subtask index or ID', 400);
       }
-      let idx = -1;
+      let targetChild: ScheduleTask | undefined;
       if (/^\d+$/.test(key)) {
         const oneBased = Number(key);
-        if (oneBased >= 1 && oneBased <= current.length) {
-          idx = oneBased - 1;
+        if (oneBased >= 1 && oneBased <= currentChildren.length) {
+          targetChild = currentChildren[oneBased - 1];
         }
       } else {
-        idx = current.findIndex((s) => s.id === key || s.id.startsWith(key));
+        targetChild = currentChildren.find((c) => c.id === key || c.id.startsWith(key));
       }
-      if (idx < 0 || !current[idx]) {
+      if (!targetChild) {
         throw new ServiceError('SUBTASK_NOT_FOUND', `Subtask not found: ${key}`, 404);
       }
       if (input.op === 'rm') {
-        current.splice(idx, 1);
+        nextTasks = nextTasks.filter((t) => t.id !== targetChild.id);
       } else {
-        const prev = current[idx];
-        const nextCompleted =
-          input.op === 'done' ? true : input.op === 'undone' ? false : !prev.completed;
-        current[idx] = { ...prev, completed: nextCompleted };
+        const updatedChild =
+          input.op === 'done'
+            ? transitionTaskStatus(targetChild, 'done', nowIso)
+            : input.op === 'undone'
+              ? transitionTaskStatus(targetChild, 'todo', nowIso)
+              : toggleTaskCompletion(targetChild, nowIso);
+        nextTasks = nextTasks.map((t) => (t.id === targetChild.id ? updatedChild : t));
+        mutatedChildId = updatedChild.id;
       }
     }
 
-    const updatedTarget = applyTaskPatch(target, { subtasks: current }, now);
-    const nextTasks = normalizeQueueOrders(
-      tasks.map((task) => (task.id === target.id ? updatedTarget : task)),
-    );
-    const saved = await this.store.writeTasks(nextTasks);
-    return resolveTaskOrThrow(saved, target.id);
+    // Touch parent updatedAt so optimistic concurrency & change feeds detect subtask updates
+    nextTasks = nextTasks.map((t) => (t.id === parent.id ? { ...t, updatedAt: nowIso } : t));
+    const saved = await this.store.writeTasks(normalizeQueueOrders(nextTasks));
+    const savedParent = resolveTaskOrThrow(saved, parent.id);
+    const savedChildren = getChildTasks(saved, parent.id);
+    const savedSubtask = mutatedChildId
+      ? savedChildren.find((c) => c.id === mutatedChildId)
+      : undefined;
+
+    return {
+      task: savedParent,
+      ...(savedSubtask ? { subtask: savedSubtask } : {}),
+      subtasks: savedChildren,
+    };
   }
 
   async toggleTask(idOrPrefix: string): Promise<ScheduleTask> {
@@ -440,21 +670,30 @@ export class ScheduleService {
   async deleteTask(idOrPrefix: string): Promise<ScheduleTask> {
     const tasks = await this.store.readTasks();
     const target = resolveTaskOrThrow(tasks, idOrPrefix);
-    const nextTasks = normalizeQueueOrders(tasks.filter((task) => task.id !== target.id));
+    const nextTasks = normalizeQueueOrders(
+      tasks.filter((task) => task.id !== target.id && task.parentId !== target.id),
+    );
     await this.store.writeTasks(nextTasks);
     return target;
   }
 
   async clearCompleted(): Promise<{ removedCount: number; tasks: ScheduleTask[] }> {
     const tasks = await this.store.readTasks();
-    const remaining = tasks.filter((task) => !isTaskCompleted(task));
+    const completedTopLevelIds = new Set(
+      tasks.filter((task) => !task.parentId && isTaskCompleted(task)).map((t) => t.id),
+    );
+    const remaining = tasks.filter(
+      (task) =>
+        !completedTopLevelIds.has(task.id) &&
+        !(task.parentId && completedTopLevelIds.has(task.parentId)),
+    );
     const removedCount = tasks.length - remaining.length;
     const saved = await this.store.writeTasks(remaining);
     return { removedCount, tasks: sortTasksForSchedule(saved) };
   }
 
   async replaceAllTasks(tasks: readonly ScheduleTask[]): Promise<ScheduleTask[]> {
-    const saved = await this.store.writeTasks(tasks);
+    const saved = await this.store.writeTasks(migrateLegacySubtasks(tasks).tasks);
     return sortTasksForSchedule(saved);
   }
 

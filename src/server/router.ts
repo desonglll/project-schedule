@@ -4,7 +4,6 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import path from 'node:path';
 import {
   type ActiveTaskStatus,
-  type CreateTaskInput,
   createSubtask,
   type ScheduleTask,
   type TaskAttachment,
@@ -24,7 +23,12 @@ import { authenticateRequest, handleAuthRoute } from './authRoutes.ts';
 import { ScheduleEventHub } from './eventHub.ts';
 import { FileTaskStore, getDefaultDataDir, inspectDataFileLocation } from './fileStore.ts';
 import { buildOpenApiSpec, renderApiDocsHtml } from './openapi.ts';
-import { ScheduleService, ServiceError } from './service.ts';
+import {
+  type CreateSubtaskDraftInput,
+  type CreateTaskServiceInput,
+  ScheduleService,
+  ServiceError,
+} from './service.ts';
 import { SqliteScheduleStore } from './sqliteStore.ts';
 
 function expectRecord(input: unknown): Record<string, unknown> {
@@ -56,7 +60,64 @@ function parseFlexibleSubtasks(input: unknown): TaskSubtask[] {
   return res.data;
 }
 
-function parseCreateTaskBody(input: unknown): CreateTaskInput {
+function parseChildTaskDrafts(input: unknown): {
+  childTasks?: CreateSubtaskDraftInput[];
+  legacySubtasks?: TaskSubtask[];
+} {
+  if (!Array.isArray(input)) {
+    throw new ServiceError('VALIDATION_ERROR', 'subtasks must be an array', 400);
+  }
+  if (input.length === 0) {
+    return {};
+  }
+  if (input.every((item) => typeof item === 'string')) {
+    const drafts = input
+      .map((s) => s.trim())
+      .filter((s) => s.length > 0)
+      .map((title) => ({ title }));
+    return { childTasks: drafts };
+  }
+  const legacyRes = parseTaskSubtasks(input);
+  if (legacyRes.ok) {
+    return { legacySubtasks: legacyRes.data };
+  }
+  const drafts: CreateSubtaskDraftInput[] = [];
+  for (const raw of input) {
+    if (!isRecordObj(raw) || typeof raw.title !== 'string' || !raw.title.trim()) {
+      throw new ServiceError(
+        'VALIDATION_ERROR',
+        'Each subtask must be a string or an object with a non-empty title',
+        400,
+      );
+    }
+    if (raw.status !== undefined && !isActiveTaskStatus(raw.status)) {
+      throw new ServiceError(
+        'VALIDATION_ERROR',
+        'subtask status must be todo, in_progress, blocked, or in_review',
+        400,
+      );
+    }
+    if (raw.deadline !== undefined && (typeof raw.deadline !== 'string' || !raw.deadline.trim())) {
+      throw new ServiceError(
+        'VALIDATION_ERROR',
+        'subtask deadline must be a non-empty string',
+        400,
+      );
+    }
+    if (raw.details !== undefined && typeof raw.details !== 'string') {
+      throw new ServiceError('VALIDATION_ERROR', 'subtask details must be a string', 400);
+    }
+    drafts.push({
+      title: raw.title.trim(),
+      deadline: typeof raw.deadline === 'string' ? raw.deadline : undefined,
+      status: raw.status as ActiveTaskStatus | undefined,
+      details: typeof raw.details === 'string' ? raw.details : undefined,
+    });
+  }
+  return { childTasks: drafts };
+}
+
+function parseCreateTaskBody(input: unknown): CreateTaskServiceInput {
   const obj = expectRecord(input);
   if (typeof obj.title !== 'string' || !obj.title.trim()) {
     throw new ServiceError('VALIDATION_ERROR', '标题不能为空', 400);
@@ -74,6 +135,9 @@ function parseCreateTaskBody(input: unknown): CreateTaskInput {
   if (obj.jumpToFront !== undefined && typeof obj.jumpToFront !== 'boolean') {
     throw new ServiceError('VALIDATION_ERROR', 'jumpToFront 必须是布尔值', 400);
   }
+  if (obj.parentId !== undefined && obj.parentId !== null && typeof obj.parentId !== 'string') {
+    throw new ServiceError('VALIDATION_ERROR', 'parentId must be a string', 400);
+  }
   if (obj.project !== undefined && obj.project !== null && typeof obj.project !== 'string') {
     throw new ServiceError('VALIDATION_ERROR', 'project must be a string', 400);
   }
@@ -85,8 +149,11 @@ function parseCreateTaskBody(input: unknown): CreateTaskInput {
     throw new ServiceError('VALIDATION_ERROR', 'details 必须是字符串', 400);
   }
   let subtasks: TaskSubtask[] | undefined;
+  let childTasks: CreateSubtaskDraftInput[] | undefined;
   if (obj.subtasks !== undefined) {
-    subtasks = parseFlexibleSubtasks(obj.subtasks);
+    const parsedSubs = parseChildTaskDrafts(obj.subtasks);
+    subtasks = parsedSubs.legacySubtasks;
+    childTasks = parsedSubs.childTasks;
   }
   let attachments: TaskAttachment[] | undefined;
   if (obj.attachments !== undefined) {
@@ -101,15 +168,17 @@ function parseCreateTaskBody(input: unknown): CreateTaskInput {
     deadline: obj.deadline,
     status: obj.status as ActiveTaskStatus | undefined,
     jumpToFront: obj.jumpToFront,
+    parentId: typeof obj.parentId === 'string' ? obj.parentId : undefined,
     project: typeof obj.project === 'string' ? obj.project : undefined,
     workItem: typeof rawWorkItem === 'string' ? rawWorkItem : undefined,
     details: obj.details,
     subtasks,
+    childTasks,
     attachments,
   };
 }
 
-function parseBatchCreateBody(input: unknown): CreateTaskInput[] {
+function parseBatchCreateBody(input: unknown): CreateTaskServiceInput[] {
   const list = Array.isArray(input)
     ? input
     : isRecordObj(input) && Array.isArray(input.tasks)
@@ -135,6 +204,7 @@ function parseUpdateTaskBody(
   title?: string;
   deadline?: string;
   status?: TaskStatus;
+  parentId?: string | null;
   project?: string | null;
   workItem?: string | null;
   details?: string;
@@ -156,6 +226,9 @@ function parseUpdateTaskBody(
       'status must be todo, in_progress, blocked, in_review, or done',
       400,
     );
+  }
+  if (obj.parentId !== undefined && obj.parentId !== null && typeof obj.parentId !== 'string') {
+    throw new ServiceError('VALIDATION_ERROR', 'parentId must be a string or null', 400);
   }
   if (obj.project !== undefined && obj.project !== null && typeof obj.project !== 'string') {
     throw new ServiceError('VALIDATION_ERROR', 'project must be a string or null', 400);
@@ -195,6 +268,7 @@ function parseUpdateTaskBody(
     obj.title === undefined &&
     obj.deadline === undefined &&
     obj.status === undefined &&
+    obj.parentId === undefined &&
     obj.project === undefined &&
     rawWorkItem === undefined &&
     obj.details === undefined &&
@@ -204,7 +278,7 @@ function parseUpdateTaskBody(
   ) {
     throw new ServiceError(
       'VALIDATION_ERROR',
-      'At least one field to update is required (title / deadline / status / project / milestone / details / note / subtasks / attachments)',
+      'At least one field to update is required (title / deadline / status / parentId / project / milestone / details / note / subtasks / attachments)',
       400,
     );
   }
@@ -212,6 +286,7 @@ function parseUpdateTaskBody(
     title: obj.title as string | undefined,
     deadline: obj.deadline as string | undefined,
     status: obj.status as TaskStatus | undefined,
+    parentId: obj.parentId as string | null | undefined,
     project: obj.project as string | null | undefined,
     workItem: rawWorkItem as string | null | undefined,
     details: obj.details as string | undefined,
@@ -283,6 +358,9 @@ function parseSubtaskMutationBody(
 ): {
   op: 'add' | 'done' | 'undone' | 'toggle' | 'rm';
   title?: string;
+  details?: string;
+  deadline?: string;
+  status?: ActiveTaskStatus;
   target?: string;
   ifUnmodifiedSince?: string;
 } {
@@ -291,6 +369,13 @@ function parseSubtaskMutationBody(
   if (op !== 'add' && op !== 'done' && op !== 'undone' && op !== 'toggle' && op !== 'rm') {
     throw new ServiceError('VALIDATION_ERROR', 'op must be add, done, undone, toggle, or rm', 400);
   }
+  if (obj.status !== undefined && !isActiveTaskStatus(obj.status)) {
+    throw new ServiceError(
+      'VALIDATION_ERROR',
+      'status must be todo, in_progress, blocked, or in_review',
+      400,
+    );
+  }
   const ifUnmodifiedSince =
     typeof obj.ifUnmodifiedSince === 'string' && obj.ifUnmodifiedSince.trim()
       ? obj.ifUnmodifiedSince.trim()
@@ -298,6 +383,9 @@ function parseSubtaskMutationBody(
   return {
     op,
     title: typeof obj.title === 'string' ? obj.title : undefined,
+    details: typeof obj.details === 'string' ? obj.details : undefined,
+    deadline: typeof obj.deadline === 'string' ? obj.deadline : undefined,
+    status: obj.status as ActiveTaskStatus | undefined,
     target:
       typeof obj.target === 'string'
         ? obj.target
@@ -854,6 +942,8 @@ export function createScheduleServer(
           const queued =
             queuedParam === 'true' ? true : queuedParam === 'false' ? false : undefined;
           const q = url.searchParams.get('q') ?? undefined;
+          const parentId =
+            url.searchParams.get('parentId') ?? url.searchParams.get('parent') ?? undefined;
           const project = url.searchParams.get('project') ?? undefined;
           const workItem =
             url.searchParams.get('milestone') ?? url.searchParams.get('workItem') ?? undefined;
@@ -861,6 +951,7 @@ export function createScheduleServer(
             filter: filter ?? undefined,
             status: status ?? undefined,
             queued,
+            parentId,
             project,
             workItem,
             q,
@@ -883,9 +974,16 @@ export function createScheduleServer(
         const project = url.searchParams.get('project') ?? undefined;
         const workItem =
           url.searchParams.get('milestone') ?? url.searchParams.get('workItem') ?? undefined;
+        const parentId =
+          url.searchParams.get('parentId') ?? url.searchParams.get('parent') ?? undefined;
         const includeInProgressParam = url.searchParams.get('includeInProgress');
         const includeInProgress = includeInProgressParam !== 'false';
-        const result = await reqService.getNextTask({ project, workItem, includeInProgress });
+        const result = await reqService.getNextTask({
+          project,
+          workItem,
+          parentId,
+          includeInProgress,
+        });
         const latestSeq = reqUserStore ? reqUserStore.getLatestRevisionSeq() : null;
         reply(200, {
           task: result.task,
@@ -977,9 +1075,9 @@ export function createScheduleServer(
 
         if (method === 'POST' && action === 'subtasks') {
           const body = parseSubtaskMutationBody(await readJsonBody(req), headerIfUnmodified);
-          const task = await reqService.mutateSubtask(taskId, body);
+          const result = await reqService.mutateSubtask(taskId, body);
           emitChange();
-          reply(200, { task });
+          reply(200, result);
           return;
         }
 

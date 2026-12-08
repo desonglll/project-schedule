@@ -1,5 +1,10 @@
 import { normalizeQueueOrders } from '@/domain/scheduleSort';
-import { createStarterTasks, type ScheduleTask, type TaskFilter } from '@/domain/task';
+import {
+  createStarterTasks,
+  migrateLegacySubtasks,
+  type ScheduleTask,
+  type TaskFilter,
+} from '@/domain/task';
 import { isTaskFilter, parseScheduleTask, parseScheduleTaskArray } from '@/domain/validators';
 
 export const STORAGE_KEY = 'project-schedule:state:v1';
@@ -92,7 +97,7 @@ export function loadScheduleState(
       if (tasksRes.ok) {
         return {
           version: STORAGE_SCHEMA_VERSION,
-          tasks: normalizeQueueOrders(tasksRes.data),
+          tasks: normalizeQueueOrders(migrateLegacySubtasks(tasksRes.data).tasks),
           filter: isTaskFilter(obj.filter) ? obj.filter : 'all',
           dirtySinceApiSync:
             typeof obj.dirtySinceApiSync === 'boolean' ? obj.dirtySinceApiSync : false,
@@ -167,14 +172,14 @@ export function parseImportedTasks(rawJson: string): ScheduleTask[] {
   const parsed: unknown = JSON.parse(rawJson);
   const directArrayResult = parseScheduleTaskArray(parsed);
   if (directArrayResult.ok) {
-    return normalizeQueueOrders(directArrayResult.data);
+    return normalizeQueueOrders(migrateLegacySubtasks(directArrayResult.data).tasks);
   }
   if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
     const obj = parsed as { version?: unknown; tasks?: unknown };
     if (obj.version === undefined || obj.version === STORAGE_SCHEMA_VERSION) {
       const containerTasks = parseScheduleTaskArray(obj.tasks);
       if (containerTasks.ok) {
-        return normalizeQueueOrders(containerTasks.data);
+        return normalizeQueueOrders(migrateLegacySubtasks(containerTasks.data).tasks);
       }
     }
   }

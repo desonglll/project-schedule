@@ -151,6 +151,18 @@ handle_remote_ai_command :: (
         if op == "add" {
             append(*body_sb, ",\"title\":");
             json_append_escaped_string(*body_sb, arg);
+            if opts.has_details && trim(opts.details).count > 0 {
+                append(*body_sb, ",\"details\":");
+                json_append_escaped_string(*body_sb, trim(opts.details));
+            }
+            if opts.has_deadline && trim(opts.deadline).count > 0 {
+                append(*body_sb, ",\"deadline\":");
+                json_append_escaped_string(*body_sb, trim(opts.deadline));
+            }
+            if opts.status.count > 0 {
+                append(*body_sb, ",\"status\":");
+                json_append_escaped_string(*body_sb, opts.status);
+            }
         } else {
             append(*body_sb, ",\"target\":");
             json_append_escaped_string(*body_sb, arg);
@@ -301,7 +313,12 @@ handle_local_ai_command :: (
             else if it.status == .BLOCKED blk_cnt += 1;
             else if it.status == .IN_REVIEW rev_cnt += 1;
         }
-        idx := pick_next_actionable_index(scoped, !opts.todo_only);
+        parent_filter := "";
+        if opts.has_parent && trim(opts.parent).count > 0 {
+            pidx := resolve_or_exit(tasks, trim(opts.parent), opts.json);
+            parent_filter = tasks[pidx].id;
+        }
+        idx := pick_next_actionable_index(scoped, !opts.todo_only, parent_filter);
         if opts.json {
             sb: String_Builder;
             append(*sb, "{\n  \"task\": ");
@@ -387,34 +404,106 @@ handle_local_ai_command :: (
         tasks := read_tasks_from_file(loc.data_file, now_ms, tz_offset_min, loc.source, opts.json);
         idx := resolve_or_exit(tasks, opts.positionals[2], opts.json);
         assert_task_unmodified_or_exit(tasks[idx], opts.if_unmodified_since, opts.json);
-        target := *tasks[idx];
-        target_id := target.id;
+        if tasks[idx].has_parent_id {
+            emit_error_and_exit("VALIDATION_ERROR", "Subtasks cannot contain nested subtasks (max 1 level)", opts.json);
+        }
+        target_id := tasks[idx].id;
+        parent_dl := tasks[idx].deadline;
+        parent_has_p := tasks[idx].has_project;
+        parent_p := tasks[idx].project;
+        parent_has_wi := tasks[idx].has_work_item;
+        parent_wi := tasks[idx].work_item;
 
+        mutated_child_id := "";
         if op == "add" {
             if arg.count == 0 emit_error_and_exit("VALIDATION_ERROR", "Subtask title cannot be empty", opts.json);
-            sub_id := sprint("sub-%", slice(generate_task_id(), 0, 12));
-            array_add(*target.subtasks, Task_Subtask.{ id = sub_id, title = arg, completed = false, created_at = now_iso });
+            child_dl := parent_dl;
+            if opts.has_deadline && trim(opts.deadline).count > 0 {
+                dl_ok: bool;
+                child_dl, dl_ok = normalize_deadline_input(opts.deadline, now_ms, tz_offset_min);
+                if !dl_ok emit_error_and_exit("VALIDATION_ERROR", "Invalid deadline format", opts.json);
+            }
+            child_st := Task_Status.TODO;
+            if opts.status.count > 0 {
+                st, ok := parse_task_status(opts.status);
+                if !ok || st == .DONE emit_error_and_exit("VALIDATION_ERROR", "status must be todo, in_progress, blocked, or in_review", opts.json);
+                child_st = st;
+            }
+            child_id := generate_task_id();
+            child_task := Schedule_Task.{
+                id = child_id,
+                title = arg,
+                deadline = child_dl,
+                status = child_st,
+                previous_active_status = child_st,
+                has_queue_order = false,
+                queue_order = 0,
+                has_parent_id = true,
+                parent_id = target_id,
+                has_project = parent_has_p,
+                project = parent_p,
+                has_work_item = parent_has_wi,
+                work_item = parent_wi,
+                has_details = opts.has_details && trim(opts.details).count > 0,
+                details = trim(opts.details),
+                created_at = now_iso,
+                updated_at = now_iso,
+            };
+            array_add(*tasks, child_task);
+            mutated_child_id = child_id;
         } else {
-            sub_idx: s64 = -1;
+            child_indices: [..] s64;
+            for tasks {
+                if it.has_parent_id && it.parent_id == target_id array_add(*child_indices, it_index);
+            }
+            chosen_idx: s64 = -1;
             n, is_num := string_to_int(arg);
-            if is_num && n >= 1 && n <= target.subtasks.count {
-                sub_idx = n - 1;
+            if is_num && n >= 1 && n <= child_indices.count {
+                chosen_idx = child_indices[n - 1];
             } else {
-                for target.subtasks {
-                    if it.id == arg || begins_with(it.id, arg) { sub_idx = it_index; break; }
+                for ci: child_indices {
+                    if tasks[ci].id == arg || begins_with(tasks[ci].id, arg) { chosen_idx = ci; break; }
                 }
             }
-            if sub_idx < 0 emit_error_and_exit("SUBTASK_NOT_FOUND", sprint("Subtask not found: %", arg), opts.json);
-            if op == "rm" array_ordered_remove_by_index(*target.subtasks, sub_idx);
-            else if op == "done" target.subtasks[sub_idx].completed = true;
-            else if op == "undone" target.subtasks[sub_idx].completed = false;
-            else target.subtasks[sub_idx].completed = !target.subtasks[sub_idx].completed;
+            if chosen_idx < 0 emit_error_and_exit("SUBTASK_NOT_FOUND", sprint("Subtask not found: %", arg), opts.json);
+            if op == "rm" {
+                array_ordered_remove_by_index(*tasks, chosen_idx);
+            } else {
+                mutated_child_id = tasks[chosen_idx].id;
+                if op == "done" transition_task_status(*tasks[chosen_idx], .DONE, now_iso);
+                else if op == "undone" transition_task_status(*tasks[chosen_idx], .TODO, now_iso);
+                else toggle_task_completion(*tasks[chosen_idx], now_iso);
+            }
         }
-        target.updated_at = now_iso;
+        p_now_idx := resolve_or_exit(tasks, target_id, opts.json);
+        tasks[p_now_idx].updated_at = now_iso;
         write_tasks_to_file(loc.data_file, tasks, now_ms, tz_offset_min);
+
         final_idx := resolve_or_exit(tasks, target_id, opts.json);
-        if opts.json print("%\n", encode_single_task_envelope("task", tasks[final_idx]));
-        else print("Subtasks updated: %\n", format_task_line(tasks[final_idx], now_ms, tz_offset_min));
+        if opts.json {
+            sb: String_Builder;
+            append(*sb, "{\n  \"task\": ");
+            append_task_json(*sb, tasks[final_idx], "  ");
+            if mutated_child_id.count > 0 {
+                cidx, cres := resolve_task_index(tasks, mutated_child_id);
+                if cres == .FOUND {
+                    append(*sb, ",\n  \"subtask\": ");
+                    append_task_json(*sb, tasks[cidx], "  ");
+                }
+            }
+            append(*sb, ",\n  \"subtasks\": [\n");
+            first_c := true;
+            for tasks {
+                if !it.has_parent_id || it.parent_id != target_id continue;
+                if !first_c append(*sb, ",\n");
+                first_c = false;
+                append_task_json(*sb, it, "    ");
+            }
+            append(*sb, "\n  ]\n}\n");
+            write_string(builder_to_string(*sb));
+        } else {
+            print("Subtasks updated: %\n", format_task_line(tasks[final_idx], now_ms, tz_offset_min));
+        }
         return true;
     }
 
@@ -512,17 +601,60 @@ handle_local_ai_command :: (
                 created_at = now_iso,
                 updated_at = now_iso,
             };
+            add_task_with_queue_handling(*tasks, nt, tz_offset_min);
+            array_add(*created_ids, new_id);
+
             subs_val := json_get(it, "subtasks");
             if subs_val && subs_val.kind == .ARRAY {
                 for sv: subs_val.array_values {
-                    if sv && sv.kind == .STRING && trim(sv.string_value).count > 0 {
-                        sid := sprint("sub-%", slice(generate_task_id(), 0, 12));
-                        array_add(*nt.subtasks, Task_Subtask.{ id = sid, title = trim(sv.string_value), completed = false, created_at = now_iso });
+                    sub_title := "";
+                    sub_det := "";
+                    sub_dl := norm_dl;
+                    sub_st := Task_Status.TODO;
+                    if sv && sv.kind == .STRING {
+                        sub_title = trim(sv.string_value);
+                    } else if sv && sv.kind == .OBJECT {
+                        st_raw, _ := json_get_string(sv, "title");
+                        sub_title = trim(st_raw);
+                        sd_raw, has_sd := json_get_string(sv, "details");
+                        if has_sd sub_det = trim(sd_raw);
+                        sdl_raw, has_sdl := json_get_string(sv, "deadline");
+                        if has_sdl && trim(sdl_raw).count > 0 {
+                            sdl_ok: bool;
+                            sub_dl, sdl_ok = normalize_deadline_input(sdl_raw, now_ms, tz_offset_min);
+                            if !sdl_ok sub_dl = norm_dl;
+                        }
+                        sst_raw, has_sst := json_get_string(sv, "status");
+                        if has_sst && sst_raw.count > 0 {
+                            pst, pok := parse_task_status(sst_raw);
+                            if pok && pst != .DONE sub_st = pst;
+                        }
                     }
+                    if sub_title.count == 0 continue;
+                    cid := generate_task_id();
+                    child := Schedule_Task.{
+                        id = cid,
+                        title = sub_title,
+                        deadline = sub_dl,
+                        status = sub_st,
+                        previous_active_status = sub_st,
+                        has_queue_order = false,
+                        queue_order = 0,
+                        has_parent_id = true,
+                        parent_id = new_id,
+                        has_project = p_clean.count > 0,
+                        project = p_clean,
+                        has_work_item = wi_clean.count > 0,
+                        work_item = wi_clean,
+                        has_details = sub_det.count > 0,
+                        details = sub_det,
+                        created_at = now_iso,
+                        updated_at = now_iso,
+                    };
+                    array_add(*tasks, child);
+                    array_add(*created_ids, cid);
                 }
             }
-            add_task_with_queue_handling(*tasks, nt, tz_offset_min);
-            array_add(*created_ids, new_id);
         }
         write_tasks_to_file(loc.data_file, tasks, now_ms, tz_offset_min);
 

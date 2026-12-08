@@ -22,6 +22,7 @@ import {
   createScheduleTask,
   createStarterTasks,
   isTaskCompleted,
+  migrateLegacySubtasks,
   type ScheduleTask,
   type TaskFilter,
   type TaskStatus,
@@ -316,7 +317,7 @@ export const useTaskStore = create<TaskStoreState>((set, get) => ({
         dirtySinceApiSync,
       });
 
-      const finalTasks = merged.tasks;
+      const finalTasks = normalizeQueueOrders(migrateLegacySubtasks(merged.tasks).tasks);
       let nextDirty = false;
       let nextServerSeq = snapshot.latestSeq;
       let notice: ToastNotice | null = null;
@@ -522,15 +523,33 @@ export const useTaskStore = create<TaskStoreState>((set, get) => ({
   },
 
   addTask: (input) => {
-    const newTask = createScheduleTask(input);
-    const nextTasks = addTaskWithQueueHandling(get().tasks, newTask);
+    const prevTasks = get().tasks;
+    let resolvedInput = input;
+    if (input.parentId) {
+      const rawParent = prevTasks.find((t) => t.id === input.parentId);
+      const effectiveParent = rawParent?.parentId
+        ? (prevTasks.find((t) => t.id === rawParent.parentId) ?? rawParent)
+        : rawParent;
+      if (effectiveParent) {
+        resolvedInput = {
+          ...input,
+          parentId: effectiveParent.id,
+          jumpToFront: false,
+          project: input.project ?? effectiveParent.project,
+          workItem: input.workItem ?? effectiveParent.workItem,
+          deadline: input.deadline ?? effectiveParent.deadline,
+        };
+      }
+    }
+    const newTask = createScheduleTask(resolvedInput);
+    const nextTasks = addTaskWithQueueHandling(prevTasks, newTask);
     const lastSavedAt = persistAndStamp(nextTasks, get().filter);
     set((state) => ({
       tasks: nextTasks,
       lastSavedAt,
-      highlightedTaskId: newTask.id,
-      highlightSeq: state.highlightSeq + 1,
-      toast: input.jumpToFront ? makeToast(tToast().addedAndJumped) : null,
+      highlightedTaskId: newTask.parentId ? state.highlightedTaskId : newTask.id,
+      highlightSeq: newTask.parentId ? state.highlightSeq : state.highlightSeq + 1,
+      toast: resolvedInput.jumpToFront ? makeToast(tToast().addedAndJumped) : null,
       undoSnapshot: null,
     }));
   },
@@ -542,10 +561,26 @@ export const useTaskStore = create<TaskStoreState>((set, get) => ({
       return;
     }
     const nowIso = new Date().toISOString();
-    const nextTasks = prevTasks.map((task) =>
-      task.id === taskId ? applyTaskPatch(task, patch, nowIso) : task,
-    );
-    const deadlineChanged = patch.deadline !== undefined && patch.deadline !== prevTask.deadline;
+    const updatedTarget = applyTaskPatch(prevTask, patch, nowIso);
+    const scopeChanged =
+      !updatedTarget.parentId &&
+      (updatedTarget.project !== prevTask.project || updatedTarget.workItem !== prevTask.workItem);
+    const nextTasks = prevTasks.map((task) => {
+      if (task.id === taskId) return updatedTarget;
+      if (scopeChanged && task.parentId === taskId) {
+        return applyTaskPatch(
+          task,
+          {
+            project: updatedTarget.project ?? null,
+            workItem: updatedTarget.workItem ?? null,
+          },
+          nowIso,
+        );
+      }
+      return task;
+    });
+    const deadlineChanged =
+      !prevTask.parentId && patch.deadline !== undefined && patch.deadline !== prevTask.deadline;
     const lastSavedAt = persistAndStamp(nextTasks, get().filter);
     set((state) => ({
       tasks: nextTasks,
@@ -561,11 +596,14 @@ export const useTaskStore = create<TaskStoreState>((set, get) => ({
     if (idSet.size === 0) return 0;
     const prevTasks = get().tasks;
     const nowIso = new Date().toISOString();
+    const propagateScope = patch.project !== undefined || patch.workItem !== undefined;
     let updatedCount = 0;
     const nextTasks = prevTasks.map((task) => {
-      if (!idSet.has(task.id)) return task;
+      const isDirect = idSet.has(task.id);
+      const isChildOfMoved = Boolean(propagateScope && task.parentId && idSet.has(task.parentId));
+      if (!isDirect && !isChildOfMoved) return task;
       const next = applyTaskPatch(task, patch, nowIso);
-      if (next !== task) {
+      if (isDirect && next !== task) {
         updatedCount += 1;
       }
       return next;
@@ -587,7 +625,7 @@ export const useTaskStore = create<TaskStoreState>((set, get) => ({
     if (!target) {
       return;
     }
-    const filtered = prevTasks.filter((task) => task.id !== taskId);
+    const filtered = prevTasks.filter((task) => task.id !== taskId && task.parentId !== taskId);
     const nextTasks = normalizeQueueOrders(filtered);
     const lastSavedAt = persistAndStamp(nextTasks, get().filter);
     set({
@@ -688,17 +726,24 @@ export const useTaskStore = create<TaskStoreState>((set, get) => ({
 
   clearCompleted: () => {
     const prevTasks = get().tasks;
-    const completedCount = prevTasks.filter(isTaskCompleted).length;
-    if (completedCount === 0) {
+    const completedTopIds = new Set(
+      prevTasks.filter((task) => !task.parentId && isTaskCompleted(task)).map((t) => t.id),
+    );
+    if (completedTopIds.size === 0) {
       return;
     }
-    const nextTasks = normalizeQueueOrders(prevTasks.filter((task) => !isTaskCompleted(task)));
+    const nextTasks = normalizeQueueOrders(
+      prevTasks.filter(
+        (task) =>
+          !completedTopIds.has(task.id) && !(task.parentId && completedTopIds.has(task.parentId)),
+      ),
+    );
     const lastSavedAt = persistAndStamp(nextTasks, get().filter);
     set({
       tasks: nextTasks,
       lastSavedAt,
       undoSnapshot: prevTasks,
-      toast: makeToast(tToast().clearedCompleted(completedCount), { canUndo: true }),
+      toast: makeToast(tToast().clearedCompleted(completedTopIds.size), { canUndo: true }),
     });
   },
 
@@ -728,22 +773,23 @@ export const useTaskStore = create<TaskStoreState>((set, get) => ({
 
   importTasksMarkdown: (rawMarkdown, mode = 'append') => {
     const prevTasks = get().tasks;
-    const parsed = parseScheduleFromMarkdown(rawMarkdown);
+    const parsed = migrateLegacySubtasks(parseScheduleFromMarkdown(rawMarkdown)).tasks;
     if (parsed.length === 0) {
       return 0;
     }
     const nextTasks = mode === 'replace' ? parsed : normalizeQueueOrders([...prevTasks, ...parsed]);
     const lastSavedAt = persistAndStamp(nextTasks, get().filter);
+    const importedTopLevelCount = parsed.filter((t) => !t.parentId).length;
     set({
       tasks: nextTasks,
       lastSavedAt,
       undoSnapshot: prevTasks,
-      toast: makeToast(tMarkdownImport().importedToast(parsed.length, mode === 'replace'), {
+      toast: makeToast(tMarkdownImport().importedToast(importedTopLevelCount, mode === 'replace'), {
         tone: 'success',
         canUndo: true,
       }),
     });
-    return parsed.length;
+    return importedTopLevelCount;
   },
 
   renameProjectInTasks: (oldName, newName) => {

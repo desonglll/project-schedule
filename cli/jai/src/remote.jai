@@ -613,6 +613,7 @@ handle_remote_task_command :: (
         add_q(*q_sb, *first, "filter", opts.filter);
         add_q(*q_sb, *first, "status", opts.status);
         if opts.queued add_q(*q_sb, *first, "queued", "true");
+        if opts.has_parent add_q(*q_sb, *first, "parentId", opts.parent);
         if opts.has_project add_q(*q_sb, *first, "project", opts.project);
         if opts.has_work_item add_q(*q_sb, *first, "workItem", opts.work_item);
         add_q(*q_sb, *first, "q", opts.query);
@@ -666,15 +667,21 @@ handle_remote_task_command :: (
         }
         if title.count == 0 emit_error_and_exit("MISSING_ARGUMENT", "Missing required argument: title", opts.json);
 
-        dl := ifx opts.has_deadline then opts.deadline else format_local_iso_date_from_ms(now_ms, tz_offset_min);
         body_sb: String_Builder;
         append(*body_sb, "{\"title\":");
         json_append_escaped_string(*body_sb, title);
-        append(*body_sb, ",\"deadline\":");
-        json_append_escaped_string(*body_sb, dl);
+        if opts.has_deadline || !opts.has_parent {
+            dl := ifx opts.has_deadline then opts.deadline else format_local_iso_date_from_ms(now_ms, tz_offset_min);
+            append(*body_sb, ",\"deadline\":");
+            json_append_escaped_string(*body_sb, dl);
+        }
         if opts.status.count > 0 {
             append(*body_sb, ",\"status\":");
             json_append_escaped_string(*body_sb, opts.status);
+        }
+        if opts.has_parent && trim(opts.parent).count > 0 {
+            append(*body_sb, ",\"parentId\":");
+            json_append_escaped_string(*body_sb, trim(opts.parent));
         }
         if opts.has_project && trim(opts.project).count > 0 {
             append(*body_sb, ",\"project\":");
@@ -711,8 +718,8 @@ handle_remote_task_command :: (
 
     if cmd == "edit" {
         if opts.positionals.count < 2 emit_error_and_exit("MISSING_ARGUMENT", "Missing required argument: id", opts.json);
-        if opts.title.count == 0 && !opts.has_deadline && opts.status.count == 0 && !opts.has_project && !opts.has_work_item && !opts.has_details && trim(opts.note).count == 0 {
-            emit_error_and_exit("MISSING_ARGUMENT", "Specify at least one of --title, --deadline, --status, --project, --milestone, --details, or --note", opts.json);
+        if opts.title.count == 0 && !opts.has_deadline && opts.status.count == 0 && !opts.has_parent && !opts.has_project && !opts.has_work_item && !opts.has_details && trim(opts.note).count == 0 {
+            emit_error_and_exit("MISSING_ARGUMENT", "Specify at least one of --title, --deadline, --status, --parent, --project, --milestone, --details, or --note", opts.json);
         }
         body_sb: String_Builder;
         append(*body_sb, "{");
@@ -727,6 +734,15 @@ handle_remote_task_command :: (
         if opts.status.count > 0 {
             if !first append(*body_sb, ",");
             append(*body_sb, "\"status\":"); json_append_escaped_string(*body_sb, opts.status); first = false;
+        }
+        if opts.has_parent {
+            if !first append(*body_sb, ",");
+            if trim(opts.parent).count > 0 {
+                append(*body_sb, "\"parentId\":"); json_append_escaped_string(*body_sb, trim(opts.parent));
+            } else {
+                append(*body_sb, "\"parentId\":null");
+            }
+            first = false;
         }
         if opts.has_project {
             if !first append(*body_sb, ",");

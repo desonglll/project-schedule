@@ -38,6 +38,11 @@ export function buildOpenApiSpec(serverUrl: string = 'http://127.0.0.1:3456') {
         minimum: 0,
         description: '插队优先顺位（0 为首位）；null 表示按截止时间自动排序',
       },
+      parentId: {
+        type: 'string',
+        description:
+          '可选父任务 ID（设置后成为该父任务的一等公民子任务，支持完整 5 态、Markdown 详情、截止时间与独立 AI 调度，限 1 层嵌套）',
+      },
       project: {
         type: 'string',
         description: '可选所属项目名称（Project -> Milestone -> Task -> Subtask）',

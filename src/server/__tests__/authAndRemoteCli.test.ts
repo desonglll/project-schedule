@@ -319,13 +319,23 @@ describe('SQLite multi-user auth server and CLI --url remote workflow', () => {
       ).toBe(0);
       const planRes = JSON.parse(out.pop() ?? '{}') as {
         count: number;
-        created: Array<{ id: string; project?: string; workItem?: string; subtasks?: unknown[] }>;
+        created: Array<{
+          id: string;
+          title: string;
+          parentId?: string;
+          project?: string;
+          workItem?: string;
+        }>;
       };
-      expect(planRes.count).toBe(2);
-      expect(planRes.created[0]?.project).toBe('Payments');
-      expect(planRes.created[0]?.workItem).toBe('M1 Webhooks');
+      // 2 top-level tasks + 2 first-class child subtasks = 4 tasks created
+      expect(planRes.count).toBe(4);
+      const webhookParent = planRes.created.find((t) => t.title === 'Build webhook handler');
+      expect(webhookParent?.project).toBe('Payments');
+      expect(webhookParent?.workItem).toBe('M1 Webhooks');
+      const webhookChildren = planRes.created.filter((t) => t.parentId === webhookParent?.id);
+      expect(webhookChildren.map((c) => c.title)).toEqual(['Parse payload', 'Add retry test']);
 
-      // Pick highest-priority actionable task via `sch next`
+      // Pick highest-priority actionable task via `sch next` -> descends into child subtask #1!
       expect(
         await runCli(
           ['next', '-P', 'Payments', '--url', baseUrl, '--token', bobSession.token, '--json'],
@@ -333,22 +343,24 @@ describe('SQLite multi-user auth server and CLI --url remote workflow', () => {
         ),
       ).toBe(0);
       const nextRes = JSON.parse(out.pop() ?? '{}') as {
-        task: { id: string; title: string; updatedAt: string };
+        task: { id: string; title: string; parentId?: string; updatedAt: string };
         cursor: { revisionSeq: number };
       };
-      expect(nextRes.task.title).toBe('Build webhook handler');
-      const taskId = nextRes.task.id;
+      expect(nextRes.task.title).toBe('Parse payload');
+      expect(nextRes.task.parentId).toBe(webhookParent?.id);
+      const childTaskId = nextRes.task.id;
+      const taskId = webhookParent?.id ?? '';
       const startSeq = nextRes.cursor.revisionSeq;
       const staleUpdatedAt = nextRes.task.updatedAt;
 
-      // Start task with optimistic lock & note
+      // Start child subtask directly with optimistic lock & note (full first-class todo!)
       expect(
         await runCli(
           [
             'start',
-            taskId,
+            childTaskId,
             '--note',
-            'Starting webhook implementation',
+            'Starting payload parser implementation',
             '--if-unmodified-since',
             staleUpdatedAt,
             '--url',
@@ -364,7 +376,28 @@ describe('SQLite multi-user auth server and CLI --url remote workflow', () => {
         task: { status: string; details?: string; updatedAt: string };
       };
       expect(started.task.status).toBe('in_progress');
-      expect(started.task.details).toContain('Starting webhook implementation');
+      expect(started.task.details).toContain('Starting payload parser implementation');
+
+      // Reject >1-level nested subtask creation
+      err.length = 0;
+      expect(
+        await runCli(
+          [
+            'add',
+            'Illegal grandchild',
+            '--parent',
+            childTaskId,
+            '--url',
+            baseUrl,
+            '--token',
+            bobSession.token,
+            '--json',
+          ],
+          io,
+        ),
+      ).toBe(1);
+      const nestErr = JSON.parse(err.pop() ?? '{}') as { error: { code: string } };
+      expect(nestErr.error.code).toBe('VALIDATION_ERROR');
 
       // Stale optimistic lock must fail with 409 CONFLICT_MODIFIED and return latestTask!
       err.length = 0;
@@ -372,7 +405,7 @@ describe('SQLite multi-user auth server and CLI --url remote workflow', () => {
         await runCli(
           [
             'note',
-            taskId,
+            childTaskId,
             'Should fail on stale lock',
             '--if-unmodified-since',
             staleUpdatedAt,
@@ -389,10 +422,10 @@ describe('SQLite multi-user auth server and CLI --url remote workflow', () => {
         error: { code: string; details?: { latestTask?: { id: string; status: string } } };
       };
       expect(conflictErr.error.code).toBe('CONFLICT_MODIFIED');
-      expect(conflictErr.error.details?.latestTask?.id).toBe(taskId);
+      expect(conflictErr.error.details?.latestTask?.id).toBe(childTaskId);
       expect(conflictErr.error.details?.latestTask?.status).toBe('in_progress');
 
-      // Check off subtask #1, then move to `in_review`, then inspect `sch changes --since`
+      // Check off subtask #1 via `sch subtask done`, then move parent to `in_review`, then inspect `sch changes --since`
       expect(
         await runCli(
           ['subtask', 'done', taskId, '1', '--url', baseUrl, '--token', bobSession.token, '--json'],
@@ -400,9 +433,10 @@ describe('SQLite multi-user auth server and CLI --url remote workflow', () => {
         ),
       ).toBe(0);
       const subUpdated = JSON.parse(out.pop() ?? '{}') as {
-        task: { subtasks?: Array<{ completed: boolean }> };
+        task: { id: string };
+        subtasks?: Array<{ status: string }>;
       };
-      expect(subUpdated.task.subtasks?.[0]?.completed).toBe(true);
+      expect(subUpdated.subtasks?.[0]?.status).toBe('done');
 
       expect(
         await runCli(
@@ -447,7 +481,7 @@ describe('SQLite multi-user auth server and CLI --url remote workflow', () => {
       expect(changesRes.revisions.length).toBeGreaterThanOrEqual(3);
       expect(changesRes.changedTasks.some((t) => t.id === taskId)).toBe(true);
 
-      // Next actionable task skips `in_review` and picks the remaining todo!
+      // Next actionable task skips `in_review` parent and picks the remaining todo!
       expect(
         await runCli(
           ['next', '-P', 'Payments', '--url', baseUrl, '--token', bobSession.token, '--json'],

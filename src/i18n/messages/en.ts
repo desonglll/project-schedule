@@ -379,6 +379,7 @@ export const enMessages: MessageCatalog = {
       deadline: 'Deadline',
       status: 'Status',
       queueOrder: 'Priority',
+      parentId: 'Parent task',
       project: 'Project',
       workItem: 'Milestone',
       details: 'Details',

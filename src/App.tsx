@@ -175,16 +175,31 @@ export function App() {
     return () => window.removeEventListener('popstate', handlePopState);
   }, [setFilter, setSearchQuery, setSelectedProject, setViewMode]);
 
+  const topLevelTasks = useMemo(() => tasks.filter((task) => !task.parentId), [tasks]);
+
+  const childrenByParentId = useMemo(() => {
+    const map = new Map<string, ScheduleTask[]>();
+    for (const task of tasks) {
+      if (!task.parentId) continue;
+      const list = map.get(task.parentId) ?? [];
+      list.push(task);
+      map.set(task.parentId, list);
+    }
+    return map;
+  }, [tasks]);
+
   const projectScopedTasks = useMemo(() => {
     if (selectedProject === null) {
-      return tasks;
+      return topLevelTasks;
     }
     if (selectedProject === UNASSIGNED_PROJECT_FILTER) {
-      return tasks.filter((task) => !normalizeProjectName(task.project));
+      return topLevelTasks.filter((task) => !normalizeProjectName(task.project));
     }
     const targetLower = selectedProject.toLowerCase();
-    return tasks.filter((task) => (task.project ?? '').trim().toLowerCase() === targetLower);
-  }, [tasks, selectedProject]);
+    return topLevelTasks.filter(
+      (task) => (task.project ?? '').trim().toLowerCase() === targetLower,
+    );
+  }, [topLevelTasks, selectedProject]);
 
   const filterCounts = useMemo<FilterCounts>(() => {
     let done = 0;
@@ -219,8 +234,16 @@ export function App() {
   const orderedVisibleTasks = useMemo<ScheduleTask[]>(() => {
     const normalizedQuery = searchQuery.trim().toLowerCase();
     const filtered = projectScopedTasks.filter((task) => {
-      if (normalizedQuery && !task.title.toLowerCase().includes(normalizedQuery)) {
-        return false;
+      if (normalizedQuery) {
+        const selfMatches = task.title.toLowerCase().includes(normalizedQuery);
+        const childMatches = (childrenByParentId.get(task.id) ?? []).some(
+          (child) =>
+            child.title.toLowerCase().includes(normalizedQuery) ||
+            (child.details ?? '').toLowerCase().includes(normalizedQuery),
+        );
+        if (!selfMatches && !childMatches) {
+          return false;
+        }
       }
       if (viewMode === 'board') {
         return true;
@@ -247,7 +270,7 @@ export function App() {
     });
     const { queued, scheduled, completed } = partitionScheduleTasks(filtered);
     return completedExpanded ? [...queued, ...scheduled, ...completed] : [...queued, ...scheduled];
-  }, [projectScopedTasks, filter, searchQuery, completedExpanded, viewMode]);
+  }, [projectScopedTasks, childrenByParentId, filter, searchQuery, completedExpanded, viewMode]);
 
   useEffect(() => {
     if (selectedTaskId && !orderedVisibleTasks.some((item) => item.id === selectedTaskId)) {
@@ -417,7 +440,7 @@ export function App() {
         />
 
         <ProjectBar
-          tasks={tasks}
+          tasks={topLevelTasks}
           onRenameProject={renameProjectInTasks}
           onClearProject={clearProjectFromTasks}
         />

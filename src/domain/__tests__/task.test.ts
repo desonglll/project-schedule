@@ -6,7 +6,15 @@ import {
   normalizeDeadlineInput,
 } from '@/domain/deadline';
 import { summarizeWorkItems } from '@/domain/project';
-import { applyTaskPatch, createScheduleTask, transitionTaskStatus } from '@/domain/task';
+import { pickNextActionableTask } from '@/domain/scheduleSort';
+import {
+  applyTaskPatch,
+  createScheduleTask,
+  createSubtask,
+  getSubtaskProgress,
+  migrateLegacySubtasks,
+  transitionTaskStatus,
+} from '@/domain/task';
 import { computeTaskDiff } from '@/domain/taskHistory';
 
 describe('deadline & task domain rules', () => {
@@ -127,5 +135,54 @@ describe('deadline & task domain rules', () => {
     expect(diff.entries[0]?.fields).toEqual([
       { field: 'workItem', before: '登录体系', after: 'none' },
     ]);
+  });
+
+  it('migrates legacy checklist subtasks into first-class child tasks and descends in pickNextActionableTask', () => {
+    const now = new Date('2026-12-08T10:00:00+08:00');
+    const parent = createScheduleTask(
+      {
+        title: 'Launch webhooks',
+        project: 'Payments',
+        workItem: 'M1 Webhooks',
+        jumpToFront: true,
+        subtasks: [
+          { ...createSubtask('Verify signature', '2026-12-08T02:00:01.000Z'), completed: true },
+          createSubtask('Add retry test', '2026-12-08T02:00:02.000Z'),
+        ],
+      },
+      now,
+      'parent-1',
+    );
+
+    const { tasks: migrated, migrated: didMigrate } = migrateLegacySubtasks([parent]);
+    expect(didMigrate).toBe(true);
+    expect(migrated).toHaveLength(3);
+    const parentAfter = migrated.find((t) => t.id === 'parent-1');
+    expect(parentAfter?.subtasks).toBeUndefined();
+
+    const children = migrated.filter((t) => t.parentId === 'parent-1');
+    expect(children).toHaveLength(2);
+    expect(children[0]?.status).toBe('done');
+    expect(children[1]?.status).toBe('todo');
+    expect(children[1]?.project).toBe('Payments');
+    expect(children[1]?.workItem).toBe('M1 Webhooks');
+
+    if (!parentAfter) {
+      throw new Error('Expected migrated parent task to exist');
+    }
+    const progress = getSubtaskProgress(parentAfter, migrated);
+    expect(progress.completed).toBe(1);
+    expect(progress.total).toBe(2);
+
+    // pickNextActionableTask descends into the remaining todo child task!
+    const next = pickNextActionableTask(migrated);
+    expect(next?.title).toBe('Add retry test');
+    expect(next?.parentId).toBe('parent-1');
+
+    // Once all children are done, pickNextActionableTask returns the parent itself
+    const allChildrenDone = migrated.map((t) =>
+      t.parentId === 'parent-1' ? transitionTaskStatus(t, 'done', now.toISOString()) : t,
+    );
+    expect(pickNextActionableTask(allChildrenDone)?.id).toBe('parent-1');
   });
 });

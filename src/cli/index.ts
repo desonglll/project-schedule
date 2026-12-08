@@ -77,6 +77,7 @@ export async function runCli(
         limit: { type: 'string', short: 'n' },
         project: { type: 'string', short: 'P' },
         milestone: { type: 'string', short: 'M' },
+        parent: { type: 'string' },
         group: { type: 'string', short: 'G' },
         'work-item': { type: 'string' },
         filter: { type: 'string' },
@@ -321,6 +322,7 @@ export async function runCli(
         const status =
           typeof values.status === 'string' ? (values.status as TaskStatus) : undefined;
         const queued = values.queued ? true : undefined;
+        const parentId = typeof values.parent === 'string' ? values.parent : undefined;
         const project = typeof values.project === 'string' ? values.project : undefined;
         const workItem =
           typeof values.milestone === 'string'
@@ -338,6 +340,7 @@ export async function runCli(
           if (filter) params.set('filter', filter);
           if (status) params.set('status', status);
           if (queued !== undefined) params.set('queued', String(queued));
+          if (parentId) params.set('parentId', parentId);
           if (project) params.set('project', project);
           if (workItem) params.set('workItem', workItem);
           if (q) params.set('q', q);
@@ -348,7 +351,15 @@ export async function runCli(
           );
           tasks = res.tasks;
         } else {
-          tasks = await service.listTasks({ filter, status, queued, project, workItem, q });
+          tasks = await service.listTasks({
+            filter,
+            status,
+            queued,
+            parentId,
+            project,
+            workItem,
+            q,
+          });
         }
         emit({ tasks, count: tasks.length }, formatTaskList(tasks));
         return 0;
@@ -378,11 +389,17 @@ export async function runCli(
           'title',
         );
         const deadline =
-          typeof values.deadline === 'string' ? values.deadline : formatLocalIsoDate();
+          typeof values.deadline === 'string'
+            ? values.deadline
+            : typeof values.parent === 'string'
+              ? undefined
+              : formatLocalIsoDate();
         const status =
           typeof values.status === 'string'
             ? (values.status as 'todo' | 'in_progress' | 'blocked' | 'in_review')
             : undefined;
+        const parentId =
+          typeof values.parent === 'string' ? values.parent.trim() || undefined : undefined;
         const project = typeof values.project === 'string' ? values.project : undefined;
         const workItem =
           typeof values.milestone === 'string'
@@ -408,6 +425,7 @@ export async function runCli(
                   title,
                   deadline,
                   status,
+                  parentId,
                   project,
                   workItem,
                   details,
@@ -419,6 +437,7 @@ export async function runCli(
               title,
               deadline,
               status,
+              parentId,
               project,
               workItem,
               details,
@@ -506,6 +525,7 @@ export async function runCli(
 
       case 'edit': {
         const id = requireArg(positionals[1], 'id');
+        const hasParentFlag = typeof values.parent === 'string';
         const hasProjectFlag = typeof values.project === 'string';
         const rawWorkItem =
           typeof values.milestone === 'string'
@@ -533,6 +553,7 @@ export async function runCli(
           title: typeof values.title === 'string' ? values.title : undefined,
           deadline: typeof values.deadline === 'string' ? values.deadline : undefined,
           status: typeof values.status === 'string' ? (values.status as TaskStatus) : undefined,
+          parentId: hasParentFlag ? (values.parent as string).trim() || null : undefined,
           project: hasProjectFlag ? (values.project as string).trim() || null : undefined,
           workItem: hasWorkItemFlag ? rawWorkItem.trim() || null : undefined,
           details: hasDetailsFlag ? rawDetails : undefined,
@@ -543,6 +564,7 @@ export async function runCli(
           !patch.title &&
           !patch.deadline &&
           !patch.status &&
+          !hasParentFlag &&
           !hasProjectFlag &&
           !hasWorkItemFlag &&
           !hasDetailsFlag &&
@@ -550,7 +572,7 @@ export async function runCli(
         ) {
           throw new ServiceError(
             'MISSING_ARGUMENT',
-            'Specify at least one of --title, --deadline, --status, --project, --milestone, --details, or --note',
+            'Specify at least one of --title, --deadline, --status, --parent, --project, --milestone, --details, or --note',
             400,
           );
         }

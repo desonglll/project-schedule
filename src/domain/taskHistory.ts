@@ -9,6 +9,7 @@ export interface TaskFieldDelta {
     | 'deadline'
     | 'status'
     | 'queueOrder'
+    | 'parentId'
     | 'project'
     | 'workItem'
     | 'details'
@@ -86,6 +87,13 @@ function diffTaskFields(before: ScheduleTask, after: ScheduleTask): TaskFieldDel
       field: 'queueOrder',
       before: normalizeQueueLabel(before.queueOrder),
       after: normalizeQueueLabel(after.queueOrder),
+    });
+  }
+  if ((before.parentId ?? '') !== (after.parentId ?? '')) {
+    fields.push({
+      field: 'parentId',
+      before: before.parentId ?? 'none',
+      after: after.parentId ?? 'none',
     });
   }
   if ((before.project ?? '') !== (after.project ?? '')) {

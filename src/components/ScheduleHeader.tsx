@@ -110,8 +110,9 @@ export function ScheduleHeader({
   const todayIso = formatLocalIsoDate(now);
   const todayFormatted = formatHeaderDate(now, locale);
 
-  const totalCount = tasks.length;
-  const doneCount = tasks.filter(isTaskCompleted).length;
+  const topLevelTasks = tasks.filter((item) => !item.parentId);
+  const totalCount = topLevelTasks.length;
+  const doneCount = topLevelTasks.filter(isTaskCompleted).length;
   const completionPct = totalCount === 0 ? 0 : Math.round((doneCount / totalCount) * 100);
 
   const syncDotClass =

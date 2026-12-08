@@ -35,9 +35,14 @@ import { WorkItemPicker } from './WorkItemPicker';
 interface TaskDetailPanelProps {
   task: ScheduleTask;
   onUpdateTask: (taskId: string, patch: UpdateTaskPatch) => void;
+  isNestedSubtask?: boolean;
 }
 
-export function TaskDetailPanel({ task, onUpdateTask }: TaskDetailPanelProps) {
+export function TaskDetailPanel({
+  task,
+  onUpdateTask,
+  isNestedSubtask = false,
+}: TaskDetailPanelProps) {
   const { t } = useI18n();
   const syncMode = useTaskStore((state) => state.syncMode);
   const showNotice = useTaskStore((state) => state.showNotice);
@@ -271,43 +276,53 @@ export function TaskDetailPanel({ task, onUpdateTask }: TaskDetailPanelProps) {
           void handleAttachFiles(files);
         }
       }}
-      className="mt-2.5 pl-7 md:pl-[30px]"
+      className={isNestedSubtask ? '' : 'mt-2.5 pl-7 md:pl-[30px]'}
     >
       <div
-        className={`space-y-3 border-t border-line/60 pt-3 transition-colors ${
+        className={`transition-colors ${
+          isNestedSubtask ? 'space-y-2' : 'space-y-3 border-t border-line/60 pt-3'
+        } ${
           isDragOver
             ? 'rounded-[var(--radius-control)] bg-progress-bg/25 p-2 ring-1 ring-accent/40'
             : ''
         }`}
       >
-        {/* 0. Project group & optional parent work item assignment */}
-        <div className="flex flex-wrap items-center gap-1.5">
-          <ProjectPicker
-            value={task.project}
-            onChange={(nextProject) => onUpdateTask(task.id, { project: nextProject ?? null })}
-            align="left"
-            size="detail"
-          />
-          <span className="text-[var(--text-micro)] text-ink-muted/60" aria-hidden="true">
-            /
-          </span>
-          <WorkItemPicker
-            project={task.project}
-            value={task.workItem}
-            onChange={(nextWorkItem) => onUpdateTask(task.id, { workItem: nextWorkItem ?? null })}
-            align="left"
-            size="detail"
-          />
-        </div>
+        {!isNestedSubtask && (
+          <>
+            {/* 0. Project group & optional parent work item assignment */}
+            <div className="flex flex-wrap items-center gap-1.5">
+              <ProjectPicker
+                value={task.project}
+                onChange={(nextProject) => onUpdateTask(task.id, { project: nextProject ?? null })}
+                align="left"
+                size="detail"
+              />
+              <span className="text-[var(--text-micro)] text-ink-muted/60" aria-hidden="true">
+                /
+              </span>
+              <WorkItemPicker
+                project={task.project}
+                value={task.workItem}
+                onChange={(nextWorkItem) =>
+                  onUpdateTask(task.id, { workItem: nextWorkItem ?? null })
+                }
+                align="left"
+                size="detail"
+              />
+            </div>
 
-        {/* 1. First-class Subtasks checklist */}
-        <SubtaskList
-          subtasks={task.subtasks ?? []}
-          onChange={(nextSubtasks) => onUpdateTask(task.id, { subtasks: nextSubtasks })}
-        />
+            {/* 1. First-class child subtasks (5-state + Markdown details + deadlines) */}
+            <SubtaskList
+              parentTask={task}
+              renderChildDetail={(childTask) => (
+                <TaskDetailPanel task={childTask} onUpdateTask={onUpdateTask} isNestedSubtask />
+              )}
+            />
+          </>
+        )}
 
         {/* 2. Borderless Things / Linear-style WYSIWYG Markdown Notes */}
-        <div className="group/notes border-t border-line/55 pt-2.5">
+        <div className={`group/notes ${isNestedSubtask ? '' : 'border-t border-line/55 pt-2.5'}`}>
           {sourceMode ? (
             <textarea
               value={rawDraft}

@@ -11,6 +11,7 @@ import {
   type UpdateTaskPatch,
 } from '@/domain/task';
 import { useI18n } from '@/i18n/useI18n';
+import { useTaskStore } from '@/store/useTaskStore';
 import { TaskQuickOrganizeButton } from './TaskQuickOrganizeButton';
 import { TaskScopePrefixBadge } from './TaskScopePrefixBadge';
 
@@ -70,10 +71,11 @@ function BoardCardSurface({
   dragListeners,
 }: BoardCardSurfaceProps) {
   const { locale, t } = useI18n();
+  const allTasks = useTaskStore((state) => state.tasks);
   const completed = isTaskCompleted(task);
   const queued = isTaskQueued(task);
   const deadlineMeta = describeDeadline(task.deadline, now, locale);
-  const subtaskProgress = getSubtaskProgress(task);
+  const subtaskProgress = getSubtaskProgress(task, allTasks);
   const hasDetails = Boolean(task.details?.trim());
   const attachmentCount = task.attachments?.length ?? 0;
 

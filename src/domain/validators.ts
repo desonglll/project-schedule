@@ -155,6 +155,7 @@ export function parseScheduleTask(input: unknown): ParseResult<ScheduleTask> {
     status,
     previousActiveStatus,
     queueOrder,
+    parentId,
     project,
     workItem,
     details,
@@ -188,6 +189,9 @@ export function parseScheduleTask(input: unknown): ParseResult<ScheduleTask> {
   }
   if (completedAt !== null && typeof completedAt !== 'string') {
     return { ok: false, error: 'Invalid completedAt' };
+  }
+  if (parentId !== undefined && parentId !== null && typeof parentId !== 'string') {
+    return { ok: false, error: 'Invalid parentId' };
   }
   if (project !== undefined && project !== null && typeof project !== 'string') {
     return { ok: false, error: 'Invalid project' };
@@ -228,6 +232,11 @@ export function parseScheduleTask(input: unknown): ParseResult<ScheduleTask> {
     updatedAt,
     completedAt,
   };
+  const normalizedParentId =
+    typeof parentId === 'string' && parentId.trim().length > 0 ? parentId.trim() : undefined;
+  if (normalizedParentId !== undefined) {
+    task.parentId = normalizedParentId;
+  }
   const normalizedProject = typeof project === 'string' ? normalizeProjectName(project) : undefined;
   if (normalizedProject !== undefined) {
     task.project = normalizedProject;
