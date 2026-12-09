@@ -367,6 +367,7 @@ function ScheduleWorkspace() {
 
   const handleToggleMultiSelect = useCallback(
     (taskId: string, shiftKey: boolean) => {
+      triggerHaptic('selection');
       setSelectionMode(true);
       setExpandedTaskId(null);
       setMultiSelectedIds((prev) => {
@@ -442,6 +443,7 @@ function ScheduleWorkspace() {
   const handleBulkDelete = useCallback(() => {
     const ids = [...multiSelectedIds];
     if (ids.length === 0) return;
+    triggerHaptic('warning');
     const removed = bulkDeleteTasks(ids, t.bulk.deletedToast(ids.length));
     if (removed > 0) {
       handleExitMultiSelect();
@@ -489,15 +491,44 @@ function ScheduleWorkspace() {
 
   const handleToggleComplete = useCallback(
     (taskId: string) => {
-      triggerHaptic('light');
+      const target = tasks.find((item) => item.id === taskId);
+      triggerHaptic(target && !isTaskCompleted(target) ? 'success' : 'light');
       toggleComplete(taskId);
     },
-    [toggleComplete],
+    [tasks, toggleComplete],
+  );
+
+  const handleFilterChange = useCallback(
+    (nextFilter: typeof filter) => {
+      triggerHaptic('selection');
+      setFilter(nextFilter);
+    },
+    [setFilter],
+  );
+
+  const handleViewModeChange = useCallback(
+    (nextMode: typeof viewMode) => {
+      triggerHaptic('selection');
+      setViewMode(nextMode);
+    },
+    [setViewMode],
+  );
+
+  const handleJumpToFront = useCallback(
+    (taskId: string) => {
+      triggerHaptic('medium');
+      jumpToFront(taskId);
+    },
+    [jumpToFront],
   );
 
   useEffect(() => {
     return initNativeAppBridge({
       onResume: () => {
+        void refreshAuthStatus();
+        void hydrateFromApi({ force: true });
+      },
+      onPullToRefresh: () => {
         void refreshAuthStatus();
         void hydrateFromApi({ force: true });
       },
@@ -652,8 +683,8 @@ function ScheduleWorkspace() {
               : undefined
           }
           searchInputRef={searchInputRef}
-          onFilterChange={setFilter}
-          onViewModeChange={setViewMode}
+          onFilterChange={handleFilterChange}
+          onViewModeChange={handleViewModeChange}
           onToggleSelectionMode={handleToggleSelectionMode}
           onSearchChange={setSearchQuery}
         />
@@ -694,7 +725,7 @@ function ScheduleWorkspace() {
             onSetStatus={setTaskStatus}
             onUpdateTask={updateTask}
             onDeleteTask={deleteTask}
-            onJumpToFront={jumpToFront}
+            onJumpToFront={handleJumpToFront}
             onReleaseFromQueue={releaseFromQueue}
             onMoveInQueue={moveInQueue}
             onAddTask={addTask}
@@ -723,7 +754,7 @@ function ScheduleWorkspace() {
             onSetStatus={setTaskStatus}
             onUpdateTask={updateTask}
             onDeleteTask={deleteTask}
-            onJumpToFront={jumpToFront}
+            onJumpToFront={handleJumpToFront}
             onReleaseFromQueue={releaseFromQueue}
             onMoveInQueue={moveInQueue}
             onReorderByDrop={reorderByDrop}

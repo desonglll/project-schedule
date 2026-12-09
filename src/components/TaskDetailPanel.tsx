@@ -26,6 +26,7 @@ import {
   type UpdateTaskPatch,
 } from '@/domain/task';
 import { useI18n } from '@/i18n/useI18n';
+import { isIosNativeApp, pickNativePhotoAsFile } from '@/native/capacitor';
 import { storeTaskAttachmentFile } from '@/storage/markdownExportClient';
 import { useTaskStore } from '@/store/useTaskStore';
 import { ProjectPicker } from './ProjectPicker';
@@ -443,7 +444,17 @@ export function TaskDetailPanel({
                   <button
                     type="button"
                     disabled={uploading}
-                    onClick={() => imageInputRef.current?.click()}
+                    onClick={() => {
+                      if (isIosNativeApp()) {
+                        void pickNativePhotoAsFile().then((file) => {
+                          if (file) {
+                            void handleAttachFiles([file]);
+                          }
+                        });
+                        return;
+                      }
+                      imageInputRef.current?.click();
+                    }}
                     title={t.details.insertImage}
                     aria-label={t.details.insertImage}
                     className="inline-flex h-6 w-6 items-center justify-center rounded-[5px] text-ink-muted transition-colors hover:bg-surface-hover hover:text-ink-primary disabled:opacity-45"

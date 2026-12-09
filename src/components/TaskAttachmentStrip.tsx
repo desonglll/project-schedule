@@ -2,6 +2,7 @@ import { Download, FileText, X } from 'lucide-react';
 import { resolveBackendAssetUrl } from '@/api/scheduleApi';
 import { isImageAttachment, type TaskAttachment } from '@/domain/task';
 import { useI18n } from '@/i18n/useI18n';
+import { isIosNativeApp, openNativeBrowser } from '@/native/capacitor';
 
 interface TaskAttachmentStripProps {
   attachments: TaskAttachment[];
@@ -40,6 +41,12 @@ export function TaskAttachmentStrip({ attachments, onRemove }: TaskAttachmentStr
                 href={resolvedUrl}
                 target="_blank"
                 rel="noopener noreferrer"
+                onClick={(event) => {
+                  if (isIosNativeApp() && /^https?:\/\//i.test(resolvedUrl)) {
+                    event.preventDefault();
+                    void openNativeBrowser(resolvedUrl);
+                  }
+                }}
                 className="h-7 w-7 shrink-0 overflow-hidden rounded border border-line/70 bg-surface"
               >
                 <img src={resolvedUrl} alt={att.name} className="h-full w-full object-cover" />
@@ -56,6 +63,12 @@ export function TaskAttachmentStrip({ attachments, onRemove }: TaskAttachmentStr
                 download={att.name}
                 target="_blank"
                 rel="noopener noreferrer"
+                onClick={(event) => {
+                  if (isIosNativeApp() && /^https?:\/\//i.test(resolvedUrl)) {
+                    event.preventDefault();
+                    void openNativeBrowser(resolvedUrl);
+                  }
+                }}
                 aria-label={t.details.downloadAttachmentAria(att.name)}
                 className="block truncate text-[var(--text-micro)] font-medium text-ink-primary hover:underline"
               >

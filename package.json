@@ -65,9 +65,13 @@
     "verify": "npm run typecheck && npm run lint && npm run test && npm run build"
   },
   "dependencies": {
+    "@capacitor/action-sheet": "^9.0.2",
     "@capacitor/app": "^9.0.2",
+    "@capacitor/browser": "^9.0.2",
+    "@capacitor/camera": "^9.0.0",
     "@capacitor/clipboard": "^9.0.2",
     "@capacitor/core": "^9.1.1",
+    "@capacitor/dialog": "^9.0.2",
     "@capacitor/haptics": "^9.0.0",
     "@capacitor/keyboard": "^9.0.0",
     "@capacitor/share": "^9.0.2",

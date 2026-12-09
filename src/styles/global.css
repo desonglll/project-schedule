@@ -8,10 +8,21 @@
     background-color: var(--color-canvas);
     color: var(--color-ink-primary);
     overflow-x: clip;
+    overscroll-behavior-x: none;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
     text-rendering: optimizeLegibility;
     -webkit-tap-highlight-color: transparent;
+  }
+
+  /* Prevent iOS WKWebView automatic viewport zoom when focusing small text inputs */
+  html[data-platform="ios"] input[type="text"],
+  html[data-platform="ios"] input[type="search"],
+  html[data-platform="ios"] input[type="password"],
+  html[data-platform="ios"] input[type="url"],
+  html[data-platform="ios"] input[type="email"],
+  html[data-platform="ios"] textarea {
+    font-size: max(16px, 1em);
   }
 
   @media (min-width: 640px) {

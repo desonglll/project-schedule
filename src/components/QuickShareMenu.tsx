@@ -10,6 +10,7 @@ import {
 } from '@/domain/shareFormat';
 import type { ScheduleTask } from '@/domain/task';
 import { useI18n } from '@/i18n/useI18n';
+import { isIosNativeApp, showNativeActionSheet, triggerHaptic } from '@/native/capacitor';
 import { useMilestoneSkillStore } from '@/store/useMilestoneSkillStore';
 import { useShareModalStore } from '@/store/useShareModalStore';
 import { useTaskStore } from '@/store/useTaskStore';
@@ -170,11 +171,34 @@ export function QuickShareMenu({ scopedTasks, scopeLabel }: QuickShareMenuProps)
     );
   };
 
+  const handleTriggerClick = () => {
+    if (!isIosNativeApp()) {
+      setOpen((prev) => !prev);
+      return;
+    }
+    triggerHaptic('selection');
+    const allPresets = [...todayRows, ...scheduleRows];
+    void showNativeActionSheet({
+      title: t.share.quickMenuTitle,
+      options: [
+        ...allPresets.map((row) => ({
+          title: `${row.label} (${presetCounts[row.preset]})`,
+        })),
+        { title: t.confirm.cancel, style: 'cancel' as const },
+      ],
+    }).then((idx) => {
+      if (idx !== null && allPresets[idx]) {
+        const chosen = allPresets[idx];
+        handleOpenPresetShare(chosen.preset, chosen.label);
+      }
+    });
+  };
+
   return (
     <div className="relative shrink-0" ref={containerRef}>
       <button
         type="button"
-        onClick={() => setOpen((prev) => !prev)}
+        onClick={handleTriggerClick}
         aria-expanded={open}
         aria-haspopup="menu"
         title={t.share.quickMenuTitle}

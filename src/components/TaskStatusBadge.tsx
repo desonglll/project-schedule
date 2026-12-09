@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { TASK_STATUSES, type TaskStatus } from '@/domain/task';
 import { useI18n } from '@/i18n/useI18n';
+import { isIosNativeApp, showNativeActionSheet, triggerHaptic } from '@/native/capacitor';
 
 interface TaskStatusBadgeProps {
   status: TaskStatus;
@@ -142,6 +143,25 @@ export function TaskStatusBadge({ status, onChange, onOpenChange }: TaskStatusBa
         type="button"
         onClick={(event) => {
           event.stopPropagation();
+          if (isIosNativeApp()) {
+            triggerHaptic('selection');
+            void showNativeActionSheet({
+              title: t.board.statusMenuAria,
+              options: [
+                ...TASK_STATUSES.map((candidate) => ({
+                  title: candidate === status ? `✓ ${t.status[candidate]}` : t.status[candidate],
+                })),
+                { title: t.confirm.cancel, style: 'cancel' as const },
+              ],
+            }).then((idx) => {
+              const chosen = idx !== null ? TASK_STATUSES[idx] : undefined;
+              if (chosen && chosen !== status) {
+                triggerHaptic(chosen === 'done' ? 'success' : 'light');
+                onChange(chosen);
+              }
+            });
+            return;
+          }
           if (!open) updatePos();
           setOpenState(!open);
         }}

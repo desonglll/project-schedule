@@ -1,7 +1,12 @@
+import { ActionSheet, ActionSheetButtonStyle } from '@capacitor/action-sheet';
 import { App as CapApp } from '@capacitor/app';
+import { Browser } from '@capacitor/browser';
+import { Camera, CameraResultType, CameraSource } from '@capacitor/camera';
 import { Clipboard } from '@capacitor/clipboard';
 import { Capacitor } from '@capacitor/core';
+import { Dialog } from '@capacitor/dialog';
 import { Haptics, ImpactStyle, NotificationType } from '@capacitor/haptics';
+import { Keyboard } from '@capacitor/keyboard';
 import { Share } from '@capacitor/share';
 import { SplashScreen } from '@capacitor/splash-screen';
 import { StatusBar, Style } from '@capacitor/status-bar';
@@ -9,7 +14,12 @@ import { StatusBar, Style } from '@capacitor/status-bar';
 /** Default cloud sync endpoint pre-configured for the native iOS / Android apps. */
 export const DEFAULT_NATIVE_BACKEND_URL = 'https://todo.sd-machine.online';
 
-export type HapticKind = 'light' | 'medium' | 'success' | 'selection';
+export type HapticKind = 'light' | 'medium' | 'success' | 'warning' | 'selection';
+
+export interface NativeActionSheetOption {
+  title: string;
+  style?: 'default' | 'destructive' | 'cancel';
+}
 
 export function isNativeApp(): boolean {
   try {
@@ -31,6 +41,10 @@ export function getNativePlatform(): 'ios' | 'android' | 'web' {
   return 'web';
 }
 
+export function isIosNativeApp(): boolean {
+  return isNativeApp() && getNativePlatform() === 'ios';
+}
+
 export function triggerHaptic(kind: HapticKind = 'light'): void {
   if (isNativeApp()) {
     void (async () => {
@@ -39,6 +53,8 @@ export function triggerHaptic(kind: HapticKind = 'light'): void {
           await Haptics.selectionChanged();
         } else if (kind === 'success') {
           await Haptics.notification({ type: NotificationType.Success });
+        } else if (kind === 'warning') {
+          await Haptics.notification({ type: NotificationType.Warning });
         } else if (kind === 'medium') {
           await Haptics.impact({ style: ImpactStyle.Medium });
         } else {
@@ -53,7 +69,7 @@ export function triggerHaptic(kind: HapticKind = 'light'): void {
 
   try {
     if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
-      navigator.vibrate(kind === 'medium' ? 14 : 8);
+      navigator.vibrate(kind === 'medium' || kind === 'warning' ? 14 : 8);
     }
   } catch {
     // Ignore browsers that block vibrate
@@ -139,18 +155,154 @@ export function canUseNativeShareSheet(): boolean {
 }
 
 /**
- * Initializes native lifecycle listeners (foreground sync, Android hardware back button,
- * and splash screen fade-out). Returns a cleanup callback for React useEffect.
+ * Displays a native iOS UIAlertController(.actionSheet) (or Android sheet) on native platforms.
+ * Returns the tapped button index, or null if dismissed / unavailable.
+ */
+export async function showNativeActionSheet(params: {
+  title?: string;
+  message?: string;
+  options: readonly NativeActionSheetOption[];
+}): Promise<number | null> {
+  if (!isNativeApp() || params.options.length === 0) {
+    return null;
+  }
+  try {
+    const result = await ActionSheet.showActions({
+      title: params.title,
+      message: params.message,
+      options: params.options.map((opt) => ({
+        title: opt.title,
+        style:
+          opt.style === 'destructive'
+            ? ActionSheetButtonStyle.Destructive
+            : opt.style === 'cancel'
+              ? ActionSheetButtonStyle.Cancel
+              : ActionSheetButtonStyle.Default,
+      })),
+    });
+    return typeof result.index === 'number' ? result.index : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Displays a native iOS UIAlertController(.alert) confirmation dialog.
+ */
+export async function showNativeConfirm(params: {
+  title: string;
+  message: string;
+  okButtonTitle?: string;
+  cancelButtonTitle?: string;
+}): Promise<boolean> {
+  if (!isNativeApp()) {
+    return false;
+  }
+  try {
+    const { value } = await Dialog.confirm({
+      title: params.title,
+      message: params.message,
+      okButtonTitle: params.okButtonTitle,
+      cancelButtonTitle: params.cancelButtonTitle,
+    });
+    return Boolean(value);
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Opens an external URL inside native SFSafariViewController (iOS) / Chrome Custom Tabs (Android).
+ */
+export async function openNativeBrowser(url: string): Promise<boolean> {
+  if (!/^https?:\/\//i.test(url)) {
+    return false;
+  }
+  if (isNativeApp()) {
+    try {
+      await Browser.open({
+        url,
+        presentationStyle: 'popover',
+      });
+      return true;
+    } catch {
+      return false;
+    }
+  }
+  if (typeof window !== 'undefined') {
+    window.open(url, '_blank', 'noopener,noreferrer');
+    return true;
+  }
+  return false;
+}
+
+/**
+ * Opens the native iOS Camera / Photo Library prompt and returns a standard File object
+ * ready for our attachment upload pipeline. Returns null if cancelled or unavailable.
+ */
+export async function pickNativePhotoAsFile(labels?: {
+  promptLabelHeader?: string;
+  promptLabelPhoto?: string;
+  promptLabelPicture?: string;
+  promptLabelCancel?: string;
+}): Promise<File | null> {
+  if (!isNativeApp()) {
+    return null;
+  }
+  try {
+    const photo = await Camera.getPhoto({
+      source: CameraSource.Prompt,
+      resultType: CameraResultType.Base64,
+      quality: 88,
+      allowEditing: false,
+      correctOrientation: true,
+      promptLabelHeader: labels?.promptLabelHeader ?? '选择图片',
+      promptLabelPhoto: labels?.promptLabelPhoto ?? '从相册选择',
+      promptLabelPicture: labels?.promptLabelPicture ?? '拍照',
+      promptLabelCancel: labels?.promptLabelCancel ?? '取消',
+    });
+    if (!photo.base64String) {
+      return null;
+    }
+    const format = (photo.format || 'jpeg').toLowerCase();
+    const mimeType =
+      format === 'png' ? 'image/png' : format === 'webp' ? 'image/webp' : 'image/jpeg';
+    const binary = window.atob(photo.base64String);
+    const bytes = new Uint8Array(binary.length);
+    for (let i = 0; i < binary.length; i += 1) {
+      bytes[i] = binary.charCodeAt(i);
+    }
+    const ext = format === 'jpeg' ? 'jpg' : format;
+    const fileName = `photo-${Date.now()}.${ext}`;
+    return new File([bytes], fileName, { type: mimeType });
+  } catch {
+    // User cancelled camera/photo picker or denied permission
+    return null;
+  }
+}
+
+/**
+ * Initializes native lifecycle listeners (foreground sync, iOS pull-to-refresh,
+ * iOS keyboard accessory bar, Android hardware back button, and splash fade-out).
  */
 export function initNativeAppBridge(handlers: {
   onResume?: () => void;
+  onPullToRefresh?: () => void;
   onBackButton?: () => boolean;
 }): () => void {
+  if (typeof document !== 'undefined') {
+    document.documentElement.dataset.platform = getNativePlatform();
+  }
+
   if (!isNativeApp()) {
     return () => {};
   }
 
   void SplashScreen.hide().catch(() => {});
+
+  if (isIosNativeApp()) {
+    void Keyboard.setAccessoryBarVisible({ isVisible: true }).catch(() => {});
+  }
 
   const listeners: Array<Promise<{ remove: () => Promise<void> }>> = [];
 
@@ -184,7 +336,17 @@ export function initNativeAppBridge(handlers: {
     );
   }
 
+  const handlePullRefresh = () => {
+    handlers.onPullToRefresh?.();
+  };
+  if (typeof window !== 'undefined' && handlers.onPullToRefresh) {
+    window.addEventListener('capacitor:pull-to-refresh', handlePullRefresh);
+  }
+
   return () => {
+    if (typeof window !== 'undefined' && handlers.onPullToRefresh) {
+      window.removeEventListener('capacitor:pull-to-refresh', handlePullRefresh);
+    }
     for (const handlePromise of listeners) {
       void handlePromise.then((handle) => handle.remove()).catch(() => {});
     }

@@ -20,7 +20,12 @@ import {
   type ShareSnapshotPayload,
 } from '@/domain/shareFormat';
 import { useI18n } from '@/i18n/useI18n';
-import { canUseNativeShareSheet, openNativeShareSheet } from '@/native/capacitor';
+import {
+  canUseNativeShareSheet,
+  isIosNativeApp,
+  openNativeBrowser,
+  openNativeShareSheet,
+} from '@/native/capacitor';
 import { useShareModalStore } from '@/store/useShareModalStore';
 import { useTaskStore } from '@/store/useTaskStore';
 import { copyTextToClipboard } from '@/utils/clipboard';
@@ -384,6 +389,12 @@ export function ShareExportModal() {
                     href={shareUrl}
                     target="_blank"
                     rel="noreferrer"
+                    onClick={(event) => {
+                      if (isIosNativeApp()) {
+                        event.preventDefault();
+                        void openNativeBrowser(shareUrl);
+                      }
+                    }}
                     className="inline-flex h-7 shrink-0 items-center gap-1 rounded-[var(--radius-control)] bg-accent px-2.5 text-[11.5px] font-medium text-accent-fg transition-colors hover:bg-accent-hover"
                   >
                     <ExternalLink className="h-3 w-3" />
