@@ -554,23 +554,25 @@ export function ScheduleHeader({
         </div>
       )}
 
-      <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[var(--text-caption)] text-ink-secondary">
-        <span>{todayFormatted}</span>
-        <span aria-hidden="true" className="text-line-strong">
-          ·
-        </span>
-        <div className="inline-flex items-center gap-2">
-          <div className="h-1.5 w-16 overflow-hidden rounded-full bg-line">
-            <div
-              className="h-full rounded-full bg-done-fg transition-[width] duration-400 ease-[var(--ease-spring)]"
-              style={{ width: `${completionPct}%` }}
-            />
-          </div>
-          <span className="tabular-nums text-ink-muted">
-            {t.header.completedProgress(doneCount, totalCount)}
+      {!iosNative && (
+        <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[var(--text-caption)] text-ink-secondary">
+          <span>{todayFormatted}</span>
+          <span aria-hidden="true" className="text-line-strong">
+            ·
           </span>
+          <div className="inline-flex items-center gap-2">
+            <div className="h-1.5 w-16 overflow-hidden rounded-full bg-line">
+              <div
+                className="h-full rounded-full bg-done-fg transition-[width] duration-400 ease-[var(--ease-spring)]"
+                style={{ width: `${completionPct}%` }}
+              />
+            </div>
+            <span className="tabular-nums text-ink-muted">
+              {t.header.completedProgress(doneCount, totalCount)}
+            </span>
+          </div>
         </div>
-      </div>
+      )}
 
       {mdImportOpen && (
         <MarkdownImportModal

@@ -14,8 +14,18 @@ import { TaskComposer } from '@/components/TaskComposer';
 import { TaskList } from '@/components/TaskList';
 import { ToastBar } from '@/components/ToastBar';
 import { WorkItemGroupList } from '@/components/WorkItemGroupList';
-import { normalizeProjectName, UNASSIGNED_PROJECT_FILTER } from '@/domain/project';
+import {
+  compareNaturalNames,
+  normalizeProjectName,
+  UNASSIGNED_PROJECT_FILTER,
+} from '@/domain/project';
 import { partitionScheduleTasks } from '@/domain/scheduleSort';
+import {
+  type CopyRangePreset,
+  collectShareTaskBundle,
+  formatSharePlainText,
+  selectTasksByCopyPreset,
+} from '@/domain/shareFormat';
 import {
   isTaskCompleted,
   type ScheduleTask,
@@ -26,10 +36,12 @@ import { computeTaskDiff } from '@/domain/taskHistory';
 import { useMarqueeSelect } from '@/hooks/useMarqueeSelect';
 import { useRealtimeSync } from '@/hooks/useRealtimeSync';
 import { useTaskKeyboardNav } from '@/hooks/useTaskKeyboardNav';
+import { formatHeaderDate } from '@/i18n';
 import { useI18n } from '@/i18n/useI18n';
 import {
   initNativeAppBridge,
   isIosNativeApp,
+  type NativeTaskDetailSnapshot,
   subscribeNativeChromeActions,
   syncNativeChromeState,
   triggerHaptic,
@@ -43,9 +55,11 @@ import {
 } from '@/storage/uiViewState';
 import { useAppearanceStore } from '@/store/useAppearanceStore';
 import { useAuthStore } from '@/store/useAuthStore';
+import { useMilestoneSkillStore } from '@/store/useMilestoneSkillStore';
 import { useProjectStore } from '@/store/useProjectStore';
 import { useShareModalStore } from '@/store/useShareModalStore';
 import { useTaskStore } from '@/store/useTaskStore';
+import { copyTextToClipboard } from '@/utils/clipboard';
 import {
   copyMultipleTasksMarkdownAction,
   copyMultipleTasksPlainTextAction,
@@ -582,13 +596,84 @@ function ScheduleWorkspace() {
     syncModalOpen,
   ]);
 
+  const iosNative = isIosNativeApp();
+  const milestoneSkills = useMilestoneSkillStore((state) => state.items);
+
+  const nativeProjectsSummary = useMemo(() => {
+    const projectMap = new Map<string, { name: string; activeCount: number; totalCount: number }>();
+    const milestonesMap = new Map<string, Set<string>>();
+    const allMilestonesSet = new Set<string>();
+    let unassignedCount = 0;
+
+    for (const task of topLevelTasks) {
+      const proj = normalizeProjectName(task.project);
+      const ms = task.workItem?.trim();
+      if (ms) {
+        allMilestonesSet.add(ms);
+      }
+      if (!proj) {
+        unassignedCount += 1;
+        continue;
+      }
+      const key = proj.toLowerCase();
+      const entry = projectMap.get(key) ?? { name: proj, activeCount: 0, totalCount: 0 };
+      entry.totalCount += 1;
+      if (!isTaskCompleted(task)) {
+        entry.activeCount += 1;
+      }
+      projectMap.set(key, entry);
+      if (ms) {
+        const set = milestonesMap.get(entry.name) ?? new Set<string>();
+        set.add(ms);
+        milestonesMap.set(entry.name, set);
+      }
+    }
+
+    const projects = [...projectMap.values()].sort((a, b) => compareNaturalNames(a.name, b.name));
+    const milestonesByProject: Record<string, string[]> = {};
+    for (const [projName, set] of milestonesMap.entries()) {
+      milestonesByProject[projName] = [...set].sort(compareNaturalNames);
+    }
+    const allMilestones = [...allMilestonesSet].sort(compareNaturalNames);
+    return { projects, unassignedCount, milestonesByProject, allMilestones };
+  }, [topLevelTasks]);
+
+  const activeNativeTaskDetail = useMemo<NativeTaskDetailSnapshot | null>(() => {
+    if (!iosNative || !expandedTaskId) {
+      return null;
+    }
+    const target = tasks.find((item) => item.id === expandedTaskId);
+    if (!target) {
+      return null;
+    }
+    const childTasks = childrenByParentId.get(target.id) ?? [];
+    return {
+      id: target.id,
+      title: target.title,
+      status: target.status,
+      deadline: target.deadline,
+      isQueued: target.queueOrder !== null,
+      project: target.project ?? '',
+      workItem: target.workItem ?? '',
+      details: target.details ?? '',
+      plan: target.plan ?? '',
+      subtasks: childTasks.map((child) => ({
+        id: child.id,
+        title: child.title,
+        completed: isTaskCompleted(child),
+      })),
+      attachmentCount: target.attachments?.length ?? 0,
+    };
+  }, [childrenByParentId, expandedTaskId, iosNative, tasks]);
+
   useEffect(() => {
-    if (!isIosNativeApp()) {
+    if (!iosNative) {
       return;
     }
     const canvasHex =
       getComputedStyle(document.documentElement).getPropertyValue('--color-canvas').trim() ||
       (resolvedMode === 'dark' ? '#191919' : '#f7f6f3');
+    const totalDone = topLevelTasks.filter(isTaskCompleted).length;
     syncNativeChromeState({
       title: t.app.title,
       viewMode,
@@ -596,7 +681,25 @@ function ScheduleWorkspace() {
       theme,
       locale,
       canvasHex,
+      dateText: formatHeaderDate(now, locale),
+      progressDone: totalDone,
+      progressTotal: topLevelTasks.length,
+      projects: nativeProjectsSummary.projects,
+      unassignedCount: nativeProjectsSummary.unassignedCount,
+      selectedProject,
+      milestonesByProject: nativeProjectsSummary.milestonesByProject,
+      allMilestones: nativeProjectsSummary.allMilestones,
+      filter,
+      filterCounts: {
+        all: filterCounts.all,
+        active: filterCounts.active,
+        done: filterCounts.done,
+      },
+      searchQuery,
       selectionMode,
+      selectedCount: multiSelectedIds.size,
+      totalVisibleCount: orderedVisibleTasks.length,
+      activeTaskDetail: activeNativeTaskDetail,
       isSyncing,
       pendingCount: pendingSyncCount,
       liveConnected,
@@ -619,6 +722,15 @@ function ScheduleWorkspace() {
         exportMarkdown: t.header.exportMarkdown,
         importMarkdown: t.header.importMarkdown,
         resetStarter: t.header.resetStarter,
+        searchPrompt: t.filters.searchPlaceholder,
+        allProjects: t.projects.all,
+        unassigned: t.projects.unassigned,
+        filterAll: t.filters.labels.all,
+        filterActive: t.filters.labels.active,
+        filterDone: t.filters.labels.done,
+        multiSelect: t.bulk.toggleSelect,
+        exitMultiSelect: t.bulk.toggleSelectExit,
+        quickShare: t.share.modalTitle,
         themes: {
           notion: t.appearance.themes.notion.name,
           apple: t.appearance.themes.apple.name,
@@ -628,26 +740,77 @@ function ScheduleWorkspace() {
       },
     });
   }, [
+    activeNativeTaskDetail,
     authBackendUrl,
     authRequired,
     authUser?.username,
     authenticated,
+    filter,
+    filterCounts.active,
+    filterCounts.all,
+    filterCounts.done,
+    iosNative,
     isSyncing,
     liveConnected,
     locale,
+    multiSelectedIds.size,
+    nativeProjectsSummary,
+    now,
+    orderedVisibleTasks.length,
     pendingSyncCount,
     resolvedMode,
+    searchQuery,
+    selectedProject,
     selectionMode,
     t,
     theme,
+    topLevelTasks,
     viewMode,
   ]);
 
+  const nativeActionCtxRef = useRef({
+    handleToggleSelectionMode,
+    handleSelectAllVisible,
+    handleBulkSetStatus,
+    handleBulkMove,
+    handleBulkCopy,
+    handleBulkDelete,
+    handleExitMultiSelect,
+    multiSelectedIds,
+    projectScopedTasks,
+    tasks,
+    selectedProject,
+    milestoneSkills,
+    locale,
+    t,
+    showNotice,
+    now,
+  });
+  nativeActionCtxRef.current = {
+    handleToggleSelectionMode,
+    handleSelectAllVisible,
+    handleBulkSetStatus,
+    handleBulkMove,
+    handleBulkCopy,
+    handleBulkDelete,
+    handleExitMultiSelect,
+    multiSelectedIds,
+    projectScopedTasks,
+    tasks,
+    selectedProject,
+    milestoneSkills,
+    locale,
+    t,
+    showNotice,
+    now,
+  };
+
   useEffect(() => {
-    if (!isIosNativeApp()) {
+    if (!iosNative) {
       return;
     }
     return subscribeNativeChromeActions((action) => {
+      const ctx = nativeActionCtxRef.current;
       if (
         action.type === 'set-view' &&
         (action.payload === 'schedule' ||
@@ -655,9 +818,60 @@ function ScheduleWorkspace() {
           action.payload === 'board')
       ) {
         setViewMode(action.payload);
-      } else if (action.type === 'quick-add') {
-        window.scrollTo({ top: 0, behavior: 'smooth' });
-        window.setTimeout(() => composerInputRef.current?.focus(), 220);
+      } else if (action.type === 'create-task' && action.payload?.title) {
+        addTask({
+          title: action.payload.title,
+          deadline: action.payload.deadline,
+          jumpToFront: Boolean(action.payload.jumpToFront),
+          project: action.payload.project,
+          workItem: action.payload.workItem,
+          details: action.payload.details,
+          plan: action.payload.plan,
+        });
+      } else if (action.type === 'set-search') {
+        setSearchQuery(action.payload ?? '');
+      } else if (action.type === 'set-project') {
+        setSelectedProject(action.payload ? action.payload : null);
+      } else if (
+        action.type === 'set-filter' &&
+        (action.payload === 'all' || action.payload === 'active' || action.payload === 'done')
+      ) {
+        setFilter(action.payload);
+      } else if (action.type === 'toggle-selection') {
+        ctx.handleToggleSelectionMode();
+      } else if (action.type === 'quick-share' && action.payload) {
+        if (action.payload === 'open_modal') {
+          openShareModalForTasks(ctx.projectScopedTasks.map((item) => item.id));
+        } else {
+          const preset = action.payload as CopyRangePreset;
+          const roots = selectTasksByCopyPreset(ctx.projectScopedTasks, preset, ctx.now);
+          if (roots.length === 0) {
+            ctx.showNotice(ctx.t.share.emptyPresetToast, 'warning');
+          } else {
+            const { bundle } = collectShareTaskBundle(roots, ctx.tasks);
+            const scopePrefix =
+              ctx.selectedProject && ctx.selectedProject !== UNASSIGNED_PROJECT_FILTER
+                ? `${ctx.selectedProject} · `
+                : '';
+            const text = formatSharePlainText(
+              {
+                title: `${scopePrefix}${ctx.t.app.title}`,
+                tasks: bundle,
+                milestoneSkills: ctx.milestoneSkills,
+              },
+              { includeSubtasks: true, includeDetails: true, locale: ctx.locale },
+              ctx.now,
+            );
+            void copyTextToClipboard(text).then((ok) => {
+              ctx.showNotice(
+                ok
+                  ? ctx.t.contextMenu.copiedSelectedToast(roots.length)
+                  : ctx.t.contextMenu.copyFailedToast,
+                ok ? 'success' : 'warning',
+              );
+            });
+          }
+        }
       } else if (action.type === 'open-sync') {
         setSyncModalOpen(true);
       } else if (action.type === 'open-auth') {
@@ -677,9 +891,88 @@ function ScheduleWorkspace() {
         (action.payload === 'zh-CN' || action.payload === 'en' || action.payload === 'ja')
       ) {
         setLocale(action.payload);
+      } else if (action.type === 'bulk-select-all') {
+        ctx.handleSelectAllVisible();
+      } else if (action.type === 'bulk-clear') {
+        setMultiSelectedIds(new Set());
+      } else if (action.type === 'bulk-status' && action.payload) {
+        ctx.handleBulkSetStatus(action.payload);
+      } else if (action.type === 'bulk-move-project') {
+        const nextProject = action.payload?.trim() ? action.payload.trim() : null;
+        ctx.handleBulkMove({ project: nextProject });
+      } else if (action.type === 'bulk-copy' && action.payload) {
+        ctx.handleBulkCopy(action.payload);
+      } else if (action.type === 'bulk-share') {
+        openShareModalForTasks([...ctx.multiSelectedIds]);
+      } else if (action.type === 'bulk-delete') {
+        ctx.handleBulkDelete();
+      } else if (action.type === 'bulk-exit') {
+        ctx.handleExitMultiSelect();
+      } else if (action.type === 'detail-save-task' && action.payload?.id) {
+        const { id, title, status, deadline, isQueued, project, workItem, details, plan } =
+          action.payload;
+        const existing = ctx.tasks.find((item) => item.id === id);
+        if (existing) {
+          updateTask(id, {
+            title,
+            deadline,
+            project: project ? project : null,
+            workItem: workItem ? workItem : null,
+            details,
+            plan,
+          });
+          if (status && status !== existing.status) {
+            setTaskStatus(id, status);
+          }
+          if (typeof isQueued === 'boolean') {
+            const wasQueued = existing.queueOrder !== null;
+            if (isQueued && !wasQueued) {
+              jumpToFront(id);
+            } else if (!isQueued && wasQueued) {
+              releaseFromQueue(id);
+            }
+          }
+        }
+      } else if (action.type === 'detail-toggle-subtask' && action.payload) {
+        toggleComplete(action.payload);
+      } else if (
+        action.type === 'detail-add-subtask' &&
+        action.payload?.parentId &&
+        action.payload.title
+      ) {
+        addTask({
+          title: action.payload.title,
+          parentId: action.payload.parentId,
+        });
+      } else if (action.type === 'detail-delete-subtask' && action.payload) {
+        deleteTask(action.payload);
+      } else if (action.type === 'detail-share-task' && action.payload) {
+        openShareModalForTasks([action.payload]);
+      } else if (action.type === 'detail-delete-task' && action.payload) {
+        deleteTask(action.payload);
+        setExpandedTaskId(null);
+      } else if (action.type === 'detail-closed') {
+        setExpandedTaskId(null);
       }
     });
-  }, [openAuthModal, setLocale, setTheme, setViewMode, toggleLightDark]);
+  }, [
+    addTask,
+    deleteTask,
+    iosNative,
+    jumpToFront,
+    openAuthModal,
+    releaseFromQueue,
+    setFilter,
+    setLocale,
+    setSearchQuery,
+    setSelectedProject,
+    setTaskStatus,
+    setTheme,
+    setViewMode,
+    toggleComplete,
+    toggleLightDark,
+    updateTask,
+  ]);
 
   useTaskKeyboardNav({
     orderedTasks: orderedVisibleTasks,
@@ -763,42 +1056,46 @@ function ScheduleWorkspace() {
           onNotify={showNotice}
         />
 
-        <ProjectBar
-          tasks={topLevelTasks}
-          onRenameProject={renameProjectInTasks}
-          onClearProject={clearProjectFromTasks}
-        />
+        {!iosNative && (
+          <>
+            <ProjectBar
+              tasks={topLevelTasks}
+              onRenameProject={renameProjectInTasks}
+              onClearProject={clearProjectFromTasks}
+            />
 
-        <TaskComposer
-          now={now}
-          defaultProject={
-            selectedProject && selectedProject !== UNASSIGNED_PROJECT_FILTER
-              ? selectedProject
-              : undefined
-          }
-          showWorkItemPicker={viewMode === 'grouped'}
-          inputRef={composerInputRef}
-          onAddTask={addTask}
-        />
+            <TaskComposer
+              now={now}
+              defaultProject={
+                selectedProject && selectedProject !== UNASSIGNED_PROJECT_FILTER
+                  ? selectedProject
+                  : undefined
+              }
+              showWorkItemPicker={viewMode === 'grouped'}
+              inputRef={composerInputRef}
+              onAddTask={addTask}
+            />
 
-        <FilterBar
-          filter={filter}
-          counts={filterCounts}
-          viewMode={viewMode}
-          selectionMode={selectionMode}
-          searchQuery={searchQuery}
-          scopedTasks={projectScopedTasks}
-          scopeLabel={
-            selectedProject && selectedProject !== UNASSIGNED_PROJECT_FILTER
-              ? selectedProject
-              : undefined
-          }
-          searchInputRef={searchInputRef}
-          onFilterChange={handleFilterChange}
-          onViewModeChange={handleViewModeChange}
-          onToggleSelectionMode={handleToggleSelectionMode}
-          onSearchChange={setSearchQuery}
-        />
+            <FilterBar
+              filter={filter}
+              counts={filterCounts}
+              viewMode={viewMode}
+              selectionMode={selectionMode}
+              searchQuery={searchQuery}
+              scopedTasks={projectScopedTasks}
+              scopeLabel={
+                selectedProject && selectedProject !== UNASSIGNED_PROJECT_FILTER
+                  ? selectedProject
+                  : undefined
+              }
+              searchInputRef={searchInputRef}
+              onFilterChange={handleFilterChange}
+              onViewModeChange={handleViewModeChange}
+              onToggleSelectionMode={handleToggleSelectionMode}
+              onSearchChange={setSearchQuery}
+            />
+          </>
+        )}
 
         {viewMode === 'board' ? (
           <TaskBoardView
@@ -806,7 +1103,7 @@ function ScheduleWorkspace() {
             now={now}
             searchQuery={searchQuery}
             selectedProject={selectedProject}
-            expandedTaskId={expandedTaskId}
+            expandedTaskId={iosNative ? null : expandedTaskId}
             multiSelectMode={selectionMode}
             multiSelectedIds={multiSelectedIds}
             onToggleExpand={handleToggleExpand}
@@ -825,7 +1122,7 @@ function ScheduleWorkspace() {
             highlightedTaskId={highlightedTaskId}
             highlightSeq={highlightSeq}
             selectedTaskId={selectedTaskId}
-            expandedTaskId={expandedTaskId}
+            expandedTaskId={iosNative ? null : expandedTaskId}
             renameRequest={renameRequest}
             multiSelectMode={selectionMode}
             multiSelectedIds={multiSelectedIds}
@@ -852,7 +1149,7 @@ function ScheduleWorkspace() {
             highlightedTaskId={highlightedTaskId}
             highlightSeq={highlightSeq}
             selectedTaskId={selectedTaskId}
-            expandedTaskId={expandedTaskId}
+            expandedTaskId={iosNative ? null : expandedTaskId}
             renameRequest={renameRequest}
             completedExpanded={completedExpanded}
             multiSelectMode={selectionMode}
@@ -874,7 +1171,7 @@ function ScheduleWorkspace() {
         )}
       </main>
 
-      {selectionMode && (
+      {selectionMode && !iosNative && (
         <BulkActionBar
           selectedCount={multiSelectedIds.size}
           totalVisibleCount={orderedVisibleTasks.length}

@@ -17,6 +17,10 @@
 		9575E845302683A8004C1ED7 /* App.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9575E844302683A6004C1ED7 /* App.swift */; };
 		9575E847302683C1004C1ED7 /* CapacitorView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9575E846302683BC004C1ED7 /* CapacitorView.swift */; };
 		9575E849302683D7004C1ED7 /* SceneDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9575E848302683D5004C1ED7 /* SceneDelegate.swift */; };
+		A1B2C3D430268401004C1ED7 /* NativeTopControls.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D430268400004C1ED7 /* NativeTopControls.swift */; };
+		A1B2C3D430268403004C1ED7 /* NativeComposerSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D430268402004C1ED7 /* NativeComposerSheet.swift */; };
+		A1B2C3D430268405004C1ED7 /* NativeBulkBar.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D430268404004C1ED7 /* NativeBulkBar.swift */; };
+		A1B2C3D430268407004C1ED7 /* NativeTaskDetailSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D430268406004C1ED7 /* NativeTaskDetailSheet.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -31,6 +35,10 @@
 		9575E844302683A6004C1ED7 /* App.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = App.swift; sourceTree = "<group>"; };
 		9575E846302683BC004C1ED7 /* CapacitorView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CapacitorView.swift; sourceTree = "<group>"; };
 		9575E848302683D5004C1ED7 /* SceneDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SceneDelegate.swift; sourceTree = "<group>"; };
+		A1B2C3D430268400004C1ED7 /* NativeTopControls.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NativeTopControls.swift; sourceTree = "<group>"; };
+		A1B2C3D430268402004C1ED7 /* NativeComposerSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NativeComposerSheet.swift; sourceTree = "<group>"; };
+		A1B2C3D430268404004C1ED7 /* NativeBulkBar.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NativeBulkBar.swift; sourceTree = "<group>"; };
+		A1B2C3D430268406004C1ED7 /* NativeTaskDetailSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NativeTaskDetailSheet.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -66,6 +74,10 @@
 			children = (
 				9575E846302683BC004C1ED7 /* CapacitorView.swift */,
 				9575E844302683A6004C1ED7 /* App.swift */,
+				A1B2C3D430268400004C1ED7 /* NativeTopControls.swift */,
+				A1B2C3D430268402004C1ED7 /* NativeComposerSheet.swift */,
+				A1B2C3D430268404004C1ED7 /* NativeBulkBar.swift */,
+				A1B2C3D430268406004C1ED7 /* NativeTaskDetailSheet.swift */,
 				50379B222058CBB4000EE86E /* capacitor.config.json */,
 				504EC3071FED79650016851F /* AppDelegate.swift */,
 				9575E848302683D5004C1ED7 /* SceneDelegate.swift */,
@@ -162,6 +174,10 @@
 				504EC3081FED79650016851F /* AppDelegate.swift in Sources */,
 				9575E847302683C1004C1ED7 /* CapacitorView.swift in Sources */,
 				9575E849302683D7004C1ED7 /* SceneDelegate.swift in Sources */,
+				A1B2C3D430268401004C1ED7 /* NativeTopControls.swift in Sources */,
+				A1B2C3D430268403004C1ED7 /* NativeComposerSheet.swift in Sources */,
+				A1B2C3D430268405004C1ED7 /* NativeBulkBar.swift in Sources */,
+				A1B2C3D430268407004C1ED7 /* NativeTaskDetailSheet.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
