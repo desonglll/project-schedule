@@ -3,7 +3,6 @@ import { AppContextMenu } from '@/components/AppContextMenu';
 import { AuthModal } from '@/components/AuthModal';
 import { BulkActionBar, type BulkCopyFormat } from '@/components/BulkActionBar';
 import { FilterBar, type FilterCounts } from '@/components/FilterBar';
-import { IosLiquidGlassTabBar } from '@/components/IosLiquidGlassTabBar';
 import { ProjectBar } from '@/components/ProjectBar';
 import { PublicShareView } from '@/components/PublicShareView';
 import { ScheduleHeader } from '@/components/ScheduleHeader';
@@ -28,7 +27,13 @@ import { useMarqueeSelect } from '@/hooks/useMarqueeSelect';
 import { useRealtimeSync } from '@/hooks/useRealtimeSync';
 import { useTaskKeyboardNav } from '@/hooks/useTaskKeyboardNav';
 import { useI18n } from '@/i18n/useI18n';
-import { initNativeAppBridge, isIosNativeApp, triggerHaptic } from '@/native/capacitor';
+import {
+  initNativeAppBridge,
+  isIosNativeApp,
+  subscribeNativeChromeActions,
+  syncNativeChromeState,
+  triggerHaptic,
+} from '@/native/capacitor';
 import {
   loadInitialUiViewState,
   loadStoredUiViewState,
@@ -125,6 +130,10 @@ function ScheduleWorkspace() {
   const undoLastAction = useTaskStore((state) => state.undoLastAction);
   const dismissToast = useTaskStore((state) => state.dismissToast);
   const showNotice = useTaskStore((state) => state.showNotice);
+  const theme = useAppearanceStore((state) => state.theme);
+  const resolvedMode = useAppearanceStore((state) => state.resolvedMode);
+  const setTheme = useAppearanceStore((state) => state.setTheme);
+  const toggleLightDark = useAppearanceStore((state) => state.toggleLightDark);
   const syncSystemPreference = useAppearanceStore((state) => state.syncSystemPreference);
   const authBackendUrl = useAuthStore((state) => state.backendUrl);
   const authRequired = useAuthStore((state) => state.authRequired);
@@ -135,7 +144,7 @@ function ScheduleWorkspace() {
   const closeAuthModal = useAuthStore((state) => state.closeModal);
   const refreshAuthStatus = useAuthStore((state) => state.refreshStatus);
 
-  const { t } = useI18n();
+  const { locale, setLocale, t } = useI18n();
   const composerInputRef = useRef<HTMLInputElement>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
   const [now, setNow] = useState(() => new Date());
@@ -573,6 +582,105 @@ function ScheduleWorkspace() {
     syncModalOpen,
   ]);
 
+  useEffect(() => {
+    if (!isIosNativeApp()) {
+      return;
+    }
+    const canvasHex =
+      getComputedStyle(document.documentElement).getPropertyValue('--color-canvas').trim() ||
+      (resolvedMode === 'dark' ? '#191919' : '#f7f6f3');
+    syncNativeChromeState({
+      title: t.app.title,
+      viewMode,
+      resolvedMode,
+      theme,
+      locale,
+      canvasHex,
+      selectionMode,
+      isSyncing,
+      pendingCount: pendingSyncCount,
+      liveConnected,
+      showAuthButton: authRequired || Boolean(authBackendUrl),
+      authenticated,
+      username: authUser?.username ?? null,
+      labels: {
+        schedule: t.workItems.viewSchedule,
+        grouped: t.workItems.viewGrouped,
+        board: t.workItems.viewBoard,
+        quickAdd: t.composer.add,
+        sync: t.sync.menuItem,
+        account: t.auth.menuItem,
+        signIn: t.auth.signInButton,
+        themeMenu: t.appearance.panelTitle,
+        languageMenu: 'Language / 语言',
+        switchThemeMode:
+          resolvedMode === 'dark' ? t.appearance.switchToLight : t.appearance.switchToDark,
+        copyMarkdown: t.header.copyMarkdown,
+        exportMarkdown: t.header.exportMarkdown,
+        importMarkdown: t.header.importMarkdown,
+        resetStarter: t.header.resetStarter,
+        themes: {
+          notion: t.appearance.themes.notion.name,
+          apple: t.appearance.themes.apple.name,
+          github: t.appearance.themes.github.name,
+          google: t.appearance.themes.google.name,
+        },
+      },
+    });
+  }, [
+    authBackendUrl,
+    authRequired,
+    authUser?.username,
+    authenticated,
+    isSyncing,
+    liveConnected,
+    locale,
+    pendingSyncCount,
+    resolvedMode,
+    selectionMode,
+    t,
+    theme,
+    viewMode,
+  ]);
+
+  useEffect(() => {
+    if (!isIosNativeApp()) {
+      return;
+    }
+    return subscribeNativeChromeActions((action) => {
+      if (
+        action.type === 'set-view' &&
+        (action.payload === 'schedule' ||
+          action.payload === 'grouped' ||
+          action.payload === 'board')
+      ) {
+        setViewMode(action.payload);
+      } else if (action.type === 'quick-add') {
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+        window.setTimeout(() => composerInputRef.current?.focus(), 220);
+      } else if (action.type === 'open-sync') {
+        setSyncModalOpen(true);
+      } else if (action.type === 'open-auth') {
+        openAuthModal();
+      } else if (action.type === 'toggle-theme') {
+        toggleLightDark();
+      } else if (
+        action.type === 'set-theme' &&
+        (action.payload === 'notion' ||
+          action.payload === 'apple' ||
+          action.payload === 'github' ||
+          action.payload === 'google')
+      ) {
+        setTheme(action.payload);
+      } else if (
+        action.type === 'set-locale' &&
+        (action.payload === 'zh-CN' || action.payload === 'en' || action.payload === 'ja')
+      ) {
+        setLocale(action.payload);
+      }
+    });
+  }, [openAuthModal, setLocale, setTheme, setViewMode, toggleLightDark]);
+
   useTaskKeyboardNav({
     orderedTasks: orderedVisibleTasks,
     selectedTaskId: selectionMode ? null : selectedTaskId,
@@ -619,7 +727,7 @@ function ScheduleWorkspace() {
       <main
         className={`mx-auto flex w-full flex-col gap-5 px-4 transition-[max-width] duration-200 sm:gap-6 sm:px-7 sm:pb-24 sm:pt-12 ${
           isIosNativeApp()
-            ? 'pb-[calc(6.5rem+env(safe-area-inset-bottom))] pt-[calc(env(safe-area-inset-top)+56px)]'
+            ? 'pb-[calc(6.5rem+env(safe-area-inset-bottom))] pt-3'
             : 'pb-[calc(5.5rem+env(safe-area-inset-bottom))] pt-[max(1.5rem,env(safe-area-inset-top))]'
         } ${viewMode === 'board' ? 'max-w-[1260px]' : 'max-w-[820px]'}`}
       >
@@ -765,17 +873,6 @@ function ScheduleWorkspace() {
           />
         )}
       </main>
-
-      {isIosNativeApp() && !selectionMode && (
-        <IosLiquidGlassTabBar
-          viewMode={viewMode}
-          onViewModeChange={handleViewModeChange}
-          onQuickAdd={() => {
-            window.scrollTo({ top: 0, behavior: 'smooth' });
-            window.setTimeout(() => composerInputRef.current?.focus(), 220);
-          }}
-        />
-      )}
 
       {selectionMode && (
         <BulkActionBar
