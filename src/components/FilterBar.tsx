@@ -2,6 +2,7 @@ import { CalendarClock, Kanban, Layers, ListChecks, Search, X } from 'lucide-rea
 import type { RefObject } from 'react';
 import type { ScheduleTask, TaskFilter } from '@/domain/task';
 import { useI18n } from '@/i18n/useI18n';
+import { isIosNativeApp } from '@/native/capacitor';
 import type { TaskViewMode } from '@/store/useProjectStore';
 import { QuickShareMenu } from './QuickShareMenu';
 
@@ -39,6 +40,7 @@ export function FilterBar({
   onSearchChange,
 }: FilterBarProps) {
   const { t } = useI18n();
+  const iosNative = isIosNativeApp();
   const effectiveTab: TaskFilter =
     filter === 'in_progress' || filter === 'blocked' || filter === 'in_review' || filter === 'todo'
       ? 'active'
@@ -124,56 +126,58 @@ export function FilterBar({
           </button>
         </div>
 
-        <fieldset
-          aria-label={t.workItems.viewToggleAria}
-          className="grid h-9 w-full grid-cols-3 items-center rounded-[var(--radius-control)] border border-line bg-surface-subtle/80 p-0.5 sm:inline-flex sm:h-8 sm:w-auto sm:shrink-0"
-        >
-          <button
-            type="button"
-            aria-pressed={viewMode === 'schedule'}
-            onClick={() => onViewModeChange('schedule')}
-            className={`inline-flex h-full min-w-0 items-center justify-center gap-1 whitespace-nowrap rounded-[calc(var(--radius-control)-2px)] px-2 text-[12px] font-medium transition-colors sm:shrink-0 sm:text-[var(--text-micro)] ${
-              viewMode === 'schedule'
-                ? 'bg-surface text-ink-primary shadow-[var(--shadow-card)]'
-                : 'text-ink-muted hover:text-ink-primary'
-            }`}
+        {!iosNative && (
+          <fieldset
+            aria-label={t.workItems.viewToggleAria}
+            className="grid h-9 w-full grid-cols-3 items-center rounded-[var(--radius-control)] border border-line bg-surface-subtle/80 p-0.5 sm:inline-flex sm:h-8 sm:w-auto sm:shrink-0"
           >
-            <CalendarClock className="h-3.5 w-3.5 shrink-0 sm:h-3 sm:w-3" />
-            <span className="truncate">{t.workItems.viewSchedule}</span>
-          </button>
-          <button
-            type="button"
-            aria-pressed={viewMode === 'grouped'}
-            onClick={() => onViewModeChange('grouped')}
-            className={`inline-flex h-full min-w-0 items-center justify-center gap-1 whitespace-nowrap rounded-[calc(var(--radius-control)-2px)] px-2 text-[12px] font-medium transition-colors sm:shrink-0 sm:text-[var(--text-micro)] ${
-              viewMode === 'grouped'
-                ? 'bg-surface text-ink-primary shadow-[var(--shadow-card)]'
-                : 'text-ink-muted hover:text-ink-primary'
-            }`}
-          >
-            <Layers className="h-3.5 w-3.5 shrink-0 sm:h-3 sm:w-3" />
-            <span className="truncate">{t.workItems.viewGrouped}</span>
-          </button>
-          <button
-            type="button"
-            aria-pressed={viewMode === 'board'}
-            onClick={() => onViewModeChange('board')}
-            className={`inline-flex h-full min-w-0 items-center justify-center gap-1 whitespace-nowrap rounded-[calc(var(--radius-control)-2px)] px-2 text-[12px] font-medium transition-colors sm:shrink-0 sm:text-[var(--text-micro)] ${
-              viewMode === 'board'
-                ? 'bg-surface text-ink-primary shadow-[var(--shadow-card)]'
-                : 'text-ink-muted hover:text-ink-primary'
-            }`}
-          >
-            <Kanban className="h-3.5 w-3.5 shrink-0 sm:h-3 sm:w-3" />
-            <span className="truncate">{t.workItems.viewBoard}</span>
-          </button>
-        </fieldset>
+            <button
+              type="button"
+              aria-pressed={viewMode === 'schedule'}
+              onClick={() => onViewModeChange('schedule')}
+              className={`inline-flex h-full min-w-0 items-center justify-center gap-1 whitespace-nowrap rounded-[calc(var(--radius-control)-2px)] px-2 text-[12px] font-medium transition-colors sm:shrink-0 sm:text-[var(--text-micro)] ${
+                viewMode === 'schedule'
+                  ? 'bg-surface text-ink-primary shadow-[var(--shadow-card)]'
+                  : 'text-ink-muted hover:text-ink-primary'
+              }`}
+            >
+              <CalendarClock className="h-3.5 w-3.5 shrink-0 sm:h-3 sm:w-3" />
+              <span className="truncate">{t.workItems.viewSchedule}</span>
+            </button>
+            <button
+              type="button"
+              aria-pressed={viewMode === 'grouped'}
+              onClick={() => onViewModeChange('grouped')}
+              className={`inline-flex h-full min-w-0 items-center justify-center gap-1 whitespace-nowrap rounded-[calc(var(--radius-control)-2px)] px-2 text-[12px] font-medium transition-colors sm:shrink-0 sm:text-[var(--text-micro)] ${
+                viewMode === 'grouped'
+                  ? 'bg-surface text-ink-primary shadow-[var(--shadow-card)]'
+                  : 'text-ink-muted hover:text-ink-primary'
+              }`}
+            >
+              <Layers className="h-3.5 w-3.5 shrink-0 sm:h-3 sm:w-3" />
+              <span className="truncate">{t.workItems.viewGrouped}</span>
+            </button>
+            <button
+              type="button"
+              aria-pressed={viewMode === 'board'}
+              onClick={() => onViewModeChange('board')}
+              className={`inline-flex h-full min-w-0 items-center justify-center gap-1 whitespace-nowrap rounded-[calc(var(--radius-control)-2px)] px-2 text-[12px] font-medium transition-colors sm:shrink-0 sm:text-[var(--text-micro)] ${
+                viewMode === 'board'
+                  ? 'bg-surface text-ink-primary shadow-[var(--shadow-card)]'
+                  : 'text-ink-muted hover:text-ink-primary'
+              }`}
+            >
+              <Kanban className="h-3.5 w-3.5 shrink-0 sm:h-3 sm:w-3" />
+              <span className="truncate">{t.workItems.viewBoard}</span>
+            </button>
+          </fieldset>
+        )}
 
         <label className="group/search relative flex w-full min-w-0 items-center sm:min-w-[128px] sm:max-w-[188px] sm:flex-1">
-          <Search className="pointer-events-none absolute left-2.5 h-3.5 w-3.5 text-ink-muted transition-colors group-focus-within/search:text-ink-secondary" />
+          <Search className="pointer-events-none absolute left-3 h-3.5 w-3.5 text-ink-muted transition-colors group-focus-within/search:text-ink-secondary sm:left-2.5" />
           <input
             ref={searchInputRef}
-            type="text"
+            type={iosNative ? 'search' : 'text'}
             value={searchQuery}
             onChange={(event) => onSearchChange(event.target.value)}
             onKeyDown={(event) => {
@@ -184,7 +188,9 @@ export function FilterBar({
             }}
             placeholder={t.filters.searchPlaceholder}
             aria-label={t.filters.searchAria}
-            className="h-9 w-full min-w-0 rounded-[var(--radius-control)] border border-line/75 bg-surface-subtle/85 pl-8 pr-7 text-base text-ink-primary placeholder:text-ink-muted/85 transition-colors hover:border-line-strong hover:bg-surface-hover/70 focus:border-line-strong focus:bg-surface focus:outline-none sm:h-8 sm:text-[var(--text-caption)]"
+            className={`h-9 w-full min-w-0 border border-line/75 bg-surface-subtle/85 pl-8 pr-7 text-base text-ink-primary placeholder:text-ink-muted/85 transition-colors hover:border-line-strong hover:bg-surface-hover/70 focus:border-line-strong focus:bg-surface focus:outline-none sm:h-8 sm:text-[var(--text-caption)] ${
+              iosNative ? 'rounded-full pl-9' : 'rounded-[var(--radius-control)]'
+            }`}
           />
           {searchQuery ? (
             <button

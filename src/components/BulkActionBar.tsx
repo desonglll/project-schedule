@@ -329,7 +329,11 @@ export function BulkActionBar({
       <section
         data-no-marquee="true"
         aria-label={t.bulk.toggleSelect}
-        className="surface-floating animate-popover-enter fixed bottom-[max(1rem,env(safe-area-inset-bottom))] left-1/2 z-40 flex w-[calc(100vw-1.5rem)] max-w-[calc(100vw-1.5rem)] -translate-x-1/2 flex-wrap items-center justify-center gap-1.5 rounded-[var(--radius-card)] border border-line-strong px-2.5 py-2 shadow-[var(--shadow-floating)] sm:w-auto sm:flex-nowrap sm:gap-2 sm:rounded-[var(--radius-pill)] sm:px-3"
+        className={`animate-popover-enter fixed bottom-[max(0.75rem,env(safe-area-inset-bottom))] left-1/2 z-40 flex w-[calc(100vw-1.5rem)] max-w-[calc(100vw-1.5rem)] -translate-x-1/2 flex-wrap items-center justify-center gap-1.5 rounded-[22px] px-2.5 py-2 sm:w-auto sm:flex-nowrap sm:gap-2 sm:rounded-[var(--radius-pill)] sm:px-3 ${
+          isIosNativeApp()
+            ? 'ios-liquid-glass'
+            : 'surface-floating border border-line-strong shadow-[var(--shadow-floating)]'
+        }`}
       >
         <span className="shrink-0 whitespace-nowrap pl-1 text-[var(--text-caption)] font-medium text-ink-primary tabular-nums">
           {selectedCount > 0 ? t.bulk.selectedCount(selectedCount) : t.bulk.pickHint}
