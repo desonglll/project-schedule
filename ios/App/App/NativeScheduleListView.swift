@@ -52,7 +52,7 @@ struct NativeScheduleListView: View {
                 if queuedTasks.isEmpty && scheduledTasks.isEmpty && doneTasks.isEmpty {
                     emptyStateRow(
                         icon: "tray",
-                        message: isZh ? "当前筛选下暂无任务，点右下角 + 新建" : "No tasks here. Tap + to create one."
+                        message: isZh ? "当前筛选下暂无任务，点 + 新建" : "No tasks here. Tap + to create one."
                     )
                 }
 

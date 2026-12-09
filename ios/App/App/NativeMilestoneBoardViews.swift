@@ -64,7 +64,7 @@ struct NativeMilestoneGroupView: View {
                         Image(systemName: "square.stack.3d.up")
                             .font(.system(size: 30))
                             .foregroundStyle(.secondary.opacity(0.6))
-                        Text(isZh ? "暂无里程碑任务，点右下角 + 新建" : "No milestone tasks yet.")
+                        Text(isZh ? "暂无里程碑任务，点 + 新建" : "No milestone tasks yet.")
                             .font(.subheadline)
                             .foregroundStyle(.secondary)
                     }

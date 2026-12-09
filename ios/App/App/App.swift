@@ -23,6 +23,21 @@ struct CapacitorApp: App {
 private struct NativeScheduleShellView: View {
     @ObservedObject var store: NativeChromeStore
 
+    private var showsTabBar: Bool {
+        !store.selectionMode && !store.isKeyboardVisible && !store.hasActiveWebModal
+    }
+
+    private var tabSelection: Binding<String> {
+        Binding(
+            get: { store.viewMode },
+            set: { mode in
+                guard mode != store.viewMode else { return }
+                store.viewMode = mode
+                store.sendAction("set-view", payload: mode)
+            }
+        )
+    }
+
     var body: some View {
         NavigationStack {
             VStack(spacing: 0) {
@@ -39,17 +54,8 @@ private struct NativeScheduleShellView: View {
                         .allowsHitTesting(store.hasActiveWebModal)
                         .zIndex(store.hasActiveWebModal ? 2 : 0)
 
-                    // 100% Native SwiftUI primary views (Schedule / Milestones / Kanban)
-                    Group {
-                        if store.viewMode == "board" {
-                            NativeKanbanBoardView(store: store)
-                        } else if store.viewMode == "grouped" {
-                            NativeMilestoneGroupView(store: store)
-                        } else {
-                            NativeScheduleListView(store: store)
-                        }
-                    }
-                    .zIndex(1)
+                    scheduleTabs
+                        .zIndex(1)
                 }
             }
             .background(store.canvasColor.ignoresSafeArea())
@@ -195,17 +201,23 @@ private struct NativeScheduleShellView: View {
                         Image(systemName: "ellipsis.circle")
                     }
                 }
+
+                ToolbarItem(placement: .topBarTrailing) {
+                    if showsTabBar {
+                        Button {
+                            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                            store.openComposer()
+                        } label: {
+                            Label(store.quickAddLabel, systemImage: "plus")
+                        }
+                    }
+                }
             }
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
-            if !store.isKeyboardVisible && !store.hasActiveWebModal {
-                if store.selectionMode {
-                    NativeBulkActionBar(store: store)
-                        .transition(.move(edge: .bottom).combined(with: .opacity))
-                } else {
-                    NativeBottomNavigationBar(store: store)
-                        .transition(.move(edge: .bottom).combined(with: .opacity))
-                }
+            if store.selectionMode && !store.isKeyboardVisible && !store.hasActiveWebModal {
+                NativeBulkActionBar(store: store)
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
             }
         }
         .ignoresSafeArea(.keyboard, edges: .bottom)
@@ -230,5 +242,37 @@ private struct NativeScheduleShellView: View {
             NativeShareExportSheet(store: store, payload: sharePayload)
         }
         .preferredColorScheme(store.colorScheme)
+    }
+
+    @ViewBuilder
+    private var scheduleTabs: some View {
+        if #available(iOS 18.0, *) {
+            TabView(selection: tabSelection) {
+                ForEach(store.tabs) { tab in
+                    Tab(tab.label, systemImage: tab.symbol, value: tab.id) {
+                        tabContent(for: tab)
+                    }
+                }
+            }
+        } else {
+            TabView(selection: tabSelection) {
+                ForEach(store.tabs) { tab in
+                    tabContent(for: tab)
+                        .tabItem { Label(tab.label, systemImage: tab.symbol) }
+                        .tag(tab.id)
+                }
+            }
+        }
+    }
+
+    private func tabContent(for tab: NativeTabItem) -> some View {
+        Group {
+            switch tab.id {
+            case "board": NativeKanbanBoardView(store: store)
+            case "grouped": NativeMilestoneGroupView(store: store)
+            default: NativeScheduleListView(store: store)
+            }
+        }
+        .toolbar(showsTabBar ? .automatic : .hidden, for: .tabBar)
     }
 }
