@@ -21,6 +21,104 @@ export interface NativeActionSheetOption {
   style?: 'default' | 'destructive' | 'cancel';
 }
 
+export type NativeChromeAction =
+  | { type: 'set-view'; payload?: 'schedule' | 'grouped' | 'board' }
+  | { type: 'quick-add' }
+  | { type: 'open-sync' }
+  | { type: 'open-auth' }
+  | { type: 'toggle-theme' }
+  | { type: 'set-theme'; payload?: 'notion' | 'apple' | 'github' | 'google' }
+  | { type: 'set-locale'; payload?: 'zh-CN' | 'en' | 'ja' }
+  | { type: 'copy-markdown' }
+  | { type: 'export-markdown' }
+  | { type: 'import-markdown' }
+  | { type: 'reset-starter' };
+
+export interface NativeChromeState {
+  title: string;
+  viewMode: 'schedule' | 'grouped' | 'board';
+  resolvedMode: 'light' | 'dark';
+  theme: 'notion' | 'apple' | 'github' | 'google';
+  locale: 'zh-CN' | 'en' | 'ja';
+  canvasHex: string;
+  selectionMode: boolean;
+  isSyncing: boolean;
+  pendingCount: number;
+  liveConnected: boolean;
+  showAuthButton: boolean;
+  authenticated: boolean;
+  username: string | null;
+  labels: {
+    schedule: string;
+    grouped: string;
+    board: string;
+    quickAdd: string;
+    sync: string;
+    account: string;
+    signIn: string;
+    themeMenu: string;
+    languageMenu: string;
+    switchThemeMode: string;
+    copyMarkdown: string;
+    exportMarkdown: string;
+    importMarkdown: string;
+    resetStarter: string;
+    themes: {
+      notion: string;
+      apple: string;
+      github: string;
+      google: string;
+    };
+  };
+}
+
+interface WebKitMessageHandler {
+  postMessage: (message: unknown) => void;
+}
+
+interface WindowWithWebKit extends Window {
+  webkit?: {
+    messageHandlers?: {
+      nativeChrome?: WebKitMessageHandler;
+    };
+  };
+}
+
+/**
+ * Pushes live app chrome state to the native SwiftUI iOS 26 Liquid Glass shell.
+ */
+export function syncNativeChromeState(state: NativeChromeState): void {
+  if (!isIosNativeApp() || typeof window === 'undefined') {
+    return;
+  }
+  try {
+    (window as WindowWithWebKit).webkit?.messageHandlers?.nativeChrome?.postMessage(state);
+  } catch {
+    // Ignore when bridge handler is unavailable
+  }
+}
+
+/**
+ * Subscribes to native SwiftUI toolbar / Liquid Glass bottom tab actions.
+ */
+export function subscribeNativeChromeActions(
+  handler: (action: NativeChromeAction) => void,
+): () => void {
+  if (!isIosNativeApp() || typeof window === 'undefined') {
+    return () => {};
+  }
+  const listener = (event: Event) => {
+    const customEvent = event as CustomEvent<NativeChromeAction>;
+    if (customEvent.detail && typeof customEvent.detail.type === 'string') {
+      handler(customEvent.detail);
+    }
+  };
+  window.addEventListener('capacitor:native-action', listener);
+  return () => {
+    window.removeEventListener('capacitor:native-action', listener);
+  };
+}
+
 export function isNativeApp(): boolean {
   try {
     return Capacitor.isNativePlatform();

@@ -23,12 +23,7 @@ import { buildMarkdownExportBundle } from '@/domain/markdownSchedule';
 import { isTaskCompleted, type ScheduleTask } from '@/domain/task';
 import { formatHeaderDate, LOCALE_OPTIONS } from '@/i18n';
 import { useI18n } from '@/i18n/useI18n';
-import {
-  isIosNativeApp,
-  type NativeActionSheetOption,
-  showNativeActionSheet,
-  triggerHaptic,
-} from '@/native/capacitor';
+import { isIosNativeApp, subscribeNativeChromeActions } from '@/native/capacitor';
 import {
   downloadMarkdownExport,
   exportMarkdownToLocalFolder,
@@ -105,7 +100,6 @@ export function ScheduleHeader({
   const [storageOpen, setStorageOpen] = useState(false);
   const [mdImportOpen, setMdImportOpen] = useState(false);
   const [resetConfirmOpen, setResetConfirmOpen] = useState(false);
-  const [scrolled, setScrolled] = useState(false);
   const iosNative = isIosNativeApp();
   const [pendingJsonImport, setPendingJsonImport] = useState<{
     fileName: string;
@@ -132,18 +126,6 @@ export function ScheduleHeader({
       : syncMode === 'file'
         ? t.app.syncFileShort
         : t.app.syncLocalShort;
-
-  useEffect(() => {
-    if (!iosNative) {
-      return;
-    }
-    const handleScroll = () => {
-      setScrolled(window.scrollY > 18);
-    };
-    handleScroll();
-    window.addEventListener('scroll', handleScroll, { passive: true });
-    return () => window.removeEventListener('scroll', handleScroll);
-  }, [iosNative]);
 
   useEffect(() => {
     if (!menuOpen) {
@@ -208,74 +190,39 @@ export function ScheduleHeader({
     onNotify(ok ? t.header.copyMarkdownSuccess : t.header.importError, ok ? 'success' : 'warning');
   };
 
-  const handleOpenIosThemeSheet = () => {
-    void showNativeActionSheet({
-      title: t.appearance.panelTitle,
-      options: [
-        ...THEME_CATALOG.map((item) => ({
-          title:
-            item.id === theme
-              ? `✓ ${t.appearance.themes[item.id].name}`
-              : t.appearance.themes[item.id].name,
-        })),
-        { title: t.confirm.cancel, style: 'cancel' as const },
-      ],
-    }).then((idx) => {
-      const chosen = idx !== null ? THEME_CATALOG[idx] : undefined;
-      if (chosen) {
-        triggerHaptic('selection');
-        setTheme(chosen.id);
-      }
-    });
+  const nativeActionHandlersRef = useRef({
+    copyMarkdown: () => {},
+    exportMarkdown: () => {},
+    importMarkdown: () => {},
+    resetStarter: () => {},
+  });
+  nativeActionHandlersRef.current = {
+    copyMarkdown: () => void handleCopyMarkdown(),
+    exportMarkdown: () => void handleExportMarkdown(),
+    importMarkdown: () => setMdImportOpen(true),
+    resetStarter: () => setResetConfirmOpen(true),
   };
 
-  const handleOpenIosLanguageSheet = () => {
-    void showNativeActionSheet({
-      title: 'Language / 语言',
-      options: [
-        ...LOCALE_OPTIONS.map((opt) => ({
-          title: opt.code === locale ? `✓ ${opt.label}` : opt.label,
-        })),
-        { title: t.confirm.cancel, style: 'cancel' as const },
-      ],
-    }).then((idx) => {
-      const chosen = idx !== null ? LOCALE_OPTIONS[idx] : undefined;
-      if (chosen) {
-        triggerHaptic('selection');
-        setLocale(chosen.code);
-      }
-    });
-  };
-
-  const handleOpenMoreMenu = () => {
+  useEffect(() => {
     if (!iosNative) {
-      setStorageOpen(false);
-      setMenuOpen((prev) => !prev);
       return;
     }
-    triggerHaptic('selection');
-    const entries: Array<{ option: NativeActionSheetOption; action?: () => void }> = [
-      { option: { title: t.auth.menuItem }, action: onOpenAuth },
-      { option: { title: t.sync.menuItem }, action: onOpenSync },
-      { option: { title: t.appearance.panelTitle }, action: handleOpenIosThemeSheet },
-      { option: { title: 'Language / 语言' }, action: handleOpenIosLanguageSheet },
-      { option: { title: t.header.copyMarkdown }, action: () => void handleCopyMarkdown() },
-      { option: { title: t.header.exportMarkdown }, action: () => void handleExportMarkdown() },
-      { option: { title: t.header.importMarkdown }, action: () => setMdImportOpen(true) },
-      {
-        option: { title: t.header.resetStarter, style: 'destructive' },
-        action: () => setResetConfirmOpen(true),
-      },
-      { option: { title: t.confirm.cancel, style: 'cancel' } },
-    ];
-    void showNativeActionSheet({
-      title: t.app.title,
-      options: entries.map((e) => e.option),
-    }).then((idx) => {
-      if (idx !== null && entries[idx]?.action) {
-        entries[idx].action?.();
+    return subscribeNativeChromeActions((action) => {
+      if (action.type === 'copy-markdown') {
+        nativeActionHandlersRef.current.copyMarkdown();
+      } else if (action.type === 'export-markdown') {
+        nativeActionHandlersRef.current.exportMarkdown();
+      } else if (action.type === 'import-markdown') {
+        nativeActionHandlersRef.current.importMarkdown();
+      } else if (action.type === 'reset-starter') {
+        nativeActionHandlersRef.current.resetStarter();
       }
     });
+  }, [iosNative]);
+
+  const handleOpenMoreMenu = () => {
+    setStorageOpen(false);
+    setMenuOpen((prev) => !prev);
   };
 
   const handleImportFile = async (event: ChangeEvent<HTMLInputElement>) => {
@@ -303,96 +250,7 @@ export function ScheduleHeader({
 
   return (
     <header className="flex flex-col gap-2">
-      {iosNative ? (
-        <>
-          {/* Fixed iOS 26 Liquid Glass top bar — completely shields Dynamic Island / Status Bar during scroll */}
-          <div className="ios-liquid-topbar fixed inset-x-0 top-0 z-30 pt-[env(safe-area-inset-top)]">
-            <div className="mx-auto flex h-[48px] max-w-[820px] items-center justify-between gap-2 px-4">
-              <span
-                className={`min-w-0 truncate text-[17px] font-semibold tracking-[-0.02em] text-ink-primary transition-opacity duration-200 ${
-                  scrolled ? 'opacity-100' : 'opacity-0'
-                }`}
-              >
-                {t.app.title}
-              </span>
-
-              <div className="flex shrink-0 items-center gap-1.5">
-                <button
-                  type="button"
-                  onClick={() => {
-                    triggerHaptic('selection');
-                    onOpenSync();
-                  }}
-                  aria-label={t.sync.buttonTitle}
-                  className="ios-liquid-icon-btn relative inline-flex h-8 w-8 items-center justify-center rounded-full text-ink-primary transition-transform active:scale-[0.9]"
-                >
-                  <RefreshCw
-                    className={`h-3.5 w-3.5 ${syncSummary.isSyncing ? 'animate-spin' : ''}`}
-                  />
-                  {syncSummary.liveConnected && syncSummary.pendingCount === 0 && (
-                    <span
-                      className="absolute right-1.5 top-1.5 h-1.5 w-1.5 rounded-full bg-done-fg"
-                      aria-hidden="true"
-                    />
-                  )}
-                  {syncSummary.pendingCount > 0 && (
-                    <span className="absolute -right-0.5 -top-0.5 inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-queue-fg px-1 font-mono text-[9.5px] font-semibold text-white">
-                      {syncSummary.pendingCount}
-                    </span>
-                  )}
-                </button>
-                {authSummary.showHeaderButton && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      triggerHaptic('selection');
-                      onOpenAuth();
-                    }}
-                    className="ios-liquid-icon-btn inline-flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-3 text-[12px] font-medium text-ink-primary transition-transform active:scale-[0.94]"
-                  >
-                    <span
-                      className={`h-1.5 w-1.5 shrink-0 rounded-full ${authSummary.authenticated ? 'bg-done-fg' : 'bg-ink-muted/60'}`}
-                    />
-                    <span className="max-w-[76px] truncate">
-                      {authSummary.username ?? t.auth.signInButton}
-                    </span>
-                  </button>
-                )}
-                <button
-                  type="button"
-                  onClick={() => {
-                    triggerHaptic('selection');
-                    toggleLightDark();
-                  }}
-                  aria-label={
-                    resolvedMode === 'dark' ? t.appearance.switchToLight : t.appearance.switchToDark
-                  }
-                  className="ios-liquid-icon-btn inline-flex h-8 w-8 items-center justify-center rounded-full text-ink-primary transition-transform active:scale-[0.9]"
-                >
-                  {resolvedMode === 'dark' ? (
-                    <Sun className="h-3.5 w-3.5" />
-                  ) : (
-                    <Moon className="h-3.5 w-3.5" />
-                  )}
-                </button>
-                <button
-                  type="button"
-                  onClick={handleOpenMoreMenu}
-                  aria-label={t.header.dataMenuAria}
-                  className="ios-liquid-icon-btn inline-flex h-8 w-8 items-center justify-center rounded-full text-ink-primary transition-transform active:scale-[0.9]"
-                >
-                  <MoreHorizontal className="h-4 w-4" />
-                </button>
-              </div>
-            </div>
-          </div>
-
-          {/* Native Apple Large Title scrolling gracefully beneath the Liquid Glass navbar */}
-          <h1 className="text-[28px] font-bold leading-tight tracking-[-0.03em] text-ink-primary">
-            {t.app.title}
-          </h1>
-        </>
-      ) : (
+      {!iosNative && (
         <div className="flex items-center justify-between gap-2 sm:gap-3">
           <h1 className="min-w-0 truncate text-[1.1875rem] font-semibold tracking-[-0.025em] text-ink-primary sm:text-[var(--text-heading)]">
             {t.app.title}
