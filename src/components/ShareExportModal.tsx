@@ -20,6 +20,7 @@ import {
   type ShareSnapshotPayload,
 } from '@/domain/shareFormat';
 import { useI18n } from '@/i18n/useI18n';
+import { canUseNativeShareSheet, openNativeShareSheet } from '@/native/capacitor';
 import { useShareModalStore } from '@/store/useShareModalStore';
 import { useTaskStore } from '@/store/useTaskStore';
 import { copyTextToClipboard } from '@/utils/clipboard';
@@ -395,18 +396,35 @@ export function ShareExportModal() {
         </div>
 
         {/* Footer actions */}
-        <footer className="flex flex-wrap items-center justify-end gap-2 border-t border-line/80 bg-surface-subtle/35 px-5 py-3">
+        <footer className="flex flex-wrap items-center justify-end gap-2 border-t border-line/80 bg-surface-subtle/35 px-4 py-3 sm:px-5">
           {(tab === 'text' || tab === 'markdown') && (
-            <button
-              type="button"
-              onClick={() => void handleCopyText()}
-              className="inline-flex h-8 items-center gap-1.5 rounded-[var(--radius-control)] bg-accent px-4 text-[12.5px] font-medium text-accent-fg transition-colors hover:bg-accent-hover"
-            >
-              {copiedFlag ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
-              <span>
-                {tab === 'markdown' ? t.share.copyMarkdownButton : t.share.copyTextButton}
-              </span>
-            </button>
+            <>
+              {canUseNativeShareSheet() && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    void openNativeShareSheet({
+                      title: titleDraft.trim() || snapshot.title,
+                      text: tab === 'markdown' ? cleanMarkdown : plainText,
+                    })
+                  }
+                  className="inline-flex h-8 items-center gap-1.5 rounded-[var(--radius-control)] border border-line bg-surface px-3.5 text-[12.5px] font-medium text-ink-primary transition-colors hover:border-line-strong hover:bg-surface-hover"
+                >
+                  <Share2 className="h-3.5 w-3.5" />
+                  <span>{t.contextMenu.bulkShareButton}</span>
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => void handleCopyText()}
+                className="inline-flex h-8 items-center gap-1.5 rounded-[var(--radius-control)] bg-accent px-4 text-[12.5px] font-medium text-accent-fg transition-colors hover:bg-accent-hover"
+              >
+                {copiedFlag ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
+                <span>
+                  {tab === 'markdown' ? t.share.copyMarkdownButton : t.share.copyTextButton}
+                </span>
+              </button>
+            </>
           )}
 
           {tab === 'image' && (
@@ -431,15 +449,32 @@ export function ShareExportModal() {
           )}
 
           {tab === 'link' && (
-            <button
-              type="button"
-              disabled={syncMode !== 'api' || creatingLink}
-              onClick={() => void handleCreateLink()}
-              className="inline-flex h-8 items-center gap-1.5 rounded-[var(--radius-control)] bg-accent px-4 text-[12.5px] font-medium text-accent-fg transition-colors hover:bg-accent-hover disabled:opacity-40"
-            >
-              <Link2 className="h-3.5 w-3.5" />
-              <span>{creatingLink ? t.share.creatingLink : t.share.createLinkButton}</span>
-            </button>
+            <>
+              {shareUrl && canUseNativeShareSheet() && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    void openNativeShareSheet({
+                      title: titleDraft.trim() || snapshot.title,
+                      url: shareUrl,
+                    })
+                  }
+                  className="inline-flex h-8 items-center gap-1.5 rounded-[var(--radius-control)] border border-line bg-surface px-3.5 text-[12.5px] font-medium text-ink-primary transition-colors hover:border-line-strong hover:bg-surface-hover"
+                >
+                  <Share2 className="h-3.5 w-3.5" />
+                  <span>{t.contextMenu.bulkShareButton}</span>
+                </button>
+              )}
+              <button
+                type="button"
+                disabled={syncMode !== 'api' || creatingLink}
+                onClick={() => void handleCreateLink()}
+                className="inline-flex h-8 items-center gap-1.5 rounded-[var(--radius-control)] bg-accent px-4 text-[12.5px] font-medium text-accent-fg transition-colors hover:bg-accent-hover disabled:opacity-40"
+              >
+                <Link2 className="h-3.5 w-3.5" />
+                <span>{creatingLink ? t.share.creatingLink : t.share.createLinkButton}</span>
+              </button>
+            </>
           )}
         </footer>
       </div>

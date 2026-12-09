@@ -11,6 +11,8 @@
       "**",
       "!**/dist",
       "!**/dist-cli",
+      "!**/ios",
+      "!**/android",
       "!**/node_modules",
       "!**/package-lock.json",
       "!**/bun.lock"

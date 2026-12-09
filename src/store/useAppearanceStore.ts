@@ -9,6 +9,7 @@ import {
   resolveColorMode,
   type ThemeId,
 } from '@/domain/appearance';
+import { syncNativeStatusBar } from '@/native/capacitor';
 
 export const APPEARANCE_STORAGE_KEY = 'project-schedule:appearance:v1';
 
@@ -65,13 +66,12 @@ export function applyAppearanceToDocument(theme: ThemeId, resolvedMode: Resolved
   root.dataset.theme = theme;
   root.dataset.mode = resolvedMode;
 
+  const canvasColor = getComputedStyle(root).getPropertyValue('--color-canvas').trim();
   const metaThemeColor = document.querySelector('meta[name="theme-color"]');
-  if (metaThemeColor) {
-    const canvasColor = getComputedStyle(root).getPropertyValue('--color-canvas').trim();
-    if (canvasColor) {
-      metaThemeColor.setAttribute('content', canvasColor);
-    }
+  if (metaThemeColor && canvasColor) {
+    metaThemeColor.setAttribute('content', canvasColor);
   }
+  syncNativeStatusBar(resolvedMode, canvasColor || undefined);
 }
 
 const initialPrefs = loadAppearancePreferences();

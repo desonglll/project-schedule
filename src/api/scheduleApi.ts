@@ -2,6 +2,7 @@ import type { ShareSnapshotPayload } from '@/domain/shareFormat';
 import type { MilestoneSkillConfig, UpsertMilestoneSkillInput } from '@/domain/skill';
 import type { ScheduleTask, TaskAttachment } from '@/domain/task';
 import type { TaskRevision } from '@/domain/taskHistory';
+import { DEFAULT_NATIVE_BACKEND_URL, isNativeApp } from '@/native/capacitor';
 
 const REQUEST_TIMEOUT_MS = 2500;
 const AUTH_TIMEOUT_MS = 8000;
@@ -48,10 +49,22 @@ export function getConfiguredBackendUrl(): string {
       window.localStorage.setItem(BACKEND_URL_STORAGE_KEY, normalized);
       return normalized;
     }
-    return window.localStorage.getItem(BACKEND_URL_STORAGE_KEY)?.trim() ?? '';
+    const stored = window.localStorage.getItem(BACKEND_URL_STORAGE_KEY);
+    if (stored === null) {
+      return isNativeApp() ? DEFAULT_NATIVE_BACKEND_URL : '';
+    }
+    return stored.trim();
   } catch {
-    return '';
+    return isNativeApp() ? DEFAULT_NATIVE_BACKEND_URL : '';
   }
+}
+
+export function resolveBackendAssetUrl(url: string): string {
+  if (!url.startsWith('/api/')) {
+    return url;
+  }
+  const base = getConfiguredBackendUrl();
+  return base ? `${base}${url}` : url;
 }
 
 export function setConfiguredBackendUrl(rawUrl: string): string {
@@ -60,6 +73,9 @@ export function setConfiguredBackendUrl(rawUrl: string): string {
     try {
       if (normalized) {
         window.localStorage.setItem(BACKEND_URL_STORAGE_KEY, normalized);
+      } else if (isNativeApp()) {
+        // Persist explicit empty string on native so user's offline choice isn't overridden by DEFAULT_NATIVE_BACKEND_URL
+        window.localStorage.setItem(BACKEND_URL_STORAGE_KEY, '');
       } else {
         window.localStorage.removeItem(BACKEND_URL_STORAGE_KEY);
       }

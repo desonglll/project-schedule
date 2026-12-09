@@ -5,6 +5,7 @@ import {
   useRef,
   useState,
 } from 'react';
+import { triggerHaptic } from '@/native/capacitor';
 
 const DEFAULT_DELAY_MS = 420;
 const DEFAULT_MOVE_THRESHOLD_PX = 10;
@@ -86,13 +87,7 @@ export function useLongPressMultiSelect({
         startPointRef.current = null;
         setIsPressing(false);
         suppressClickUntilRef.current = Date.now() + CLICK_SUPPRESS_WINDOW_MS;
-        try {
-          if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
-            navigator.vibrate(12);
-          }
-        } catch {
-          // Ignore browsers that restrict navigator.vibrate
-        }
+        triggerHaptic('medium');
         callbackRef.current();
       }, delayMs);
     },

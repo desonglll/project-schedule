@@ -11,3 +11,17 @@ coverage
 data/
 .build/
 *.dSYM/
+
+# Capacitor native build artifacts
+ios/App/Pods/
+ios/App/build/
+ios/DerivedData/
+ios/App/App/public/
+android/.gradle/
+android/build/
+android/app/build/
+android/local.properties
+android/app/src/main/assets/public/
+*.ipa
+*.apk
+*.aab

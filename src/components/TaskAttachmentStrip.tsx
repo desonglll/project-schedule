@@ -1,4 +1,5 @@
 import { Download, FileText, X } from 'lucide-react';
+import { resolveBackendAssetUrl } from '@/api/scheduleApi';
 import { isImageAttachment, type TaskAttachment } from '@/domain/task';
 import { useI18n } from '@/i18n/useI18n';
 
@@ -28,6 +29,7 @@ export function TaskAttachmentStrip({ attachments, onRemove }: TaskAttachmentStr
     <div className="flex flex-wrap gap-2 pt-0.5">
       {attachments.map((att) => {
         const isImg = isImageAttachment(att);
+        const resolvedUrl = resolveBackendAssetUrl(att.url);
         return (
           <div
             key={att.id}
@@ -35,12 +37,12 @@ export function TaskAttachmentStrip({ attachments, onRemove }: TaskAttachmentStr
           >
             {isImg ? (
               <a
-                href={att.url}
+                href={resolvedUrl}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="h-7 w-7 shrink-0 overflow-hidden rounded border border-line/70 bg-surface"
               >
-                <img src={att.url} alt={att.name} className="h-full w-full object-cover" />
+                <img src={resolvedUrl} alt={att.name} className="h-full w-full object-cover" />
               </a>
             ) : (
               <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded border border-line/70 bg-surface text-ink-secondary">
@@ -50,7 +52,7 @@ export function TaskAttachmentStrip({ attachments, onRemove }: TaskAttachmentStr
 
             <div className="min-w-0 flex-1">
               <a
-                href={att.url}
+                href={resolvedUrl}
                 download={att.name}
                 target="_blank"
                 rel="noopener noreferrer"
@@ -66,7 +68,7 @@ export function TaskAttachmentStrip({ attachments, onRemove }: TaskAttachmentStr
 
             <div className="flex shrink-0 items-center gap-0.5">
               <a
-                href={att.url}
+                href={resolvedUrl}
                 download={att.name}
                 aria-label={t.details.downloadAttachmentAria(att.name)}
                 className="inline-flex h-5 w-5 items-center justify-center rounded text-ink-muted transition-colors hover:bg-surface-hover hover:text-ink-primary"
