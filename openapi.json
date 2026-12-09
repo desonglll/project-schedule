@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Project Schedule API",
-    "version": "1.20.0",
+    "version": "1.21.0",
     "description": "项目排期 To Do List REST API。支持精确到时间的截止日期排序、插队优先队列、任务状态流转与统计查询，适合 AI Agent 与自动化脚本调用。"
   },
   "servers": [
