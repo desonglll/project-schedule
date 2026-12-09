@@ -52,7 +52,7 @@ struct NativeScheduleListView: View {
                 if queuedTasks.isEmpty && scheduledTasks.isEmpty && doneTasks.isEmpty {
                     emptyStateRow(
                         icon: "tray",
-                        message: isZh ? "当前筛选下暂无任务，点右下角 + 新建" : "No tasks here. Tap + to create one."
+                        message: isZh ? "当前筛选下暂无任务，点 + 新建" : "No tasks here. Tap + to create one."
                     )
                 }
 
@@ -108,14 +108,6 @@ struct NativeScheduleListView: View {
                         }
                     }
                 }
-            }
-
-            // Bottom clearance spacer so the last row scrolls cleanly above the Liquid Glass tab bar
-            Section {
-                Color.clear
-                    .frame(height: 76)
-                    .listRowBackground(Color.clear)
-                    .listRowSeparator(.hidden)
             }
         }
         .listStyle(.insetGrouped)

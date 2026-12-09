@@ -219,12 +219,18 @@ export function migrateLegacySubtasks(tasks: readonly ScheduleTask[]): {
       nextTasks.push(parentCopy);
 
       const parentIdForChildren = normalizeParentId(task.parentId) ?? task.id;
-      for (const sub of legacyList) {
+      for (const [subIndex, sub] of legacyList.entries()) {
         const subTitle = sub.title.trim();
         if (!subTitle) continue;
-        let childId = sub.id.trim() || `sub-${createTaskId().slice(0, 12)}`;
+        let childId = sub.id.trim() || `sub-${parentIdForChildren.slice(0, 8)}-${subIndex + 1}`;
         if (existingIds.has(childId)) {
-          childId = `sub-${createTaskId().slice(0, 12)}`;
+          let suffix = 2;
+          let candidate = `${childId}-${suffix}`;
+          while (existingIds.has(candidate)) {
+            suffix += 1;
+            candidate = `${childId}-${suffix}`;
+          }
+          childId = candidate;
         }
         existingIds.add(childId);
         const createdAt = sub.createdAt || task.createdAt;

@@ -64,7 +64,7 @@ struct NativeMilestoneGroupView: View {
                         Image(systemName: "square.stack.3d.up")
                             .font(.system(size: 30))
                             .foregroundStyle(.secondary.opacity(0.6))
-                        Text(isZh ? "暂无里程碑任务，点右下角 + 新建" : "No milestone tasks yet.")
+                        Text(isZh ? "暂无里程碑任务，点 + 新建" : "No milestone tasks yet.")
                             .font(.subheadline)
                             .foregroundStyle(.secondary)
                     }
@@ -127,13 +127,6 @@ struct NativeMilestoneGroupView: View {
                     }
                 }
             }
-
-            Section {
-                Color.clear
-                    .frame(height: 76)
-                    .listRowBackground(Color.clear)
-                    .listRowSeparator(.hidden)
-            }
         }
         .listStyle(.insetGrouped)
         .scrollContentBackground(.hidden)
@@ -183,7 +176,7 @@ struct NativeKanbanBoardView: View {
             }
             .padding(.horizontal, 16)
             .padding(.top, 12)
-            .padding(.bottom, 100)
+            .padding(.bottom, 12)
         }
         .background(store.canvasColor)
     }

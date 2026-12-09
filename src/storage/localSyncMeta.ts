@@ -1,4 +1,5 @@
-import type { ScheduleTask } from '@/domain/task';
+import { normalizeQueueOrders } from '@/domain/scheduleSort';
+import { migrateLegacySubtasks, type ScheduleTask } from '@/domain/task';
 import {
   computeTaskDiff,
   formatDiffCommitMessage,
@@ -6,11 +7,14 @@ import {
   type RevisionSource,
   type TaskRevision,
 } from '@/domain/taskHistory';
+import { parseScheduleTask, parseScheduleTaskArray } from '@/domain/validators';
 
 const AUTO_SYNC_KEY = 'project-schedule:auto-sync:v1';
-const LAST_SYNCED_TASKS_KEY = 'project-schedule:last-synced-tasks:v1';
+export const LAST_SYNCED_TASKS_KEY = 'project-schedule:last-synced-tasks:v1';
 const LOCAL_REVISIONS_KEY = 'project-schedule:local-revisions:v1';
 const MAX_LOCAL_REVISIONS = 40;
+
+type ReadableStorage = Pick<Storage, 'getItem'>;
 
 export function loadAutoSyncPreference(): boolean {
   if (typeof window === 'undefined') {
@@ -38,17 +42,35 @@ export function saveAutoSyncPreference(enabled: boolean): void {
   }
 }
 
-export function loadLastSyncedTasks(): ScheduleTask[] | null {
-  if (typeof window === 'undefined') {
+export function loadLastSyncedTasks(
+  storage: ReadableStorage | null = typeof window !== 'undefined' ? window.localStorage : null,
+): ScheduleTask[] | null {
+  if (!storage) {
     return null;
   }
   try {
-    const raw = window.localStorage.getItem(LAST_SYNCED_TASKS_KEY);
+    const raw = storage.getItem(LAST_SYNCED_TASKS_KEY);
     if (!raw) {
       return null;
     }
     const parsed = JSON.parse(raw) as unknown;
-    return Array.isArray(parsed) ? (parsed as ScheduleTask[]) : null;
+    const tasksRes = parseScheduleTaskArray(parsed);
+    if (tasksRes.ok) {
+      return normalizeQueueOrders(migrateLegacySubtasks(tasksRes.data).tasks);
+    }
+    if (!Array.isArray(parsed)) {
+      return null;
+    }
+    const recovered: ScheduleTask[] = [];
+    for (const item of parsed) {
+      const itemRes = parseScheduleTask(item);
+      if (itemRes.ok) {
+        recovered.push(itemRes.data);
+      }
+    }
+    return recovered.length > 0
+      ? normalizeQueueOrders(migrateLegacySubtasks(recovered).tasks)
+      : null;
   } catch {
     return null;
   }

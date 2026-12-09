@@ -1,5 +1,10 @@
 import { normalizeQueueOrders } from './scheduleSort.ts';
-import { isStarterTaskId, isUntouchedStarterTasks, type ScheduleTask } from './task.ts';
+import {
+  isStarterTaskId,
+  isUntouchedStarterTasks,
+  migrateLegacySubtasks,
+  type ScheduleTask,
+} from './task.ts';
 
 export type RevisionSource = 'web' | 'cli' | 'api' | 'rollback';
 
@@ -262,25 +267,39 @@ export function threeWayMergeTasks(input: {
   remote: readonly ScheduleTask[];
   dirtySinceApiSync: boolean;
 }): ThreeWayMergeResult {
-  const { base, local, remote, dirtySinceApiSync } = input;
+  const { dirtySinceApiSync } = input;
+  const base = input.base ? normalizeQueueOrders(migrateLegacySubtasks(input.base).tasks) : null;
+  const local = normalizeQueueOrders(migrateLegacySubtasks(input.local).tasks);
+  const remote = normalizeQueueOrders(migrateLegacySubtasks(input.remote).tasks);
   const localIsStarter = isUntouchedStarterTasks(local);
   const remoteIsStarter = isUntouchedStarterTasks(remote);
 
   // Brand-new empty cloud account or untouched starter file on server: push user's real local tasks
   if ((remoteIsStarter || (remote.length === 0 && !base)) && !localIsStarter && local.length > 0) {
-    const normalized = normalizeQueueOrders(local);
     return {
       action: 'push_local',
-      tasks: normalized,
+      tasks: local,
       changedLocally: false,
       needsPush: true,
       mergedCount: 0,
     };
   }
 
+  // If the client has no unsynced local mutations, always trust the remote source of truth.
+  // This prevents stale or schema-migrated browser caches from pushing deleted tasks back.
+  if (!dirtySinceApiSync) {
+    return {
+      action: 'adopt_remote',
+      tasks: remote,
+      changedLocally: hasTaskDiff(computeTaskDiff(local, remote)),
+      needsPush: false,
+      mergedCount: 0,
+    };
+  }
+
   // If no base snapshot yet (first sync after login on a populated account)
   if (!base) {
-    if (dirtySinceApiSync && !localIsStarter) {
+    if (!localIsStarter) {
       const remoteMap = new Map(remote.map((t) => [t.id, t]));
       const merged: ScheduleTask[] = [...remote];
       let mergedCount = 0;
@@ -306,22 +325,22 @@ export function threeWayMergeTasks(input: {
       }
 
       if (mergedCount > 0) {
-        const normalized = normalizeQueueOrders(merged);
+        const normalized = normalizeQueueOrders(migrateLegacySubtasks(merged).tasks);
+        const needsPush = hasTaskDiff(computeTaskDiff(remote, normalized));
         return {
-          action: 'merge_and_push',
+          action: needsPush ? 'merge_and_push' : 'adopt_remote',
           tasks: normalized,
           changedLocally: hasTaskDiff(computeTaskDiff(local, normalized)),
-          needsPush: true,
-          mergedCount,
+          needsPush,
+          mergedCount: needsPush ? mergedCount : 0,
         };
       }
     }
 
-    const normalized = normalizeQueueOrders(remote);
     return {
       action: 'adopt_remote',
-      tasks: normalized,
-      changedLocally: hasTaskDiff(computeTaskDiff(local, normalized)),
+      tasks: remote,
+      changedLocally: hasTaskDiff(computeTaskDiff(local, remote)),
       needsPush: false,
       mergedCount: 0,
     };
@@ -384,7 +403,7 @@ export function threeWayMergeTasks(input: {
     }
   }
 
-  const normalized = normalizeQueueOrders(merged);
+  const normalized = normalizeQueueOrders(migrateLegacySubtasks(merged).tasks);
   const needsPush = hasTaskDiff(computeTaskDiff(remote, normalized));
   const changedLocally = hasTaskDiff(computeTaskDiff(local, normalized));
 
