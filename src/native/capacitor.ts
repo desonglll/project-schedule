@@ -29,6 +29,7 @@ export type NativeChromeAction =
       payload?: {
         title?: string;
         deadline?: string;
+        status?: 'todo' | 'in_progress' | 'in_review' | 'blocked';
         jumpToFront?: boolean;
         project?: string;
         workItem?: string;
@@ -83,7 +84,71 @@ export type NativeChromeAction =
   | { type: 'detail-delete-subtask'; payload?: string }
   | { type: 'detail-share-task'; payload?: string }
   | { type: 'detail-delete-task'; payload?: string }
-  | { type: 'detail-closed' };
+  | { type: 'detail-pick-photo'; payload?: string }
+  | { type: 'detail-delete-attachment'; payload?: { taskId?: string; attachmentId?: string } }
+  | { type: 'detail-closed' }
+  | { type: 'pull-refresh' }
+  | { type: 'open-task-detail'; payload?: string }
+  | { type: 'task-toggle'; payload?: string }
+  | { type: 'task-toggle-select'; payload?: string }
+  | { type: 'task-start-multiselect'; payload?: string }
+  | { type: 'task-jump-queue'; payload?: string }
+  | { type: 'task-release-queue'; payload?: string }
+  | {
+      type: 'task-set-status';
+      payload?: {
+        id?: string;
+        status?: 'todo' | 'in_progress' | 'in_review' | 'blocked' | 'done';
+      };
+    }
+  | {
+      type: 'task-copy';
+      payload?: {
+        id?: string;
+        format?: 'plain-l1' | 'plain-l12' | 'md-l1' | 'md-l12' | 'rich-plain' | 'markdown';
+      };
+    }
+  | { type: 'clear-completed' }
+  | {
+      type: 'native-auth-success';
+      payload?: { baseUrl?: string; token?: string; username?: string };
+    }
+  | { type: 'native-auth-logout' }
+  | { type: 'native-import-markdown'; payload?: { content?: string; mode?: 'append' | 'replace' } }
+  | { type: 'native-share-closed' };
+
+export interface NativeShareExportSnapshot {
+  id: string;
+  title: string;
+  plainText: string;
+  markdown: string;
+  taskCount: number;
+}
+
+export interface NativeAttachmentSnapshot {
+  id: string;
+  name: string;
+  mimeType: string;
+  url: string;
+}
+
+export interface NativeTaskItemSnapshot {
+  id: string;
+  title: string;
+  status: string;
+  deadline: string;
+  deadlineLabel: string;
+  deadlineTone: 'overdue' | 'today' | 'soon' | 'normal';
+  queueOrder: number | null;
+  project: string;
+  workItem: string;
+  hasDetails: boolean;
+  hasPlan: boolean;
+  subtaskDone: number;
+  subtaskTotal: number;
+  attachmentCount: number;
+  completed: boolean;
+}
 
 export interface NativeTaskDetailSnapshot {
   id: string;
@@ -96,7 +161,7 @@ export interface NativeTaskDetailSnapshot {
   details: string;
   plan: string;
   subtasks: Array<{ id: string; title: string; completed: boolean }>;
-  attachmentCount: number;
+  attachments: NativeAttachmentSnapshot[];
 }
 
 export interface NativeChromeState {
@@ -120,6 +185,13 @@ export interface NativeChromeState {
   selectionMode: boolean;
   selectedCount: number;
   totalVisibleCount: number;
+  selectedTaskIds: string[];
+  visibleTasks: NativeTaskItemSnapshot[];
+  completedTasks: NativeTaskItemSnapshot[];
+  hasActiveWebModal: boolean;
+  backendBaseUrl: string;
+  lastSavedText: string;
+  activeSharePayload: NativeShareExportSnapshot | null;
   activeTaskDetail: NativeTaskDetailSnapshot | null;
   isSyncing: boolean;
   pendingCount: number;

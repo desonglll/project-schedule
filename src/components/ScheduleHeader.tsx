@@ -67,6 +67,7 @@ interface ScheduleHeaderProps {
     username: string | null;
   };
   onNotify: (message: string, tone?: 'default' | 'success' | 'warning') => void;
+  onModalVisibilityChange?: (open: boolean) => void;
 }
 
 export function ScheduleHeader({
@@ -89,6 +90,7 @@ export function ScheduleHeader({
   syncSummary,
   authSummary,
   onNotify,
+  onModalVisibilityChange,
 }: ScheduleHeaderProps) {
   const { locale, t, setLocale } = useI18n();
   const theme = useAppearanceStore((state) => state.theme);
@@ -106,6 +108,10 @@ export function ScheduleHeader({
     rawJson: string;
     importCount: number;
   } | null>(null);
+
+  useEffect(() => {
+    onModalVisibilityChange?.(mdImportOpen || resetConfirmOpen || Boolean(pendingJsonImport));
+  }, [mdImportOpen, onModalVisibilityChange, pendingJsonImport, resetConfirmOpen]);
   const menuRef = useRef<HTMLDivElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const canExportFolder = supportsDirectoryExport();

@@ -34,6 +34,32 @@ struct NativeSubtaskItem: Identifiable, Equatable {
     var completed: Bool
 }
 
+struct NativeAttachmentItem: Identifiable, Equatable {
+    let id: String
+    let name: String
+    let mimeType: String
+    let url: String
+    let isImage: Bool
+}
+
+struct NativeTaskItem: Identifiable, Equatable {
+    let id: String
+    let title: String
+    let status: String
+    let deadline: String
+    let deadlineLabel: String
+    let deadlineTone: String // "overdue" | "today" | "soon" | "normal"
+    let queueOrder: Int?
+    let project: String
+    let workItem: String
+    let hasDetails: Bool
+    let hasPlan: Bool
+    let subtaskDone: Int
+    let subtaskTotal: Int
+    let attachmentCount: Int
+    let completed: Bool
+}
+
 struct NativeTaskDetail: Identifiable, Equatable {
     let id: String
     var title: String
@@ -45,7 +71,7 @@ struct NativeTaskDetail: Identifiable, Equatable {
     var details: String
     var plan: String
     var subtasks: [NativeSubtaskItem]
-    var attachmentCount: Int
+    var attachments: [NativeAttachmentItem]
 }
 
 @MainActor
@@ -87,10 +113,24 @@ final class NativeChromeStore: ObservableObject {
     @Published var selectionMode: Bool = false
     @Published var selectedCount: Int = 0
     @Published var totalVisibleCount: Int = 0
+    @Published var selectedTaskIds: Set<String> = []
 
-    // M1-1 & M2-2: Native modal sheets
+    // M3: Native task list & views state
+    @Published var tasks: [NativeTaskItem] = []
+    @Published var completedTasks: [NativeTaskItem] = []
+    @Published var hasActiveWebModal: Bool = false
+    @Published var backendBaseUrl: String = "https://todo.sd-machine.online"
+    @Published var composerPresetWorkItem: String? = nil
+    @Published var composerPresetStatus: String? = nil
+
+    // M1-1, M2-2 & M4: Native modal sheets
     @Published var isComposerPresented: Bool = false
+    @Published var isAuthSheetPresented: Bool = false
+    @Published var isSyncSheetPresented: Bool = false
+    @Published var isImportSheetPresented: Bool = false
     @Published var activeDetailTask: NativeTaskDetail? = nil
+    @Published var activeSharePayload: NativeShareExportPayload? = nil
+    @Published var lastSavedText: String = ""
     @Published var isKeyboardVisible: Bool = false
 
     // Localized labels synced from React i18n
@@ -208,6 +248,32 @@ final class NativeChromeStore: ObservableObject {
         if let v = dict["selectionMode"] as? Bool { selectionMode = v }
         if let v = dict["selectedCount"] as? Int { selectedCount = v }
         if let v = dict["totalVisibleCount"] as? Int { totalVisibleCount = v }
+        if let rawSelectedIds = dict["selectedTaskIds"] as? [String] {
+            selectedTaskIds = Set(rawSelectedIds)
+        }
+        if let v = dict["hasActiveWebModal"] as? Bool { hasActiveWebModal = v }
+        if let v = dict["backendBaseUrl"] as? String, !v.isEmpty { backendBaseUrl = v }
+        if let v = dict["lastSavedText"] as? String { lastSavedText = v }
+        if let rawShare = dict["activeSharePayload"] as? [String: Any],
+           let sid = rawShare["id"] as? String, !sid.isEmpty {
+            activeSharePayload = NativeShareExportPayload(
+                id: sid,
+                title: rawShare["title"] as? String ?? "分享",
+                plainText: rawShare["plainText"] as? String ?? "",
+                markdown: rawShare["markdown"] as? String ?? "",
+                taskCount: rawShare["taskCount"] as? Int ?? 0
+            )
+        } else if dict["activeSharePayload"] is NSNull {
+            if activeSharePayload != nil {
+                activeSharePayload = nil
+            }
+        }
+        if let rawTasks = dict["visibleTasks"] as? [[String: Any]] {
+            tasks = rawTasks.compactMap(Self.parseTaskItem)
+        }
+        if let rawCompleted = dict["completedTasks"] as? [[String: Any]] {
+            completedTasks = rawCompleted.compactMap(Self.parseTaskItem)
+        }
         if let v = dict["isSyncing"] as? Bool { isSyncing = v }
         if let v = dict["pendingCount"] as? Int { pendingCount = v }
         if let v = dict["liveConnected"] as? Bool { liveConnected = v }
@@ -302,6 +368,27 @@ final class NativeChromeStore: ObservableObject {
         }
     }
 
+    private static func parseTaskItem(_ dict: [String: Any]) -> NativeTaskItem? {
+        guard let id = dict["id"] as? String, !id.isEmpty else { return nil }
+        return NativeTaskItem(
+            id: id,
+            title: dict["title"] as? String ?? "",
+            status: dict["status"] as? String ?? "todo",
+            deadline: dict["deadline"] as? String ?? "",
+            deadlineLabel: dict["deadlineLabel"] as? String ?? "",
+            deadlineTone: dict["deadlineTone"] as? String ?? "normal",
+            queueOrder: dict["queueOrder"] as? Int,
+            project: dict["project"] as? String ?? "",
+            workItem: dict["workItem"] as? String ?? "",
+            hasDetails: dict["hasDetails"] as? Bool ?? false,
+            hasPlan: dict["hasPlan"] as? Bool ?? false,
+            subtaskDone: dict["subtaskDone"] as? Int ?? 0,
+            subtaskTotal: dict["subtaskTotal"] as? Int ?? 0,
+            attachmentCount: dict["attachmentCount"] as? Int ?? 0,
+            completed: dict["completed"] as? Bool ?? false
+        )
+    }
+
     private static func parseTaskDetail(_ dict: [String: Any]) -> NativeTaskDetail? {
         guard let id = dict["id"] as? String, !id.isEmpty else { return nil }
         let rawSubtasks = dict["subtasks"] as? [[String: Any]] ?? []
@@ -315,6 +402,21 @@ final class NativeChromeStore: ObservableObject {
                 completed: sub["completed"] as? Bool ?? false
             )
         }
+        let rawAttachments = dict["attachments"] as? [[String: Any]] ?? []
+        let attachments: [NativeAttachmentItem] = rawAttachments.compactMap { att in
+            guard let aid = att["id"] as? String, let name = att["name"] as? String else {
+                return nil
+            }
+            let mime = att["mimeType"] as? String ?? ""
+            let url = att["url"] as? String ?? ""
+            return NativeAttachmentItem(
+                id: aid,
+                name: name,
+                mimeType: mime,
+                url: url,
+                isImage: mime.lowercased().hasPrefix("image/")
+            )
+        }
         return NativeTaskDetail(
             id: id,
             title: dict["title"] as? String ?? "",
@@ -326,8 +428,27 @@ final class NativeChromeStore: ObservableObject {
             details: dict["details"] as? String ?? "",
             plan: dict["plan"] as? String ?? "",
             subtasks: subtasks,
-            attachmentCount: dict["attachmentCount"] as? Int ?? 0
+            attachments: attachments
         )
+    }
+
+    func resolveAttachmentURL(_ rawUrl: String) -> URL? {
+        let trimmed = rawUrl.trimmingCharacters(in: .whitespacesAndNewlines)
+        if trimmed.isEmpty { return nil }
+        if trimmed.hasPrefix("http://") || trimmed.hasPrefix("https://") || trimmed.hasPrefix("data:") {
+            return URL(string: trimmed)
+        }
+        let base = backendBaseUrl.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+        if trimmed.hasPrefix("/") {
+            return URL(string: base + trimmed)
+        }
+        return URL(string: base + "/" + trimmed)
+    }
+
+    func openComposer(workItem: String? = nil, status: String? = nil) {
+        composerPresetWorkItem = workItem
+        composerPresetStatus = status
+        isComposerPresented = true
     }
 
     func sendAction(_ type: String, payload: Any? = nil) {

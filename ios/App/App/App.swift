@@ -32,10 +32,25 @@ private struct NativeScheduleShellView: View {
                     store.canvasColor
                         .ignoresSafeArea()
 
-                    // WebView sits strictly below the native navigation bar & native controls
-                    // while extending cleanly behind the floating native Liquid Glass bottom bar.
+                    // Hidden background Capacitor bridge (surfaces only when a legacy web modal is active)
                     CapacitorView(store: store)
                         .ignoresSafeArea(edges: .bottom)
+                        .opacity(store.hasActiveWebModal ? 1 : 0.001)
+                        .allowsHitTesting(store.hasActiveWebModal)
+                        .zIndex(store.hasActiveWebModal ? 2 : 0)
+
+                    // 100% Native SwiftUI primary views (Schedule / Milestones / Kanban)
+                    Group {
+                        if store.viewMode == "board" {
+                            NativeKanbanBoardView(store: store)
+                        } else if store.viewMode == "grouped" {
+                            NativeMilestoneGroupView(store: store)
+                        } else {
+                            NativeScheduleListView(store: store)
+                        }
+                    }
+                    .ignoresSafeArea(edges: .bottom)
+                    .zIndex(1)
                 }
             }
             .background(store.canvasColor.ignoresSafeArea())
@@ -51,7 +66,7 @@ private struct NativeScheduleShellView: View {
                     Button {
                         let feedback = UISelectionFeedbackGenerator()
                         feedback.selectionChanged()
-                        store.sendAction("open-sync")
+                        store.isSyncSheetPresented = true
                     } label: {
                         ZStack(alignment: .topTrailing) {
                             Image(systemName: "arrow.triangle.2.circlepath")
@@ -93,7 +108,7 @@ private struct NativeScheduleShellView: View {
                     Menu {
                         if store.showAuthButton {
                             Button {
-                                store.sendAction("open-auth")
+                                store.isAuthSheetPresented = true
                             } label: {
                                 Label(
                                     store.username ?? store.accountLabel,
@@ -105,7 +120,7 @@ private struct NativeScheduleShellView: View {
                         }
 
                         Button {
-                            store.sendAction("open-sync")
+                            store.isSyncSheetPresented = true
                         } label: {
                             Label(store.syncLabel, systemImage: "arrow.triangle.2.circlepath")
                         }
@@ -165,7 +180,7 @@ private struct NativeScheduleShellView: View {
                         }
 
                         Button {
-                            store.sendAction("import-markdown")
+                            store.isImportSheetPresented = true
                         } label: {
                             Label(store.importMarkdownLabel, systemImage: "square.and.arrow.down")
                         }
@@ -184,7 +199,7 @@ private struct NativeScheduleShellView: View {
             }
         }
         .overlay(alignment: .bottom) {
-            if !store.isKeyboardVisible {
+            if !store.isKeyboardVisible && !store.hasActiveWebModal {
                 if store.selectionMode {
                     NativeBulkActionBar(store: store)
                         .transition(.move(edge: .bottom).combined(with: .opacity))
@@ -202,6 +217,18 @@ private struct NativeScheduleShellView: View {
         }
         .sheet(item: $store.activeDetailTask) { detailTask in
             NativeTaskDetailSheet(store: store, task: detailTask)
+        }
+        .sheet(isPresented: $store.isAuthSheetPresented) {
+            NativeAuthSheet(store: store)
+        }
+        .sheet(isPresented: $store.isSyncSheetPresented) {
+            NativeSyncSheet(store: store)
+        }
+        .sheet(isPresented: $store.isImportSheetPresented) {
+            NativeImportMarkdownSheet(store: store)
+        }
+        .sheet(item: $store.activeSharePayload) { sharePayload in
+            NativeShareExportSheet(store: store, payload: sharePayload)
         }
         .preferredColorScheme(store.colorScheme)
     }
@@ -266,7 +293,7 @@ private struct NativeLiquidGlassBottomBar: View {
                 Button {
                     let feedback = UIImpactFeedbackGenerator(style: .light)
                     feedback.impactOccurred()
-                    store.isComposerPresented = true
+                    store.openComposer()
                 } label: {
                     Image(systemName: "plus")
                         .font(.system(size: 22, weight: .semibold))
