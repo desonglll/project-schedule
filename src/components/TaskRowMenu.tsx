@@ -16,6 +16,12 @@ import { type RefObject, useCallback, useEffect, useLayoutEffect, useRef, useSta
 import { createPortal } from 'react-dom';
 import { isTaskCompleted, isTaskQueued, type ScheduleTask, type TaskStatus } from '@/domain/task';
 import { useI18n } from '@/i18n/useI18n';
+import {
+  isIosNativeApp,
+  type NativeActionSheetOption,
+  showNativeActionSheet,
+  triggerHaptic,
+} from '@/native/capacitor';
 import { copyTaskTitleAction, openShareModalForTask } from '@/utils/entityCopyActions';
 
 interface TaskRowMenuProps {
@@ -62,12 +68,78 @@ export function TaskRowMenu({
     [onOpenChange],
   );
 
+  const handleTriggerClick = () => {
+    if (!isIosNativeApp()) {
+      setMenuOpen((prev) => !prev);
+      return;
+    }
+    triggerHaptic('selection');
+    const completed = isTaskCompleted(task);
+    const queued = isTaskQueued(task);
+    const entries: Array<{ option: NativeActionSheetOption; action?: () => void }> = [];
+
+    if (!completed) {
+      entries.push({
+        option: { title: t.shortcuts.toggleProgress },
+        action: onToggleInProgress,
+      });
+      entries.push({
+        option: { title: task.status === 'blocked' ? t.status.todo : t.status.blocked },
+        action: () => onSetStatus(task.status === 'blocked' ? 'todo' : 'blocked'),
+      });
+      entries.push({
+        option: { title: task.status === 'in_review' ? t.status.todo : t.status.in_review },
+        action: () => onSetStatus(task.status === 'in_review' ? 'todo' : 'in_review'),
+      });
+      entries.push({
+        option: { title: queued ? t.queueMenu.release : t.row.jump },
+        action: queued ? onReleaseFromQueue : onJumpToFront,
+      });
+      entries.push({
+        option: { title: t.shortcuts.renameTask },
+        action: onEditTitle,
+      });
+    }
+
+    entries.push({
+      option: { title: expanded ? t.row.collapseDetailsAria : t.row.expandDetailsAria },
+      action: onToggleExpand,
+    });
+    entries.push({
+      option: { title: t.contextMenu.shareTask },
+      action: () => openShareModalForTask(task),
+    });
+    entries.push({
+      option: { title: t.contextMenu.copyCheckboxLevel12 },
+      action: () => void copyTaskTitleAction(task, 'md-l12'),
+    });
+    entries.push({
+      option: { title: t.shortcuts.deleteTask, style: 'destructive' },
+      action: () => {
+        triggerHaptic('warning');
+        onDelete();
+      },
+    });
+    entries.push({
+      option: { title: t.confirm.cancel, style: 'cancel' },
+    });
+
+    void showNativeActionSheet({
+      title: task.title,
+      options: entries.map((e) => e.option),
+    }).then((idx) => {
+      if (idx !== null && entries[idx]?.action) {
+        entries[idx].action?.();
+      }
+    });
+  };
+
   return (
     <>
       <button
         ref={triggerRef}
         type="button"
-        onClick={() => setMenuOpen((prev) => !prev)}
+        onClick={handleTriggerClick}
         aria-haspopup="menu"
         aria-expanded={open}
         aria-label={t.header.dataMenuAria}

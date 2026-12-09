@@ -32,6 +32,7 @@ import {
   type UpdateTaskPatch,
 } from '@/domain/task';
 import { useI18n } from '@/i18n/useI18n';
+import { isIosNativeApp, showNativeActionSheet, triggerHaptic } from '@/native/capacitor';
 import { useProjectStore } from '@/store/useProjectStore';
 import { getStatusVisual } from './TaskStatusBadge';
 
@@ -231,6 +232,30 @@ export function BulkActionBar({
   };
 
   const handleToggleCopyMenu = () => {
+    if (isIosNativeApp()) {
+      triggerHaptic('selection');
+      const copyOptions: Array<{ format: BulkCopyFormat; title: string }> = [
+        { format: 'plain-l1', title: t.contextMenu.copyLevel1Plain },
+        { format: 'plain-l12', title: t.contextMenu.copyLevel12Plain },
+        { format: 'md-l1', title: `${t.contextMenu.copyCheckboxLevel1} (- [ ])` },
+        { format: 'md-l12', title: t.contextMenu.copyCheckboxLevel12 },
+        { format: 'rich-plain', title: t.contextMenu.copyRichPlainText },
+        { format: 'markdown', title: t.contextMenu.copyCompactMarkdown },
+      ];
+      void showNativeActionSheet({
+        title: t.contextMenu.copySelectedMenuLabel(selectedCount),
+        options: [
+          ...copyOptions.map((o) => ({ title: o.title })),
+          { title: t.confirm.cancel, style: 'cancel' as const },
+        ],
+      }).then((idx) => {
+        if (idx !== null && copyOptions[idx]) {
+          triggerHaptic('success');
+          onBulkCopy(copyOptions[idx].format);
+        }
+      });
+      return;
+    }
     if (openMenu === 'copy') {
       setOpenMenu('none');
       return;
@@ -240,6 +265,22 @@ export function BulkActionBar({
   };
 
   const handleToggleStatusMenu = () => {
+    if (isIosNativeApp()) {
+      triggerHaptic('selection');
+      void showNativeActionSheet({
+        title: t.bulk.statusButton,
+        options: [
+          ...TASK_STATUSES.map((st) => ({ title: t.status[st] })),
+          { title: t.confirm.cancel, style: 'cancel' as const },
+        ],
+      }).then((idx) => {
+        if (idx !== null && TASK_STATUSES[idx]) {
+          triggerHaptic('success');
+          onBulkSetStatus(TASK_STATUSES[idx]);
+        }
+      });
+      return;
+    }
     if (openMenu === 'status') {
       setOpenMenu('none');
       return;

@@ -2,6 +2,7 @@ import { AlertTriangle, Download, X } from 'lucide-react';
 import { type FormEvent, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useI18n } from '@/i18n/useI18n';
+import { isIosNativeApp, showNativeConfirm, triggerHaptic } from '@/native/capacitor';
 
 interface ConfirmDialogProps {
   title: string;
@@ -40,8 +41,43 @@ export function ConfirmDialog({
   const normalizedPhrase = requiredPhrase?.trim();
   const phraseMatched =
     !normalizedPhrase || typed.trim().toLowerCase() === normalizedPhrase.toLowerCase();
+  const useNativeIosAlert = isIosNativeApp() && !normalizedPhrase && !backupAction;
+  const nativeTriggeredRef = useRef(false);
 
   useEffect(() => {
+    if (!useNativeIosAlert || nativeTriggeredRef.current) {
+      return;
+    }
+    nativeTriggeredRef.current = true;
+    void (async () => {
+      const confirmed = await showNativeConfirm({
+        title,
+        message: description,
+        okButtonTitle: confirmLabel,
+        cancelButtonTitle: cancelLabel ?? t.confirm.cancel,
+      });
+      if (confirmed) {
+        triggerHaptic(tone === 'danger' ? 'warning' : 'success');
+        onConfirm();
+      }
+      onClose();
+    })();
+  }, [
+    cancelLabel,
+    confirmLabel,
+    description,
+    onClose,
+    onConfirm,
+    t.confirm.cancel,
+    title,
+    tone,
+    useNativeIosAlert,
+  ]);
+
+  useEffect(() => {
+    if (useNativeIosAlert) {
+      return;
+    }
     if (normalizedPhrase) {
       inputRef.current?.focus();
     } else {
@@ -55,7 +91,11 @@ export function ConfirmDialog({
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [normalizedPhrase, onClose]);
+  }, [normalizedPhrase, onClose, useNativeIosAlert]);
+
+  if (useNativeIosAlert) {
+    return null;
+  }
 
   const handleSubmit = (event: FormEvent) => {
     event.preventDefault();
