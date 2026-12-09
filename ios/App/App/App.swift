@@ -25,17 +25,27 @@ private struct NativeScheduleShellView: View {
 
     var body: some View {
         NavigationStack {
-            ZStack {
-                store.canvasColor
-                    .ignoresSafeArea()
+            VStack(spacing: 0) {
+                NativeTopControls(store: store)
 
-                // WebView sits strictly below the native navigation bar (never overlaps Status Bar / Dynamic Island)
-                // while extending cleanly behind the floating native Liquid Glass bottom tab bar.
-                CapacitorView(store: store)
-                    .ignoresSafeArea(edges: .bottom)
+                ZStack {
+                    store.canvasColor
+                        .ignoresSafeArea()
+
+                    // WebView sits strictly below the native navigation bar & native controls
+                    // while extending cleanly behind the floating native Liquid Glass bottom bar.
+                    CapacitorView(store: store)
+                        .ignoresSafeArea(edges: .bottom)
+                }
             }
+            .background(store.canvasColor.ignoresSafeArea())
             .navigationTitle(store.title)
             .navigationBarTitleDisplayMode(.inline)
+            .searchable(
+                text: $store.searchQuery,
+                placement: .navigationBarDrawer(displayMode: .automatic),
+                prompt: store.searchPrompt
+            )
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
                     Button {
@@ -174,14 +184,25 @@ private struct NativeScheduleShellView: View {
             }
         }
         .overlay(alignment: .bottom) {
-            if !store.selectionMode && !store.isKeyboardVisible {
-                bottomNavigationChrome
-                    .transition(.move(edge: .bottom).combined(with: .opacity))
+            if !store.isKeyboardVisible {
+                if store.selectionMode {
+                    NativeBulkActionBar(store: store)
+                        .transition(.move(edge: .bottom).combined(with: .opacity))
+                } else {
+                    bottomNavigationChrome
+                        .transition(.move(edge: .bottom).combined(with: .opacity))
+                }
             }
         }
         .ignoresSafeArea(.keyboard, edges: .bottom)
         .animation(.spring(response: 0.3, dampingFraction: 0.85), value: store.selectionMode)
         .animation(.easeOut(duration: 0.2), value: store.isKeyboardVisible)
+        .sheet(isPresented: $store.isComposerPresented) {
+            NativeTaskComposerSheet(store: store)
+        }
+        .sheet(item: $store.activeDetailTask) { detailTask in
+            NativeTaskDetailSheet(store: store, task: detailTask)
+        }
         .preferredColorScheme(store.colorScheme)
     }
 
@@ -245,7 +266,7 @@ private struct NativeLiquidGlassBottomBar: View {
                 Button {
                     let feedback = UIImpactFeedbackGenerator(style: .light)
                     feedback.impactOccurred()
-                    store.sendAction("quick-add")
+                    store.isComposerPresented = true
                 } label: {
                     Image(systemName: "plus")
                         .font(.system(size: 22, weight: .semibold))
@@ -313,7 +334,7 @@ private struct NativeFallbackBottomBar: View {
             Button {
                 let feedback = UIImpactFeedbackGenerator(style: .light)
                 feedback.impactOccurred()
-                store.sendAction("quick-add")
+                store.isComposerPresented = true
             } label: {
                 Image(systemName: "plus")
                     .font(.system(size: 22, weight: .semibold))

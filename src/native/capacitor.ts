@@ -24,6 +24,26 @@ export interface NativeActionSheetOption {
 export type NativeChromeAction =
   | { type: 'set-view'; payload?: 'schedule' | 'grouped' | 'board' }
   | { type: 'quick-add' }
+  | {
+      type: 'create-task';
+      payload?: {
+        title?: string;
+        deadline?: string;
+        jumpToFront?: boolean;
+        project?: string;
+        workItem?: string;
+        details?: string;
+        plan?: string;
+      };
+    }
+  | { type: 'set-search'; payload?: string }
+  | { type: 'set-project'; payload?: string }
+  | { type: 'set-filter'; payload?: 'all' | 'active' | 'done' }
+  | { type: 'toggle-selection' }
+  | {
+      type: 'quick-share';
+      payload?: 'today_done' | 'today_active' | 'schedule_active' | 'schedule_done' | 'open_modal';
+    }
   | { type: 'open-sync' }
   | { type: 'open-auth' }
   | { type: 'toggle-theme' }
@@ -32,7 +52,52 @@ export type NativeChromeAction =
   | { type: 'copy-markdown' }
   | { type: 'export-markdown' }
   | { type: 'import-markdown' }
-  | { type: 'reset-starter' };
+  | { type: 'reset-starter' }
+  | { type: 'bulk-select-all' }
+  | { type: 'bulk-clear' }
+  | { type: 'bulk-status'; payload?: 'todo' | 'in_progress' | 'in_review' | 'blocked' | 'done' }
+  | { type: 'bulk-move-project'; payload?: string }
+  | {
+      type: 'bulk-copy';
+      payload?: 'plain-l1' | 'plain-l12' | 'md-l1' | 'md-l12' | 'rich-plain' | 'markdown';
+    }
+  | { type: 'bulk-share' }
+  | { type: 'bulk-delete' }
+  | { type: 'bulk-exit' }
+  | {
+      type: 'detail-save-task';
+      payload?: {
+        id?: string;
+        title?: string;
+        status?: 'todo' | 'in_progress' | 'in_review' | 'blocked' | 'done';
+        deadline?: string;
+        isQueued?: boolean;
+        project?: string;
+        workItem?: string;
+        details?: string;
+        plan?: string;
+      };
+    }
+  | { type: 'detail-toggle-subtask'; payload?: string }
+  | { type: 'detail-add-subtask'; payload?: { parentId?: string; title?: string } }
+  | { type: 'detail-delete-subtask'; payload?: string }
+  | { type: 'detail-share-task'; payload?: string }
+  | { type: 'detail-delete-task'; payload?: string }
+  | { type: 'detail-closed' };
+
+export interface NativeTaskDetailSnapshot {
+  id: string;
+  title: string;
+  status: string;
+  deadline: string;
+  isQueued: boolean;
+  project: string;
+  workItem: string;
+  details: string;
+  plan: string;
+  subtasks: Array<{ id: string; title: string; completed: boolean }>;
+  attachmentCount: number;
+}
 
 export interface NativeChromeState {
   title: string;
@@ -41,7 +106,21 @@ export interface NativeChromeState {
   theme: 'notion' | 'apple' | 'github' | 'google';
   locale: 'zh-CN' | 'en' | 'ja';
   canvasHex: string;
+  dateText: string;
+  progressDone: number;
+  progressTotal: number;
+  projects: Array<{ name: string; activeCount: number; totalCount: number }>;
+  unassignedCount: number;
+  selectedProject: string | null;
+  milestonesByProject: Record<string, string[]>;
+  allMilestones: string[];
+  filter: string;
+  filterCounts: { all: number; active: number; done: number };
+  searchQuery: string;
   selectionMode: boolean;
+  selectedCount: number;
+  totalVisibleCount: number;
+  activeTaskDetail: NativeTaskDetailSnapshot | null;
   isSyncing: boolean;
   pendingCount: number;
   liveConnected: boolean;
@@ -63,6 +142,15 @@ export interface NativeChromeState {
     exportMarkdown: string;
     importMarkdown: string;
     resetStarter: string;
+    searchPrompt: string;
+    allProjects: string;
+    unassigned: string;
+    filterAll: string;
+    filterActive: string;
+    filterDone: string;
+    multiSelect: string;
+    exitMultiSelect: string;
+    quickShare: string;
     themes: {
       notion: string;
       apple: string;
