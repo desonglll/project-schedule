@@ -3,6 +3,7 @@ import { AppContextMenu } from '@/components/AppContextMenu';
 import { AuthModal } from '@/components/AuthModal';
 import { BulkActionBar, type BulkCopyFormat } from '@/components/BulkActionBar';
 import { FilterBar, type FilterCounts } from '@/components/FilterBar';
+import { IosLiquidGlassTabBar } from '@/components/IosLiquidGlassTabBar';
 import { ProjectBar } from '@/components/ProjectBar';
 import { PublicShareView } from '@/components/PublicShareView';
 import { ScheduleHeader } from '@/components/ScheduleHeader';
@@ -27,7 +28,7 @@ import { useMarqueeSelect } from '@/hooks/useMarqueeSelect';
 import { useRealtimeSync } from '@/hooks/useRealtimeSync';
 import { useTaskKeyboardNav } from '@/hooks/useTaskKeyboardNav';
 import { useI18n } from '@/i18n/useI18n';
-import { initNativeAppBridge, triggerHaptic } from '@/native/capacitor';
+import { initNativeAppBridge, isIosNativeApp, triggerHaptic } from '@/native/capacitor';
 import {
   loadInitialUiViewState,
   loadStoredUiViewState,
@@ -616,9 +617,11 @@ function ScheduleWorkspace() {
         />
       )}
       <main
-        className={`mx-auto flex w-full flex-col gap-5 px-4 pb-[calc(5.5rem+env(safe-area-inset-bottom))] pt-[max(1.5rem,env(safe-area-inset-top))] transition-[max-width] duration-200 sm:gap-6 sm:px-7 sm:pb-24 sm:pt-12 ${
-          viewMode === 'board' ? 'max-w-[1260px]' : 'max-w-[820px]'
-        }`}
+        className={`mx-auto flex w-full flex-col gap-5 px-4 transition-[max-width] duration-200 sm:gap-6 sm:px-7 sm:pb-24 sm:pt-12 ${
+          isIosNativeApp()
+            ? 'pb-[calc(6.5rem+env(safe-area-inset-bottom))] pt-[calc(env(safe-area-inset-top)+56px)]'
+            : 'pb-[calc(5.5rem+env(safe-area-inset-bottom))] pt-[max(1.5rem,env(safe-area-inset-top))]'
+        } ${viewMode === 'board' ? 'max-w-[1260px]' : 'max-w-[820px]'}`}
       >
         <ScheduleHeader
           tasks={tasks}
@@ -762,6 +765,17 @@ function ScheduleWorkspace() {
           />
         )}
       </main>
+
+      {isIosNativeApp() && !selectionMode && (
+        <IosLiquidGlassTabBar
+          viewMode={viewMode}
+          onViewModeChange={handleViewModeChange}
+          onQuickAdd={() => {
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+            window.setTimeout(() => composerInputRef.current?.focus(), 220);
+          }}
+        />
+      )}
 
       {selectionMode && (
         <BulkActionBar

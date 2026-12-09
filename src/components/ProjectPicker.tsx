@@ -3,6 +3,7 @@ import { type FormEvent, useCallback, useEffect, useMemo, useRef, useState } fro
 import { createPortal } from 'react-dom';
 import { compareNaturalNames, getProjectColor } from '@/domain/project';
 import { useI18n } from '@/i18n/useI18n';
+import { isIosNativeApp, showNativeActionSheet, triggerHaptic } from '@/native/capacitor';
 import { useProjectStore } from '@/store/useProjectStore';
 import { useTaskStore } from '@/store/useTaskStore';
 
@@ -114,6 +115,37 @@ export function ProjectPicker({
         ref={triggerRef}
         type="button"
         onClick={() => {
+          if (isIosNativeApp()) {
+            triggerHaptic('selection');
+            const options = [
+              { title: !value ? `✓ ${t.projects.noProject}` : t.projects.noProject },
+              ...projectNames.map((name) => ({
+                title: value?.toLowerCase() === name.toLowerCase() ? `✓ ${name}` : name,
+              })),
+              { title: `+ ${t.projects.newButton}` },
+              { title: t.confirm.cancel, style: 'cancel' as const },
+            ];
+            void showNativeActionSheet({
+              title: t.projects.assignTitle,
+              options,
+            }).then((idx) => {
+              if (idx === null) return;
+              if (idx === 0) {
+                triggerHaptic('light');
+                onChange(undefined);
+              } else if (idx <= projectNames.length) {
+                const chosen = projectNames[idx - 1];
+                if (chosen) {
+                  triggerHaptic('light');
+                  onChange(chosen);
+                }
+              } else if (idx === projectNames.length + 1) {
+                computePos();
+                setOpen(true);
+              }
+            });
+            return;
+          }
           if (!open) computePos();
           setOpen((prev) => !prev);
         }}

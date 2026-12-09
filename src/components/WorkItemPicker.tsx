@@ -3,6 +3,7 @@ import { type FormEvent, useCallback, useEffect, useMemo, useRef, useState } fro
 import { createPortal } from 'react-dom';
 import { compareNaturalNames, normalizeProjectName, normalizeWorkItemName } from '@/domain/project';
 import { useI18n } from '@/i18n/useI18n';
+import { isIosNativeApp, showNativeActionSheet, triggerHaptic } from '@/native/capacitor';
 import { useProjectStore } from '@/store/useProjectStore';
 import { useTaskStore } from '@/store/useTaskStore';
 
@@ -123,6 +124,37 @@ export function WorkItemPicker({
         ref={triggerRef}
         type="button"
         onClick={() => {
+          if (isIosNativeApp()) {
+            triggerHaptic('selection');
+            const options = [
+              { title: !value ? `✓ ${t.workItems.noWorkItem}` : t.workItems.noWorkItem },
+              ...workItemNames.map((name) => ({
+                title: value?.toLowerCase() === name.toLowerCase() ? `✓ ${name}` : name,
+              })),
+              { title: `+ ${t.workItems.newButton}` },
+              { title: t.confirm.cancel, style: 'cancel' as const },
+            ];
+            void showNativeActionSheet({
+              title: t.workItems.pickerTitle,
+              options,
+            }).then((idx) => {
+              if (idx === null) return;
+              if (idx === 0) {
+                triggerHaptic('light');
+                onChange(undefined);
+              } else if (idx <= workItemNames.length) {
+                const chosen = workItemNames[idx - 1];
+                if (chosen) {
+                  triggerHaptic('light');
+                  onChange(chosen);
+                }
+              } else if (idx === workItemNames.length + 1) {
+                computePos();
+                setOpen(true);
+              }
+            });
+            return;
+          }
           if (!open) computePos();
           setOpen((prev) => !prev);
         }}
