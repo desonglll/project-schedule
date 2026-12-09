@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { createScheduleTask, createStarterTasks } from '@/domain/task';
+import { computeTaskDiff, hasTaskDiff, threeWayMergeTasks } from '@/domain/taskHistory';
+import { LAST_SYNCED_TASKS_KEY, loadLastSyncedTasks } from '@/storage/localSyncMeta';
 import { reconcileScheduleSync } from '@/storage/syncReconcile';
 import {
   type KeyValueStorage,
@@ -84,6 +86,67 @@ describe('taskStorage', () => {
     expect(imported).toHaveLength(1);
     expect(imported[0]?.id).toBe('export-1');
     expect(() => parseImportedTasks('{"tasks": [{"id": ""}]}')).toThrow();
+  });
+
+  it('migrates legacy embedded subtasks identically in loadScheduleState and loadLastSyncedTasks', () => {
+    const storage = new MemoryStorage();
+    const legacyParent = createScheduleTask(
+      {
+        title: 'Legacy parent task',
+        deadline: '2026-12-22',
+        project: 'jwork',
+        subtasks: [
+          {
+            id: 'sub-legacy-1',
+            title: 'Legacy child 1',
+            completed: false,
+            createdAt: '2026-12-08T09:26:16.590Z',
+          },
+          {
+            id: 'sub-legacy-2',
+            title: 'Legacy child 2',
+            completed: true,
+            createdAt: '2026-12-08T09:26:17.590Z',
+          },
+        ],
+      },
+      '2026-12-08T09:27:21.465Z',
+      'parent-legacy-1',
+    );
+
+    storage.setItem(
+      STORAGE_KEY,
+      JSON.stringify({
+        version: 1,
+        tasks: [legacyParent],
+        filter: 'all',
+        dirtySinceApiSync: false,
+      }),
+    );
+    storage.setItem(LAST_SYNCED_TASKS_KEY, JSON.stringify([legacyParent]));
+
+    const localState = loadScheduleState(storage);
+    const baseTasks = loadLastSyncedTasks(storage);
+
+    expect(baseTasks).not.toBeNull();
+    expect(localState.tasks).toHaveLength(3);
+    expect(baseTasks).toHaveLength(3);
+    expect(hasTaskDiff(computeTaskDiff(baseTasks ?? [], localState.tasks))).toBe(false);
+
+    const remoteSurvivor = createScheduleTask(
+      { title: 'Active remote task', deadline: '2026-12-25' },
+      '2026-12-09T03:36:43.827Z',
+      'survivor-1',
+    );
+    const merged = threeWayMergeTasks({
+      base: baseTasks,
+      local: localState.tasks,
+      remote: [remoteSurvivor],
+      dirtySinceApiSync: localState.dirtySinceApiSync ?? false,
+    });
+    expect(merged.action).toBe('adopt_remote');
+    expect(merged.needsPush).toBe(false);
+    expect(merged.tasks.map((t) => t.id)).toEqual(['survivor-1']);
   });
 });
 

@@ -175,6 +175,9 @@ function persistAndStamp(
       useTaskStore.setState({ dirtySinceApiSync: true });
       return saved ? new Date().toISOString() : null;
     }
+    if (!prevState.dirtySinceApiSync) {
+      useTaskStore.setState({ dirtySinceApiSync: true });
+    }
     const seq = ++latestMutationSeq;
     inFlightOutboundSyncs += 1;
     void syncRemoteTasks(tasks)
@@ -268,6 +271,7 @@ export const useTaskStore = create<TaskStoreState>((set, get) => ({
     const loaded = loadScheduleState();
     set({
       tasks: loaded.tasks,
+      lastSyncedTasks: loadLastSyncedTasks(),
       dirtySinceApiSync: loaded.dirtySinceApiSync ?? false,
       lastSavedAt: new Date().toISOString(),
     });
