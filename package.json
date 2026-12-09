@@ -1,6 +1,6 @@
 {
   "name": "project-schedule",
-  "version": "1.17.0",
+  "version": "1.18.0",
   "description": "A crisp, AI-ready project schedule & priority-queue To-Do app with Web UI, REST API, OpenAPI 3.1, and standalone CLI.",
   "license": "MIT",
   "author": "desonglll",
