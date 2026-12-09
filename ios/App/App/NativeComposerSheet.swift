@@ -203,9 +203,16 @@ struct NativeTaskComposerSheet: View {
                !selected.isEmpty {
                 project = selected
             }
+            if let presetWorkItem = store.composerPresetWorkItem, !presetWorkItem.isEmpty {
+                workItem = presetWorkItem
+            }
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
                 isTitleFocused = true
             }
+        }
+        .onDisappear {
+            store.composerPresetWorkItem = nil
+            store.composerPresetStatus = nil
         }
     }
 
@@ -259,6 +266,9 @@ struct NativeTaskComposerSheet: View {
             payload["plan"] = trimmedPlan
         }
 
+        if let presetStatus = store.composerPresetStatus, !presetStatus.isEmpty, presetStatus != "done" {
+            payload["status"] = presetStatus
+        }
         store.sendAction("create-task", payload: payload)
         dismiss()
     }

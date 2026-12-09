@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { setConfiguredBackendUrl, setStoredAuthToken } from '@/api/scheduleApi';
 import { AppContextMenu } from '@/components/AppContextMenu';
 import { AuthModal } from '@/components/AuthModal';
 import { BulkActionBar, type BulkCopyFormat } from '@/components/BulkActionBar';
@@ -14,6 +15,7 @@ import { TaskComposer } from '@/components/TaskComposer';
 import { TaskList } from '@/components/TaskList';
 import { ToastBar } from '@/components/ToastBar';
 import { WorkItemGroupList } from '@/components/WorkItemGroupList';
+import { describeDeadline } from '@/domain/deadline';
 import {
   compareNaturalNames,
   normalizeProjectName,
@@ -23,10 +25,12 @@ import { partitionScheduleTasks } from '@/domain/scheduleSort';
 import {
   type CopyRangePreset,
   collectShareTaskBundle,
+  formatShareCleanMarkdown,
   formatSharePlainText,
   selectTasksByCopyPreset,
 } from '@/domain/shareFormat';
 import {
+  isImageAttachment,
   isTaskCompleted,
   type ScheduleTask,
   type TaskStatus,
@@ -39,13 +43,18 @@ import { useTaskKeyboardNav } from '@/hooks/useTaskKeyboardNav';
 import { formatHeaderDate } from '@/i18n';
 import { useI18n } from '@/i18n/useI18n';
 import {
+  DEFAULT_NATIVE_BACKEND_URL,
   initNativeAppBridge,
   isIosNativeApp,
+  type NativeShareExportSnapshot,
   type NativeTaskDetailSnapshot,
+  type NativeTaskItemSnapshot,
+  pickNativePhotoAsFile,
   subscribeNativeChromeActions,
   syncNativeChromeState,
   triggerHaptic,
 } from '@/native/capacitor';
+import { storeTaskAttachmentFile } from '@/storage/markdownExportClient';
 import {
   loadInitialUiViewState,
   loadStoredUiViewState,
@@ -172,6 +181,9 @@ function ScheduleWorkspace() {
   const [renameRequest, setRenameRequest] = useState<{ taskId: string; seq: number } | null>(null);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [syncModalOpen, setSyncModalOpen] = useState(false);
+  const [headerModalOpen, setHeaderModalOpen] = useState(false);
+  const shareModalState = useShareModalStore();
+  const shareModalOpen = shareModalState.open;
   const [selectionMode, setSelectionMode] = useState(false);
   const [multiSelectedIds, setMultiSelectedIds] = useState<Set<string>>(() => new Set());
   const selectionAnchorRef = useRef<string | null>(null);
@@ -662,9 +674,74 @@ function ScheduleWorkspace() {
         title: child.title,
         completed: isTaskCompleted(child),
       })),
-      attachmentCount: target.attachments?.length ?? 0,
+      attachments: (target.attachments ?? []).map((att) => ({
+        id: att.id,
+        name: att.name,
+        mimeType: att.mimeType,
+        url: att.dataUrl || att.url,
+      })),
     };
   }, [childrenByParentId, expandedTaskId, iosNative, tasks]);
+
+  const nativeTaskSnapshots = useMemo(() => {
+    if (!iosNative) {
+      return {
+        visibleTasks: [] as NativeTaskItemSnapshot[],
+        completedTasks: [] as NativeTaskItemSnapshot[],
+      };
+    }
+    const toSnapshot = (task: ScheduleTask): NativeTaskItemSnapshot => {
+      const meta = describeDeadline(task.deadline, now, locale);
+      const childTasks = childrenByParentId.get(task.id) ?? [];
+      const subtaskDone = childTasks.filter(isTaskCompleted).length;
+      return {
+        id: task.id,
+        title: task.title,
+        status: task.status,
+        deadline: task.deadline,
+        deadlineLabel: meta.compactLabel,
+        deadlineTone: meta.urgency === 'upcoming' ? 'normal' : meta.urgency,
+        queueOrder: task.queueOrder,
+        project: task.project ?? '',
+        workItem: task.workItem ?? '',
+        hasDetails: Boolean(task.details?.trim()),
+        hasPlan: Boolean(task.plan?.trim()),
+        subtaskDone,
+        subtaskTotal: childTasks.length,
+        attachmentCount: task.attachments?.length ?? 0,
+        completed: isTaskCompleted(task),
+      };
+    };
+
+    const visiblePartition = partitionScheduleTasks(orderedVisibleTasks);
+    const activeSnapshots = [...visiblePartition.queued, ...visiblePartition.scheduled].map(
+      toSnapshot,
+    );
+    const completedSnapshots = visiblePartition.completed.map(toSnapshot);
+    return {
+      visibleTasks: filter === 'done' ? completedSnapshots : activeSnapshots,
+      completedTasks: completedSnapshots,
+    };
+  }, [childrenByParentId, filter, iosNative, locale, now, orderedVisibleTasks]);
+
+  const activeNativeSharePayload = useMemo<NativeShareExportSnapshot | null>(() => {
+    if (!iosNative || !shareModalState.open || !shareModalState.payload) {
+      return null;
+    }
+    const sharePayload = shareModalState.payload;
+    const opts = { includeSubtasks: true, includeDetails: true, locale };
+    return {
+      id: `${sharePayload.title}:${sharePayload.tasks.length}:${sharePayload.tasks[0]?.id ?? ''}`,
+      title: sharePayload.title,
+      plainText: formatSharePlainText(sharePayload, opts, now),
+      markdown: formatShareCleanMarkdown(sharePayload, opts, now),
+      taskCount: sharePayload.tasks.length,
+    };
+  }, [iosNative, locale, now, shareModalState.open, shareModalState.payload]);
+
+  const hasActiveWebModal =
+    !iosNative &&
+    (authModalOpen || syncModalOpen || shareModalOpen || shortcutsOpen || headerModalOpen);
 
   useEffect(() => {
     if (!iosNative) {
@@ -699,6 +776,13 @@ function ScheduleWorkspace() {
       selectionMode,
       selectedCount: multiSelectedIds.size,
       totalVisibleCount: orderedVisibleTasks.length,
+      selectedTaskIds: [...multiSelectedIds],
+      visibleTasks: nativeTaskSnapshots.visibleTasks,
+      completedTasks: nativeTaskSnapshots.completedTasks,
+      hasActiveWebModal,
+      backendBaseUrl: authBackendUrl || DEFAULT_NATIVE_BACKEND_URL,
+      lastSavedText: lastSavedAt ? new Date(lastSavedAt).toLocaleTimeString(locale) : '',
+      activeSharePayload: activeNativeSharePayload,
       activeTaskDetail: activeNativeTaskDetail,
       isSyncing,
       pendingCount: pendingSyncCount,
@@ -740,6 +824,7 @@ function ScheduleWorkspace() {
       },
     });
   }, [
+    activeNativeSharePayload,
     activeNativeTaskDetail,
     authBackendUrl,
     authRequired,
@@ -749,12 +834,15 @@ function ScheduleWorkspace() {
     filterCounts.active,
     filterCounts.all,
     filterCounts.done,
+    hasActiveWebModal,
     iosNative,
     isSyncing,
+    lastSavedAt,
     liveConnected,
     locale,
-    multiSelectedIds.size,
+    multiSelectedIds,
     nativeProjectsSummary,
+    nativeTaskSnapshots,
     now,
     orderedVisibleTasks.length,
     pendingSyncCount,
@@ -785,6 +873,8 @@ function ScheduleWorkspace() {
     t,
     showNotice,
     now,
+    syncMode,
+    handleToggleMultiSelect,
   });
   nativeActionCtxRef.current = {
     handleToggleSelectionMode,
@@ -803,6 +893,8 @@ function ScheduleWorkspace() {
     t,
     showNotice,
     now,
+    syncMode,
+    handleToggleMultiSelect,
   };
 
   useEffect(() => {
@@ -822,6 +914,7 @@ function ScheduleWorkspace() {
         addTask({
           title: action.payload.title,
           deadline: action.payload.deadline,
+          status: action.payload.status,
           jumpToFront: Boolean(action.payload.jumpToFront),
           project: action.payload.project,
           workItem: action.payload.workItem,
@@ -951,16 +1044,111 @@ function ScheduleWorkspace() {
       } else if (action.type === 'detail-delete-task' && action.payload) {
         deleteTask(action.payload);
         setExpandedTaskId(null);
+      } else if (action.type === 'detail-pick-photo' && action.payload) {
+        const targetTaskId = action.payload;
+        void pickNativePhotoAsFile().then(async (file) => {
+          if (!file) return;
+          try {
+            const att = await storeTaskAttachmentFile(file, ctx.syncMode === 'api');
+            const latest = useTaskStore.getState().tasks.find((item) => item.id === targetTaskId);
+            if (!latest) return;
+            const nextAttachments = [...(latest.attachments ?? []), att];
+            const nextDetails = isImageAttachment(att)
+              ? [latest.details?.trim(), `![${att.name}](${att.url})`].filter(Boolean).join('\n\n')
+              : latest.details;
+            updateTask(targetTaskId, { details: nextDetails, attachments: nextAttachments });
+          } catch {
+            ctx.showNotice(ctx.t.details.uploadFailed, 'warning');
+          }
+        });
+      } else if (
+        action.type === 'detail-delete-attachment' &&
+        action.payload?.taskId &&
+        action.payload.attachmentId
+      ) {
+        const target = ctx.tasks.find((item) => item.id === action.payload?.taskId);
+        if (target) {
+          const nextAttachments = (target.attachments ?? []).filter(
+            (att) => att.id !== action.payload?.attachmentId,
+          );
+          updateTask(target.id, { attachments: nextAttachments });
+        }
       } else if (action.type === 'detail-closed') {
         setExpandedTaskId(null);
+      } else if (action.type === 'pull-refresh') {
+        void refreshAuthStatus();
+        void hydrateFromApi({ force: true });
+      } else if (action.type === 'open-task-detail' && action.payload) {
+        setSelectedTaskId(action.payload);
+        setExpandedTaskId(action.payload);
+      } else if (action.type === 'task-toggle' && action.payload) {
+        toggleComplete(action.payload);
+      } else if (action.type === 'task-toggle-select' && action.payload) {
+        ctx.handleToggleMultiSelect(action.payload, false);
+      } else if (action.type === 'task-start-multiselect' && action.payload) {
+        setSelectionMode(true);
+        setExpandedTaskId(null);
+        setMultiSelectedIds(new Set([action.payload]));
+      } else if (action.type === 'task-jump-queue' && action.payload) {
+        jumpToFront(action.payload);
+      } else if (action.type === 'task-release-queue' && action.payload) {
+        releaseFromQueue(action.payload);
+      } else if (action.type === 'task-set-status' && action.payload?.id && action.payload.status) {
+        setTaskStatus(action.payload.id, action.payload.status);
+      } else if (action.type === 'task-copy' && action.payload?.id && action.payload.format) {
+        const ids = [action.payload.id];
+        if (action.payload.format === 'rich-plain') {
+          void copyMultipleTasksPlainTextAction(ids);
+        } else if (action.payload.format === 'markdown') {
+          void copyMultipleTasksMarkdownAction(ids);
+        } else {
+          void copyMultipleTaskTitlesAction(ids, action.payload.format);
+        }
+      } else if (action.type === 'clear-completed') {
+        clearCompleted();
+      } else if (
+        action.type === 'native-auth-success' &&
+        action.payload?.baseUrl &&
+        action.payload.token
+      ) {
+        const normalizedUrl = setConfiguredBackendUrl(action.payload.baseUrl);
+        setStoredAuthToken(action.payload.token, normalizedUrl);
+        void useAuthStore
+          .getState()
+          .refreshStatus(normalizedUrl)
+          .then(() => hydrateFromApi({ force: true }));
+      } else if (action.type === 'native-auth-logout') {
+        void useAuthStore
+          .getState()
+          .logout()
+          .then(() => {
+            useTaskStore.setState({
+              syncMode: 'local',
+              dirtySinceApiSync: false,
+              lastSyncedAt: null,
+              lastSyncedTasks: null,
+              historySource: 'local',
+            });
+          });
+      } else if (action.type === 'native-import-markdown' && action.payload?.content) {
+        importTasksMarkdown(
+          action.payload.content,
+          action.payload.mode === 'replace' ? 'replace' : 'append',
+        );
+      } else if (action.type === 'native-share-closed') {
+        useShareModalStore.getState().closeShare();
       }
     });
   }, [
     addTask,
+    clearCompleted,
     deleteTask,
+    hydrateFromApi,
+    importTasksMarkdown,
     iosNative,
     jumpToFront,
     openAuthModal,
+    refreshAuthStatus,
     releaseFromQueue,
     setFilter,
     setLocale,
@@ -1054,6 +1242,7 @@ function ScheduleWorkspace() {
             username: authUser?.username ?? null,
           }}
           onNotify={showNotice}
+          onModalVisibilityChange={setHeaderModalOpen}
         />
 
         {!iosNative && (

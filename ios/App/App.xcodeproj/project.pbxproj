@@ -21,6 +21,9 @@
 		A1B2C3D430268403004C1ED7 /* NativeComposerSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D430268402004C1ED7 /* NativeComposerSheet.swift */; };
 		A1B2C3D430268405004C1ED7 /* NativeBulkBar.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D430268404004C1ED7 /* NativeBulkBar.swift */; };
 		A1B2C3D430268407004C1ED7 /* NativeTaskDetailSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D430268406004C1ED7 /* NativeTaskDetailSheet.swift */; };
+		A1B2C3D430268409004C1ED7 /* NativeScheduleListView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D430268408004C1ED7 /* NativeScheduleListView.swift */; };
+		A1B2C3D43026840B004C1ED7 /* NativeMilestoneBoardViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D43026840A004C1ED7 /* NativeMilestoneBoardViews.swift */; };
+		A1B2C3D43026840D004C1ED7 /* NativeSystemSheets.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D43026840C004C1ED7 /* NativeSystemSheets.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -39,6 +42,9 @@
 		A1B2C3D430268402004C1ED7 /* NativeComposerSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NativeComposerSheet.swift; sourceTree = "<group>"; };
 		A1B2C3D430268404004C1ED7 /* NativeBulkBar.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NativeBulkBar.swift; sourceTree = "<group>"; };
 		A1B2C3D430268406004C1ED7 /* NativeTaskDetailSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NativeTaskDetailSheet.swift; sourceTree = "<group>"; };
+		A1B2C3D430268408004C1ED7 /* NativeScheduleListView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NativeScheduleListView.swift; sourceTree = "<group>"; };
+		A1B2C3D43026840A004C1ED7 /* NativeMilestoneBoardViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NativeMilestoneBoardViews.swift; sourceTree = "<group>"; };
+		A1B2C3D43026840C004C1ED7 /* NativeSystemSheets.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NativeSystemSheets.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -78,6 +84,9 @@
 				A1B2C3D430268402004C1ED7 /* NativeComposerSheet.swift */,
 				A1B2C3D430268404004C1ED7 /* NativeBulkBar.swift */,
 				A1B2C3D430268406004C1ED7 /* NativeTaskDetailSheet.swift */,
+				A1B2C3D430268408004C1ED7 /* NativeScheduleListView.swift */,
+				A1B2C3D43026840A004C1ED7 /* NativeMilestoneBoardViews.swift */,
+				A1B2C3D43026840C004C1ED7 /* NativeSystemSheets.swift */,
 				50379B222058CBB4000EE86E /* capacitor.config.json */,
 				504EC3071FED79650016851F /* AppDelegate.swift */,
 				9575E848302683D5004C1ED7 /* SceneDelegate.swift */,
@@ -178,6 +187,9 @@
 				A1B2C3D430268403004C1ED7 /* NativeComposerSheet.swift in Sources */,
 				A1B2C3D430268405004C1ED7 /* NativeBulkBar.swift in Sources */,
 				A1B2C3D430268407004C1ED7 /* NativeTaskDetailSheet.swift in Sources */,
+				A1B2C3D430268409004C1ED7 /* NativeScheduleListView.swift in Sources */,
+				A1B2C3D43026840B004C1ED7 /* NativeMilestoneBoardViews.swift in Sources */,
+				A1B2C3D43026840D004C1ED7 /* NativeSystemSheets.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

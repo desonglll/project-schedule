@@ -16,6 +16,8 @@ struct NativeTaskDetailSheet: View {
     @State private var details: String
     @State private var plan: String
     @State private var subtasks: [NativeSubtaskItem]
+    @State private var attachments: [NativeAttachmentItem]
+    @State private var previewAttachment: NativeAttachmentItem? = nil
     @State private var newSubtaskTitle: String = ""
     @State private var showDeleteConfirm: Bool = false
 
@@ -35,6 +37,7 @@ struct NativeTaskDetailSheet: View {
         _details = State(initialValue: task.details)
         _plan = State(initialValue: task.plan)
         _subtasks = State(initialValue: task.subtasks)
+        _attachments = State(initialValue: task.attachments)
     }
 
     var body: some View {
@@ -199,6 +202,68 @@ struct NativeTaskDetailSheet: View {
                 }
 
                 Section {
+                    if !attachments.isEmpty {
+                        ScrollView(.horizontal, showsIndicators: false) {
+                            HStack(spacing: 10) {
+                                ForEach(attachments) { att in
+                                    VStack(spacing: 4) {
+                                        ZStack(alignment: .topTrailing) {
+                                            attachmentThumbnail(att)
+                                                .frame(width: 78, height: 78)
+                                                .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                                                .onTapGesture {
+                                                    previewAttachment = att
+                                                }
+
+                                            Button {
+                                                let feedback = UIImpactFeedbackGenerator(style: .light)
+                                                feedback.impactOccurred()
+                                                attachments.removeAll { $0.id == att.id }
+                                                store.sendAction(
+                                                    "detail-delete-attachment",
+                                                    payload: ["taskId": task.id, "attachmentId": att.id]
+                                                )
+                                            } label: {
+                                                Image(systemName: "xmark.circle.fill")
+                                                    .font(.system(size: 18))
+                                                    .symbolRenderingMode(.palette)
+                                                    .foregroundStyle(.white, Color.black.opacity(0.65))
+                                            }
+                                            .buttonStyle(.plain)
+                                            .offset(x: 4, y: -4)
+                                        }
+
+                                        Text(att.name)
+                                            .font(.caption2)
+                                            .foregroundStyle(.secondary)
+                                            .lineLimit(1)
+                                            .frame(width: 78)
+                                    }
+                                }
+                            }
+                            .padding(.vertical, 4)
+                        }
+                    }
+
+                    Button {
+                        let feedback = UIImpactFeedbackGenerator(style: .light)
+                        feedback.impactOccurred()
+                        store.sendAction("detail-pick-photo", payload: task.id)
+                    } label: {
+                        Label(
+                            isZh ? "从相册选择 / 拍照上传图片" : "Add Photo from Library / Camera",
+                            systemImage: "photo.badge.plus"
+                        )
+                    }
+                } header: {
+                    Text(
+                        isZh
+                            ? "图片与附件 (\(attachments.count))"
+                            : "Attachments (\(attachments.count))"
+                    )
+                }
+
+                Section {
                     Button {
                         store.sendAction("detail-share-task", payload: task.id)
                     } label: {
@@ -246,10 +311,61 @@ struct NativeTaskDetailSheet: View {
         .onChange(of: store.activeDetailTask) { updated in
             guard let updated, updated.id == task.id else { return }
             subtasks = updated.subtasks
+            attachments = updated.attachments
+        }
+        .sheet(item: $previewAttachment) { att in
+            NativeAttachmentPreviewSheet(store: store, attachment: att)
         }
         .onDisappear {
             store.sendAction("detail-closed")
         }
+    }
+
+    @ViewBuilder
+    private func attachmentThumbnail(_ att: NativeAttachmentItem) -> some View {
+        if att.isImage, let uiImage = decodeDataUrlImage(att.url) {
+            Image(uiImage: uiImage)
+                .resizable()
+                .scaledToFill()
+        } else if att.isImage, let url = store.resolveAttachmentURL(att.url) {
+            AsyncImage(url: url) { phase in
+                switch phase {
+                case .success(let image):
+                    image
+                        .resizable()
+                        .scaledToFill()
+                case .failure:
+                    ZStack {
+                        Color.secondary.opacity(0.15)
+                        Image(systemName: "photo")
+                            .foregroundStyle(.secondary)
+                    }
+                default:
+                    ZStack {
+                        Color.secondary.opacity(0.1)
+                        ProgressView()
+                    }
+                }
+            }
+        } else {
+            ZStack {
+                Color.secondary.opacity(0.14)
+                Image(systemName: "doc.fill")
+                    .font(.title2)
+                    .foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    private func decodeDataUrlImage(_ raw: String) -> UIImage? {
+        guard raw.hasPrefix("data:image/"), let commaIndex = raw.firstIndex(of: ",") else {
+            return nil
+        }
+        let base64 = String(raw[raw.index(after: commaIndex)...])
+        guard let data = Data(base64Encoded: base64, options: .ignoreUnknownCharacters) else {
+            return nil
+        }
+        return UIImage(data: data)
     }
 
     private func addSubtask() {
@@ -291,5 +407,60 @@ struct NativeTaskDetailSheet: View {
     private func closeSheet() {
         store.activeDetailTask = nil
         dismiss()
+    }
+}
+
+private struct NativeAttachmentPreviewSheet: View {
+    @ObservedObject var store: NativeChromeStore
+    let attachment: NativeAttachmentItem
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            ZStack {
+                Color.black.ignoresSafeArea()
+                if let url = store.resolveAttachmentURL(attachment.url), attachment.isImage {
+                    AsyncImage(url: url) { phase in
+                        switch phase {
+                        case .success(let image):
+                            image
+                                .resizable()
+                                .scaledToFit()
+                                .padding()
+                        case .failure:
+                            Image(systemName: "photo")
+                                .font(.largeTitle)
+                                .foregroundStyle(.white.opacity(0.6))
+                        default:
+                            ProgressView()
+                                .tint(.white)
+                        }
+                    }
+                } else {
+                    VStack(spacing: 12) {
+                        Image(systemName: "doc.fill")
+                            .font(.system(size: 48))
+                            .foregroundStyle(.white.opacity(0.8))
+                        Text(attachment.name)
+                            .foregroundStyle(.white)
+                    }
+                }
+            }
+            .navigationTitle(attachment.name)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button(store.locale.hasPrefix("zh") ? "关闭" : "Close") {
+                        dismiss()
+                    }
+                }
+                if let url = store.resolveAttachmentURL(attachment.url), !attachment.url.hasPrefix("data:") {
+                    ToolbarItem(placement: .primaryAction) {
+                        ShareLink(item: url)
+                    }
+                }
+            }
+        }
+        .preferredColorScheme(.dark)
     }
 }
