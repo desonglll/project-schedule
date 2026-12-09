@@ -27,6 +27,7 @@ import { useMarqueeSelect } from '@/hooks/useMarqueeSelect';
 import { useRealtimeSync } from '@/hooks/useRealtimeSync';
 import { useTaskKeyboardNav } from '@/hooks/useTaskKeyboardNav';
 import { useI18n } from '@/i18n/useI18n';
+import { initNativeAppBridge, triggerHaptic } from '@/native/capacitor';
 import {
   loadInitialUiViewState,
   loadStoredUiViewState,
@@ -37,6 +38,7 @@ import {
 import { useAppearanceStore } from '@/store/useAppearanceStore';
 import { useAuthStore } from '@/store/useAuthStore';
 import { useProjectStore } from '@/store/useProjectStore';
+import { useShareModalStore } from '@/store/useShareModalStore';
 import { useTaskStore } from '@/store/useTaskStore';
 import {
   copyMultipleTasksMarkdownAction,
@@ -485,6 +487,60 @@ function ScheduleWorkspace() {
     setRenameRequest((prev) => ({ taskId, seq: (prev?.seq ?? 0) + 1 }));
   }, []);
 
+  const handleToggleComplete = useCallback(
+    (taskId: string) => {
+      triggerHaptic('light');
+      toggleComplete(taskId);
+    },
+    [toggleComplete],
+  );
+
+  useEffect(() => {
+    return initNativeAppBridge({
+      onResume: () => {
+        void refreshAuthStatus();
+        void hydrateFromApi({ force: true });
+      },
+      onBackButton: () => {
+        if (useShareModalStore.getState().open) {
+          useShareModalStore.getState().closeShare();
+          return true;
+        }
+        if (authModalOpen) {
+          closeAuthModal();
+          return true;
+        }
+        if (syncModalOpen) {
+          setSyncModalOpen(false);
+          return true;
+        }
+        if (shortcutsOpen) {
+          setShortcutsOpen(false);
+          return true;
+        }
+        if (selectionMode) {
+          handleExitMultiSelect();
+          return true;
+        }
+        if (expandedTaskId) {
+          setExpandedTaskId(null);
+          return true;
+        }
+        return false;
+      },
+    });
+  }, [
+    authModalOpen,
+    closeAuthModal,
+    expandedTaskId,
+    handleExitMultiSelect,
+    hydrateFromApi,
+    refreshAuthStatus,
+    selectionMode,
+    shortcutsOpen,
+    syncModalOpen,
+  ]);
+
   useTaskKeyboardNav({
     orderedTasks: orderedVisibleTasks,
     selectedTaskId: selectionMode ? null : selectedTaskId,
@@ -634,7 +690,7 @@ function ScheduleWorkspace() {
             onToggleMultiSelect={handleToggleMultiSelect}
             onSelectTask={setSelectedTaskId}
             onToggleExpand={handleToggleExpand}
-            onToggleComplete={toggleComplete}
+            onToggleComplete={handleToggleComplete}
             onSetStatus={setTaskStatus}
             onUpdateTask={updateTask}
             onDeleteTask={deleteTask}
@@ -663,7 +719,7 @@ function ScheduleWorkspace() {
             onToggleCompletedExpanded={() => setCompletedExpanded((prev) => !prev)}
             onSelectTask={setSelectedTaskId}
             onToggleExpand={handleToggleExpand}
-            onToggleComplete={toggleComplete}
+            onToggleComplete={handleToggleComplete}
             onSetStatus={setTaskStatus}
             onUpdateTask={updateTask}
             onDeleteTask={deleteTask}

@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">项目排期</string>
+    <string name="title_activity_main">项目排期</string>
+    <string name="package_name">online.sdmachine.todo</string>
+    <string name="custom_url_scheme">online.sdmachine.todo</string>
+</resources>

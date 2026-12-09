@@ -1,4 +1,9 @@
+import { writeNativeClipboard } from '@/native/capacitor';
+
 export async function copyTextToClipboard(text: string): Promise<boolean> {
+  if (await writeNativeClipboard(text)) {
+    return true;
+  }
   if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
     try {
       await navigator.clipboard.writeText(text);
