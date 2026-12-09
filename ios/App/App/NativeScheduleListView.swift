@@ -109,14 +109,6 @@ struct NativeScheduleListView: View {
                     }
                 }
             }
-
-            // Bottom clearance spacer so the last row scrolls cleanly above the Liquid Glass tab bar
-            Section {
-                Color.clear
-                    .frame(height: 76)
-                    .listRowBackground(Color.clear)
-                    .listRowSeparator(.hidden)
-            }
         }
         .listStyle(.insetGrouped)
         .scrollContentBackground(.hidden)

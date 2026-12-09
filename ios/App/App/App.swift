@@ -49,7 +49,6 @@ private struct NativeScheduleShellView: View {
                             NativeScheduleListView(store: store)
                         }
                     }
-                    .ignoresSafeArea(edges: .bottom)
                     .zIndex(1)
                 }
             }
@@ -198,13 +197,13 @@ private struct NativeScheduleShellView: View {
                 }
             }
         }
-        .overlay(alignment: .bottom) {
+        .safeAreaInset(edge: .bottom, spacing: 0) {
             if !store.isKeyboardVisible && !store.hasActiveWebModal {
                 if store.selectionMode {
                     NativeBulkActionBar(store: store)
                         .transition(.move(edge: .bottom).combined(with: .opacity))
                 } else {
-                    bottomNavigationChrome
+                    NativeBottomNavigationBar(store: store)
                         .transition(.move(edge: .bottom).combined(with: .opacity))
                 }
             }
@@ -231,151 +230,5 @@ private struct NativeScheduleShellView: View {
             NativeShareExportSheet(store: store, payload: sharePayload)
         }
         .preferredColorScheme(store.colorScheme)
-    }
-
-    @ViewBuilder
-    private var bottomNavigationChrome: some View {
-        if #available(iOS 26.0, *) {
-            NativeLiquidGlassBottomBar(store: store)
-        } else {
-            NativeFallbackBottomBar(store: store)
-        }
-    }
-}
-
-@available(iOS 26.0, *)
-private struct NativeLiquidGlassBottomBar: View {
-    @ObservedObject var store: NativeChromeStore
-    @Namespace private var glassNamespace
-
-    var body: some View {
-        GlassEffectContainer(spacing: 12) {
-            HStack(spacing: 12) {
-                HStack(spacing: 2) {
-                    ForEach(store.tabs) { tab in
-                        let isSelected = store.viewMode == tab.id
-                        Button {
-                            guard store.viewMode != tab.id else { return }
-                            let feedback = UISelectionFeedbackGenerator()
-                            feedback.selectionChanged()
-                            withAnimation(.spring(response: 0.34, dampingFraction: 0.78)) {
-                                store.viewMode = tab.id
-                            }
-                            store.sendAction("set-view", payload: tab.id)
-                        } label: {
-                            VStack(spacing: 3) {
-                                Image(systemName: tab.symbol)
-                                    .font(.system(size: 16, weight: isSelected ? .semibold : .regular))
-                                Text(tab.label)
-                                    .font(.system(size: 10.5, weight: isSelected ? .semibold : .medium))
-                                    .lineLimit(1)
-                                    .minimumScaleFactor(0.85)
-                            }
-                            .foregroundStyle(isSelected ? Color.primary : Color.secondary)
-                            .frame(maxWidth: .infinity)
-                            .frame(height: 50)
-                            .background {
-                                if isSelected {
-                                    Capsule()
-                                        .fill(Color.primary.opacity(store.isDark ? 0.16 : 0.09))
-                                        .matchedGeometryEffect(id: "active-tab-pill", in: glassNamespace)
-                                }
-                            }
-                            .contentShape(Capsule())
-                        }
-                        .buttonStyle(.plain)
-                    }
-                }
-                .padding(4)
-                .glassEffect(.regular.interactive(), in: .capsule)
-                .glassEffectID("schedule-tab-bar", in: glassNamespace)
-
-                Button {
-                    let feedback = UIImpactFeedbackGenerator(style: .light)
-                    feedback.impactOccurred()
-                    store.openComposer()
-                } label: {
-                    Image(systemName: "plus")
-                        .font(.system(size: 22, weight: .semibold))
-                        .foregroundStyle(Color.primary)
-                        .frame(width: 58, height: 58)
-                        .contentShape(Circle())
-                }
-                .buttonStyle(.plain)
-                .glassEffect(.regular.interactive(), in: .circle)
-                .glassEffectID("schedule-quick-add", in: glassNamespace)
-                .accessibilityLabel(store.quickAddLabel)
-            }
-        }
-        .padding(.horizontal, 16)
-        .padding(.bottom, 8)
-    }
-}
-
-private struct NativeFallbackBottomBar: View {
-    @ObservedObject var store: NativeChromeStore
-    @Namespace private var fallbackNamespace
-
-    var body: some View {
-        HStack(spacing: 12) {
-            HStack(spacing: 2) {
-                ForEach(store.tabs) { tab in
-                    let isSelected = store.viewMode == tab.id
-                    Button {
-                        guard store.viewMode != tab.id else { return }
-                        let feedback = UISelectionFeedbackGenerator()
-                        feedback.selectionChanged()
-                        withAnimation(.spring(response: 0.34, dampingFraction: 0.78)) {
-                            store.viewMode = tab.id
-                        }
-                        store.sendAction("set-view", payload: tab.id)
-                    } label: {
-                        VStack(spacing: 3) {
-                            Image(systemName: tab.symbol)
-                                .font(.system(size: 16, weight: isSelected ? .semibold : .regular))
-                            Text(tab.label)
-                                .font(.system(size: 10.5, weight: isSelected ? .semibold : .medium))
-                                .lineLimit(1)
-                                .minimumScaleFactor(0.85)
-                        }
-                        .foregroundStyle(isSelected ? Color.primary : Color.secondary)
-                        .frame(maxWidth: .infinity)
-                        .frame(height: 50)
-                        .background {
-                            if isSelected {
-                                Capsule()
-                                    .fill(Color.primary.opacity(store.isDark ? 0.16 : 0.09))
-                                    .matchedGeometryEffect(id: "fallback-pill", in: fallbackNamespace)
-                            }
-                        }
-                        .contentShape(Capsule())
-                    }
-                    .buttonStyle(.plain)
-                }
-            }
-            .padding(4)
-            .background(.ultraThinMaterial, in: Capsule())
-            .overlay(Capsule().strokeBorder(Color.primary.opacity(0.08), lineWidth: 0.5))
-            .shadow(color: Color.black.opacity(0.14), radius: 14, y: 6)
-
-            Button {
-                let feedback = UIImpactFeedbackGenerator(style: .light)
-                feedback.impactOccurred()
-                store.isComposerPresented = true
-            } label: {
-                Image(systemName: "plus")
-                    .font(.system(size: 22, weight: .semibold))
-                    .foregroundStyle(Color.primary)
-                    .frame(width: 58, height: 58)
-                    .background(.ultraThinMaterial, in: Circle())
-                    .overlay(Circle().strokeBorder(Color.primary.opacity(0.08), lineWidth: 0.5))
-                    .shadow(color: Color.black.opacity(0.14), radius: 14, y: 6)
-                    .contentShape(Circle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel(store.quickAddLabel)
-        }
-        .padding(.horizontal, 16)
-        .padding(.bottom, 8)
     }
 }

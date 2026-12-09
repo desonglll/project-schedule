@@ -127,13 +127,6 @@ struct NativeMilestoneGroupView: View {
                     }
                 }
             }
-
-            Section {
-                Color.clear
-                    .frame(height: 76)
-                    .listRowBackground(Color.clear)
-                    .listRowSeparator(.hidden)
-            }
         }
         .listStyle(.insetGrouped)
         .scrollContentBackground(.hidden)
@@ -183,7 +176,7 @@ struct NativeKanbanBoardView: View {
             }
             .padding(.horizontal, 16)
             .padding(.top, 12)
-            .padding(.bottom, 100)
+            .padding(.bottom, 12)
         }
         .background(store.canvasColor)
     }
