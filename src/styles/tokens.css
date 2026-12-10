@@ -50,6 +50,26 @@
   --color-done-bg: #eef8f2;
   --color-done-line: #c6e6d3;
 
+  --color-on-semantic: #ffffff;
+
+  /* Project Badge Palette (light defaults; overridden in dark mode) */
+  --color-proj-indigo-bg: rgba(99, 102, 241, 0.11);
+  --color-proj-indigo-fg: #4f46e5;
+  --color-proj-emerald-bg: rgba(16, 185, 129, 0.12);
+  --color-proj-emerald-fg: #059669;
+  --color-proj-amber-bg: rgba(245, 158, 11, 0.13);
+  --color-proj-amber-fg: #b45309;
+  --color-proj-rose-bg: rgba(244, 63, 94, 0.11);
+  --color-proj-rose-fg: #e11d48;
+  --color-proj-sky-bg: rgba(14, 165, 233, 0.12);
+  --color-proj-sky-fg: #0284c7;
+  --color-proj-violet-bg: rgba(139, 92, 246, 0.12);
+  --color-proj-violet-fg: #7c3aed;
+  --color-proj-teal-bg: rgba(20, 184, 166, 0.12);
+  --color-proj-teal-fg: #0d9488;
+  --color-proj-orange-bg: rgba(249, 115, 22, 0.12);
+  --color-proj-orange-fg: #c2410c;
+
   /* Four-tier Typography Scale */
   --text-heading: 1.375rem;
   --text-body: 0.875rem;

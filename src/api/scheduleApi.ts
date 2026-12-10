@@ -38,16 +38,21 @@ export function normalizeBackendUrlInput(raw: string): string {
   return `${parsed.origin}${cleanPath === '/' ? '' : cleanPath}`;
 }
 
+let initialQueryUrlConsumed = false;
+
 export function getConfiguredBackendUrl(): string {
   if (typeof window === 'undefined') {
     return '';
   }
   try {
-    const queryUrl = new URLSearchParams(window.location.search).get('url')?.trim();
-    if (queryUrl) {
-      const normalized = normalizeBackendUrlInput(queryUrl);
-      window.localStorage.setItem(BACKEND_URL_STORAGE_KEY, normalized);
-      return normalized;
+    if (!initialQueryUrlConsumed) {
+      initialQueryUrlConsumed = true;
+      const queryUrl = new URLSearchParams(window.location.search).get('url')?.trim();
+      if (queryUrl) {
+        const normalized = normalizeBackendUrlInput(queryUrl);
+        window.localStorage.setItem(BACKEND_URL_STORAGE_KEY, normalized);
+        return normalized;
+      }
     }
     const stored = window.localStorage.getItem(BACKEND_URL_STORAGE_KEY);
     if (stored === null) {
@@ -68,6 +73,7 @@ export function resolveBackendAssetUrl(url: string): string {
 }
 
 export function setConfiguredBackendUrl(rawUrl: string): string {
+  initialQueryUrlConsumed = true;
   const normalized = normalizeBackendUrlInput(rawUrl);
   if (typeof window !== 'undefined') {
     try {
@@ -148,7 +154,7 @@ async function fetchWithTimeout(
   overrideBaseUrl?: string,
 ): Promise<Response> {
   const controller = new AbortController();
-  const timer = window.setTimeout(() => controller.abort(), timeoutMs);
+  const timer = globalThis.setTimeout(() => controller.abort(), timeoutMs);
   const base = overrideBaseUrl ?? getConfiguredBackendUrl();
   const token = getStoredAuthToken(base);
   const headers = new Headers(init?.headers);
@@ -163,7 +169,7 @@ async function fetchWithTimeout(
       signal: controller.signal,
     });
   } finally {
-    window.clearTimeout(timer);
+    globalThis.clearTimeout(timer);
   }
 }
 
@@ -176,21 +182,23 @@ export async function fetchAuthStatus(overrideBaseUrl?: string): Promise<AuthSta
       overrideBaseUrl,
     );
     if (!response.ok) {
-      // Backends older than auth support still expose /health -> treat as no-auth reachable
-      const health = await fetchWithTimeout(
-        '/health',
-        undefined,
-        REQUEST_TIMEOUT_MS,
-        overrideBaseUrl,
-      );
-      if (health.ok) {
-        return {
-          reachable: true,
-          authRequired: false,
-          authenticated: true,
-          storageEngine: 'file',
-          user: null,
-        };
+      // Only fall back to /health for legacy backends that don't implement /api/v1/auth/status
+      if (response.status === 404 || response.status === 405) {
+        const health = await fetchWithTimeout(
+          '/health',
+          undefined,
+          REQUEST_TIMEOUT_MS,
+          overrideBaseUrl,
+        );
+        if (health.ok) {
+          return {
+            reachable: true,
+            authRequired: false,
+            authenticated: true,
+            storageEngine: 'file',
+            user: null,
+          };
+        }
       }
       return {
         reachable: false,
@@ -567,6 +575,14 @@ export async function connectScheduleEventStream(options: {
         newlineIdx = buffer.indexOf('\n');
       }
     }
+    buffer += decoder.decode();
+    if (buffer.trim()) {
+      const trailingLine = buffer.replace(/\r$/, '');
+      if (trailingLine.startsWith('data:')) {
+        dataLines.push(trailingLine.slice(5).trimStart());
+      }
+    }
+    dispatchFrame();
     return 'ended';
   } catch {
     return options.signal.aborted ? 'ended' : 'error';

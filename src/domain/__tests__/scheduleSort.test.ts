@@ -3,6 +3,7 @@ import {
   addTaskWithQueueHandling,
   jumpTaskInQueue,
   moveQueuedTaskByOffset,
+  normalizeQueueOrders,
   partitionScheduleTasks,
   QUEUE_DROP_ZONE_ID,
   releaseTaskFromQueue,
@@ -141,5 +142,20 @@ describe('scheduleSort', () => {
     const backToSchedule = reorderActiveTaskByDrop(intoQueue, 'b', SCHEDULE_DROP_ZONE_ID);
     expect(partitionScheduleTasks(backToSchedule).queued).toHaveLength(0);
     expect(partitionScheduleTasks(backToSchedule).scheduled.map((t) => t.id)).toEqual(['a', 'b']);
+  });
+
+  it('never assigns priority queueOrder slots to child subtasks', () => {
+    const parent = makeTask('parent', '2026-12-10', { queueOrder: 1 });
+    const child: ScheduleTask = {
+      ...makeTask('child', '2026-12-10', { queueOrder: 0 }),
+      parentId: 'parent',
+    };
+
+    const normalized = normalizeQueueOrders([parent, child]);
+    expect(normalized.find((t) => t.id === 'child')?.queueOrder).toBeNull();
+    expect(normalized.find((t) => t.id === 'parent')?.queueOrder).toBe(0);
+
+    const jumpedChild = jumpTaskInQueue(normalized, 'child', 0);
+    expect(jumpedChild.find((t) => t.id === 'child')?.queueOrder).toBeNull();
   });
 });

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createScheduleTask, migrateLegacySubtasks } from '../task.ts';
+import { createScheduleTask, createStarterTasks, migrateLegacySubtasks } from '../task.ts';
 import { computeTaskDiff, formatDiffCommitMessage, threeWayMergeTasks } from '../taskHistory.ts';
 
 describe('taskHistory diff and 3-way merge', () => {
@@ -233,5 +233,25 @@ describe('taskHistory diff and 3-way merge', () => {
     expect(res.needsPush).toBe(false);
     expect(res.changedLocally).toBe(true);
     expect(res.tasks.map((t) => t.id)).toEqual(['remote-only-1']);
+  });
+
+  it('honors an intentional remote reset-to-starter when a sync baseline already exists', () => {
+    const realTask = createScheduleTask(
+      { title: 'Existing synced task', deadline: '2026-12-10' },
+      '2026-12-08T01:00:00.000Z',
+      'real-1',
+    );
+    const starter = createStarterTasks(new Date('2026-12-09T10:00:00.000Z'), 'en');
+
+    const res = threeWayMergeTasks({
+      base: [realTask],
+      local: [realTask],
+      remote: starter,
+      dirtySinceApiSync: false,
+    });
+
+    expect(res.action).toBe('adopt_remote');
+    expect(res.needsPush).toBe(false);
+    expect(res.tasks.map((t) => t.id)).toEqual(starter.map((t) => t.id));
   });
 });

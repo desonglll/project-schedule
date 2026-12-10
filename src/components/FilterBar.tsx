@@ -15,6 +15,7 @@ interface FilterBarProps {
   selectionMode: boolean;
   searchQuery: string;
   scopedTasks: readonly ScheduleTask[];
+  now: Date;
   scopeLabel?: string;
   searchInputRef?: RefObject<HTMLInputElement | null>;
   onFilterChange: (filter: TaskFilter) => void;
@@ -32,6 +33,7 @@ export function FilterBar({
   selectionMode,
   searchQuery,
   scopedTasks,
+  now,
   scopeLabel,
   searchInputRef,
   onFilterChange,
@@ -41,19 +43,24 @@ export function FilterBar({
 }: FilterBarProps) {
   const { t } = useI18n();
   const iosNative = isIosNativeApp();
-  const effectiveTab: TaskFilter =
-    filter === 'in_progress' || filter === 'blocked' || filter === 'in_review' || filter === 'todo'
-      ? 'active'
-      : filter;
+  const isSubStatusFilter =
+    filter === 'in_progress' || filter === 'blocked' || filter === 'in_review' || filter === 'todo';
+  const effectiveTab: TaskFilter = isSubStatusFilter ? 'active' : filter;
 
   return (
-    <div className="flex flex-col gap-2.5 border-b border-line pb-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:gap-x-3 sm:gap-y-2.5 sm:pb-2.5">
-      {/* Row 1 on mobile: Filter tabs + Share & Multi-select buttons */}
-      <div className="flex items-center justify-between gap-2 sm:contents">
+    <div
+      data-no-marquee="true"
+      className="flex flex-col gap-2.5 border-b border-line pb-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:gap-x-3 sm:gap-y-2.5 sm:pb-2.5"
+    >
+      {/* Status filter tabs (dimmed in Kanban board where all 5 status columns are shown) */}
+      <div className="flex flex-wrap items-center justify-between gap-2 sm:contents">
         <div
           role="tablist"
           aria-label={t.filters.ariaLabel}
-          className="no-scrollbar flex min-w-0 items-center gap-0.5 overflow-x-auto sm:shrink-0 sm:overflow-visible"
+          className={`no-scrollbar flex min-w-0 items-center gap-0.5 overflow-x-auto sm:order-1 sm:shrink-0 sm:overflow-visible ${
+            viewMode === 'board' ? 'pointer-events-none opacity-45' : ''
+          }`}
+          aria-disabled={viewMode === 'board' ? true : undefined}
         >
           {PRIMARY_FILTERS.map((value) => {
             const active = effectiveTab === value;
@@ -63,6 +70,7 @@ export function FilterBar({
                 key={value}
                 type="button"
                 role="tab"
+                tabIndex={viewMode === 'board' ? -1 : 0}
                 aria-selected={active}
                 onClick={() => onFilterChange(value)}
                 className={`relative inline-flex shrink-0 items-center justify-center gap-1 px-2 py-1.5 text-[var(--text-caption)] transition-colors ${
@@ -86,11 +94,21 @@ export function FilterBar({
               </button>
             );
           })}
+          {isSubStatusFilter && viewMode !== 'board' && (
+            <button
+              type="button"
+              onClick={() => onFilterChange('active')}
+              className="ml-1 inline-flex h-6 shrink-0 items-center gap-1 rounded-[var(--radius-pill)] border border-line-strong bg-surface-subtle px-2 text-[11px] font-medium text-ink-primary transition-colors hover:bg-surface-hover"
+            >
+              <span>{t.status[filter]}</span>
+              <X className="h-3 w-3 text-ink-muted" />
+            </button>
+          )}
         </div>
 
-        {/* Mobile-only right controls on Row 1 (QuickShare + Multi-select) */}
-        <div className="flex shrink-0 items-center gap-1.5 sm:hidden">
-          <QuickShareMenu scopedTasks={scopedTasks} scopeLabel={scopeLabel} />
+        {/* Single QuickShare + Multi-select group (reordered seamlessly across breakpoints) */}
+        <div className="flex shrink-0 items-center gap-1.5 sm:order-2 sm:ml-auto">
+          <QuickShareMenu scopedTasks={scopedTasks} now={now} scopeLabel={scopeLabel} />
           <button
             type="button"
             aria-pressed={selectionMode}
@@ -107,25 +125,8 @@ export function FilterBar({
         </div>
       </div>
 
-      {/* Row 2 & 3 on mobile (full-width equal 3-col view switcher + full-width search); inline right group on desktop */}
-      <div className="flex flex-col gap-2 sm:min-w-0 sm:flex-1 sm:flex-row sm:flex-wrap sm:items-center sm:justify-end sm:gap-1.5">
-        <div className="hidden shrink-0 items-center gap-1.5 sm:flex">
-          <QuickShareMenu scopedTasks={scopedTasks} scopeLabel={scopeLabel} />
-          <button
-            type="button"
-            aria-pressed={selectionMode}
-            onClick={onToggleSelectionMode}
-            className={`inline-flex h-8 shrink-0 items-center gap-1 whitespace-nowrap rounded-[var(--radius-control)] border px-2 text-[var(--text-micro)] font-medium transition-colors ${
-              selectionMode
-                ? 'border-ink-primary bg-ink-primary text-canvas'
-                : 'border-line bg-surface text-ink-secondary hover:border-line-strong hover:text-ink-primary'
-            }`}
-          >
-            <ListChecks className="h-3.5 w-3.5 shrink-0" />
-            <span>{selectionMode ? t.bulk.toggleSelectExit : t.bulk.toggleSelect}</span>
-          </button>
-        </div>
-
+      {/* View switcher + Search */}
+      <div className="flex flex-col gap-2 sm:order-3 sm:min-w-0 sm:flex-row sm:flex-wrap sm:items-center sm:justify-end sm:gap-1.5">
         {!iosNative && (
           <fieldset
             aria-label={t.workItems.viewToggleAria}

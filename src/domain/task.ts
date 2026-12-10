@@ -146,6 +146,43 @@ export function isSubtask(task: Pick<ScheduleTask, 'parentId'>): boolean {
   return Boolean(normalizeParentId(task.parentId));
 }
 
+export function buildChildrenByParentMap(
+  tasks: readonly ScheduleTask[],
+): Map<string, ScheduleTask[]> {
+  const map = new Map<string, ScheduleTask[]>();
+  for (const task of tasks) {
+    if (!task.parentId) continue;
+    const list = map.get(task.parentId);
+    if (list) {
+      list.push(task);
+    } else {
+      map.set(task.parentId, [task]);
+    }
+  }
+  return map;
+}
+
+export function matchesTaskSearch(
+  task: ScheduleTask,
+  children: readonly ScheduleTask[] | undefined,
+  normalizedQuery: string,
+): boolean {
+  if (!normalizedQuery) return true;
+  if (task.title.toLowerCase().includes(normalizedQuery)) return true;
+  if (task.details?.toLowerCase().includes(normalizedQuery)) return true;
+  if (task.plan?.toLowerCase().includes(normalizedQuery)) return true;
+  if (task.project?.toLowerCase().includes(normalizedQuery)) return true;
+  if (task.workItem?.toLowerCase().includes(normalizedQuery)) return true;
+  if (children && children.length > 0) {
+    return children.some(
+      (child) =>
+        child.title.toLowerCase().includes(normalizedQuery) ||
+        Boolean(child.details?.toLowerCase().includes(normalizedQuery)),
+    );
+  }
+  return false;
+}
+
 export function getChildTasks(tasks: readonly ScheduleTask[], parentId: string): ScheduleTask[] {
   return tasks
     .filter((item) => item.parentId === parentId)
@@ -255,7 +292,7 @@ export function migrateLegacySubtasks(tasks: readonly ScheduleTask[]): {
     }
   }
 
-  // Enforce 1-level hierarchy & clean up dangling/self parentId links
+  // Enforce 1-level hierarchy & clean up dangling/self/cyclic parentId links
   const byId = new Map(nextTasks.map((t) => [t.id, t]));
   const sanitized = nextTasks.map((task) => {
     const pid = normalizeParentId(task.parentId);
@@ -268,23 +305,44 @@ export function migrateLegacySubtasks(tasks: readonly ScheduleTask[]): {
       }
       return task;
     }
-    if (pid === task.id) {
+    if (pid === task.id || !byId.has(pid)) {
       migrated = true;
       const copy = { ...task };
       delete copy.parentId;
       return copy;
     }
-    const parent = byId.get(pid);
-    if (!parent) {
+
+    // Walk ancestor chain to flatten >1-level nesting and detect cycles
+    const visited = new Set<string>([task.id]);
+    let currentId: string = pid;
+    let isCycle = false;
+    while (true) {
+      if (visited.has(currentId)) {
+        isCycle = true;
+        break;
+      }
+      visited.add(currentId);
+      const ancestor = byId.get(currentId);
+      if (!ancestor) {
+        isCycle = true;
+        break;
+      }
+      const nextAncestorId = normalizeParentId(ancestor.parentId);
+      if (!nextAncestorId || !byId.has(nextAncestorId)) {
+        break;
+      }
+      currentId = nextAncestorId;
+    }
+
+    if (isCycle) {
       migrated = true;
       const copy = { ...task };
       delete copy.parentId;
       return copy;
     }
-    const grandParentId = normalizeParentId(parent.parentId);
-    if (grandParentId && grandParentId !== task.id && byId.has(grandParentId)) {
+    if (currentId !== pid) {
       migrated = true;
-      return { ...task, parentId: grandParentId };
+      return { ...task, parentId: currentId };
     }
     return task;
   });
@@ -369,7 +427,7 @@ export function isTaskCompleted(task: ScheduleTask): boolean {
 }
 
 export function isTaskQueued(task: ScheduleTask): boolean {
-  return task.status !== 'done' && task.queueOrder !== null;
+  return task.status !== 'done' && !isSubtask(task) && task.queueOrder !== null;
 }
 
 export function createTaskId(): string {
@@ -445,8 +503,9 @@ export function applyTaskPatch(
   }
   const nextDeadline =
     patch.deadline !== undefined ? normalizeDeadlineInput(patch.deadline, nowDate) : task.deadline;
-  const nextParentId =
+  const rawNextParentId =
     patch.parentId !== undefined ? normalizeParentId(patch.parentId) : task.parentId;
+  const nextParentId = rawNextParentId === task.id ? undefined : rawNextParentId;
   const nextProject =
     patch.project !== undefined ? normalizeProjectName(patch.project) : task.project;
   const nextWorkItem =

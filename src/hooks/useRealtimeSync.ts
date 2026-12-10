@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import { connectScheduleEventStream, fetchRemoteChanges } from '@/api/scheduleApi';
 import { STORAGE_KEY } from '@/storage/taskStorage';
+import { useAuthStore } from '@/store/useAuthStore';
 import {
   MILESTONE_SKILLS_STORAGE_KEY,
   useMilestoneSkillStore,
@@ -42,6 +43,8 @@ export function useRealtimeSync({ enabled, connectionKey }: UseRealtimeSyncOptio
     let disposed = false;
     let sseSupported = true;
     let changesSupported = true;
+    let unauthorized = false;
+    let pollInFlight = false;
     let isConnected = false;
     let retryDelayMs = 1_000;
     let activeController: AbortController | null = null;
@@ -105,6 +108,8 @@ export function useRealtimeSync({ enabled, connectionKey }: UseRealtimeSyncOptio
           return;
         }
         if (result === 'unauthorized') {
+          unauthorized = true;
+          void useAuthStore.getState().refreshStatus();
           return;
         }
 
@@ -126,7 +131,7 @@ export function useRealtimeSync({ enabled, connectionKey }: UseRealtimeSyncOptio
     };
 
     const pollChangesOnce = async () => {
-      if (disposed || document.visibilityState !== 'visible') {
+      if (disposed || unauthorized || pollInFlight || document.visibilityState !== 'visible') {
         return;
       }
       const store = useTaskStore.getState();
@@ -137,21 +142,27 @@ export function useRealtimeSync({ enabled, connectionKey }: UseRealtimeSyncOptio
         void store.hydrateFromApi();
         return;
       }
-      const cursor = store.lastServerSeq !== null ? store.lastServerSeq : lastCheckedIso;
-      const changes = await fetchRemoteChanges(cursor);
-      if (disposed || !changes) {
-        return;
-      }
-      if (!changes.supported) {
-        changesSupported = false;
-        void useTaskStore.getState().hydrateFromApi();
-        return;
-      }
-      lastCheckedIso = changes.checkedAt;
-      if (changes.hasChanges) {
-        scheduleHydrate();
-      } else if (changes.latestSeq !== null && store.lastServerSeq === null) {
-        useTaskStore.setState({ lastServerSeq: changes.latestSeq });
+      pollInFlight = true;
+      try {
+        const cursor = store.lastServerSeq !== null ? store.lastServerSeq : lastCheckedIso;
+        const changes = await fetchRemoteChanges(cursor);
+        if (disposed || unauthorized || !changes) {
+          return;
+        }
+        if (!changes.supported) {
+          changesSupported = false;
+          void useTaskStore.getState().hydrateFromApi();
+          return;
+        }
+        lastCheckedIso = changes.checkedAt;
+        const latestStore = useTaskStore.getState();
+        if (changes.hasChanges) {
+          scheduleHydrate();
+        } else if (changes.latestSeq !== null && latestStore.lastServerSeq === null) {
+          useTaskStore.setState({ lastServerSeq: changes.latestSeq });
+        }
+      } finally {
+        pollInFlight = false;
       }
     };
 
@@ -160,7 +171,7 @@ export function useRealtimeSync({ enabled, connectionKey }: UseRealtimeSyncOptio
     let lastFallbackRun = 0;
     let lastConnectedSafetyRun = Date.now();
     const pollTimer = window.setInterval(() => {
-      if (disposed || document.visibilityState !== 'visible') {
+      if (disposed || unauthorized || document.visibilityState !== 'visible') {
         return;
       }
       const nowMs = Date.now();

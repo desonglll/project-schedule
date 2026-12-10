@@ -18,10 +18,11 @@ import { copyTextToClipboard } from '@/utils/clipboard';
 
 interface QuickShareMenuProps {
   scopedTasks: readonly ScheduleTask[];
+  now?: Date;
   scopeLabel?: string;
 }
 
-export function QuickShareMenu({ scopedTasks, scopeLabel }: QuickShareMenuProps) {
+export function QuickShareMenu({ scopedTasks, now: propNow, scopeLabel }: QuickShareMenuProps) {
   const { t, locale } = useI18n();
   const allTasks = useTaskStore((state) => state.tasks);
   const showNotice = useTaskStore((state) => state.showNotice);
@@ -49,16 +50,18 @@ export function QuickShareMenu({ scopedTasks, scopeLabel }: QuickShareMenuProps)
     };
   }, [open]);
 
+  const todayKey = propNow ? formatLocalIsoDate(propNow) : formatLocalIsoDate(new Date());
   const presetCounts = useMemo(() => {
-    const now = new Date();
+    const refNow = propNow ?? new Date();
+    void todayKey;
     return {
-      today_done: selectTasksByCopyPreset(scopedTasks, 'today_done', now).length,
-      today_active: selectTasksByCopyPreset(scopedTasks, 'today_active', now).length,
-      today_all: selectTasksByCopyPreset(scopedTasks, 'today_all', now).length,
-      schedule_done: selectTasksByCopyPreset(scopedTasks, 'schedule_done', now).length,
-      schedule_active: selectTasksByCopyPreset(scopedTasks, 'schedule_active', now).length,
+      today_done: selectTasksByCopyPreset(scopedTasks, 'today_done', refNow).length,
+      today_active: selectTasksByCopyPreset(scopedTasks, 'today_active', refNow).length,
+      today_all: selectTasksByCopyPreset(scopedTasks, 'today_all', refNow).length,
+      schedule_done: selectTasksByCopyPreset(scopedTasks, 'schedule_done', refNow).length,
+      schedule_active: selectTasksByCopyPreset(scopedTasks, 'schedule_active', refNow).length,
     };
-  }, [scopedTasks]);
+  }, [propNow, scopedTasks, todayKey]);
 
   const buildPresetTitle = (preset: CopyRangePreset, label: string): string => {
     const dateTag = formatLocalIsoDate(new Date());

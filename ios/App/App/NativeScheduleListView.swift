@@ -4,8 +4,7 @@ import UIKit
 struct NativeScheduleListView: View {
     @ObservedObject var store: NativeChromeStore
     @State private var completedExpanded: Bool = false
-
-    private var isZh: Bool { store.locale.hasPrefix("zh") }
+    @State private var showClearCompletedConfirm: Bool = false
 
     private var queuedTasks: [NativeTaskItem] {
         store.tasks.filter { !$0.completed && $0.queueOrder != nil }
@@ -28,21 +27,21 @@ struct NativeScheduleListView: View {
                 if doneTasks.isEmpty {
                     emptyStateRow(
                         icon: "checkmark.circle",
-                        message: isZh ? "还没有已完成的任务" : "No completed tasks yet"
+                        message: store.l10n("还没有已完成的任务", "No completed tasks yet", "完了済みのタスクはまだありません")
                     )
                 } else {
                     Section {
                         ForEach(doneTasks) { task in
-                            NativeTaskRowView(store: store, task: task)
+                            NativeTaskRowView(store: store, task: task, queuedCount: queuedTasks.count)
                         }
                     } header: {
                         HStack {
-                            Text(isZh ? "已完成 (\(doneTasks.count))" : "Completed (\(doneTasks.count))")
+                            Text(store.l10n("已完成 (\(doneTasks.count))", "Completed (\(doneTasks.count))", "完了済み (\(doneTasks.count))"))
                             Spacer()
                             Button(role: .destructive) {
-                                store.sendAction("clear-completed")
+                                showClearCompletedConfirm = true
                             } label: {
-                                Text(isZh ? "清空" : "Clear")
+                                Text(store.l10n("清空", "Clear", "クリア"))
                                     .font(.caption.weight(.medium))
                             }
                         }
@@ -52,18 +51,22 @@ struct NativeScheduleListView: View {
                 if queuedTasks.isEmpty && scheduledTasks.isEmpty && doneTasks.isEmpty {
                     emptyStateRow(
                         icon: "tray",
-                        message: isZh ? "当前筛选下暂无任务，点 + 新建" : "No tasks here. Tap + to create one."
+                        message: store.l10n(
+                            "当前筛选下暂无任务，点 + 新建",
+                            "No tasks here. Tap + to create one.",
+                            "表示するタスクがありません。+ から追加できます。"
+                        )
                     )
                 }
 
                 if !queuedTasks.isEmpty {
                     Section {
                         ForEach(queuedTasks) { task in
-                            NativeTaskRowView(store: store, task: task)
+                            NativeTaskRowView(store: store, task: task, queuedCount: queuedTasks.count)
                         }
                     } header: {
                         Label(
-                            isZh ? "优先队列 (\(queuedTasks.count))" : "Priority Queue (\(queuedTasks.count))",
+                            store.l10n("优先队列 (\(queuedTasks.count))", "Priority Queue (\(queuedTasks.count))", "優先キュー (\(queuedTasks.count))"),
                             systemImage: "flame.fill"
                         )
                         .foregroundStyle(.orange)
@@ -73,10 +76,10 @@ struct NativeScheduleListView: View {
                 if !scheduledTasks.isEmpty {
                     Section {
                         ForEach(scheduledTasks) { task in
-                            NativeTaskRowView(store: store, task: task)
+                            NativeTaskRowView(store: store, task: task, queuedCount: queuedTasks.count)
                         }
                     } header: {
-                        Text(isZh ? "按排期 (\(scheduledTasks.count))" : "Scheduled (\(scheduledTasks.count))")
+                        Text(store.l10n("按排期 (\(scheduledTasks.count))", "Scheduled (\(scheduledTasks.count))", "スケジュール (\(scheduledTasks.count))"))
                     }
                 }
 
@@ -84,11 +87,11 @@ struct NativeScheduleListView: View {
                     Section {
                         DisclosureGroup(isExpanded: $completedExpanded) {
                             ForEach(doneTasks) { task in
-                                NativeTaskRowView(store: store, task: task)
+                                NativeTaskRowView(store: store, task: task, queuedCount: queuedTasks.count)
                             }
                         } label: {
                             HStack {
-                                Text(isZh ? "已完成" : "Completed")
+                                Text(store.l10n("已完成", "Completed", "完了済み"))
                                     .font(.subheadline.weight(.medium))
                                     .foregroundStyle(.secondary)
                                 Text("\(doneTasks.count)")
@@ -97,9 +100,9 @@ struct NativeScheduleListView: View {
                                 Spacer()
                                 if completedExpanded {
                                     Button(role: .destructive) {
-                                        store.sendAction("clear-completed")
+                                        showClearCompletedConfirm = true
                                     } label: {
-                                        Text(isZh ? "清空" : "Clear")
+                                        Text(store.l10n("清空", "Clear", "クリア"))
                                             .font(.caption.weight(.medium))
                                     }
                                     .buttonStyle(.borderless)
@@ -114,10 +117,27 @@ struct NativeScheduleListView: View {
         .scrollContentBackground(.hidden)
         .background(store.canvasColor)
         .refreshable {
-            let feedback = UIImpactFeedbackGenerator(style: .light)
-            feedback.impactOccurred()
+            UIImpactFeedbackGenerator(style: .light).impactOccurred()
             store.sendAction("pull-refresh")
             try? await Task.sleep(nanoseconds: 550_000_000)
+        }
+        .confirmationDialog(
+            store.l10n(
+                "清空当前列表中 \(doneTasks.count) 项已完成任务？",
+                "Clear \(doneTasks.count) completed tasks?",
+                "完了済み \(doneTasks.count) 件をクリアしますか？"
+            ),
+            isPresented: $showClearCompletedConfirm,
+            titleVisibility: .visible
+        ) {
+            Button(
+                store.l10n("清空 \(doneTasks.count) 项", "Clear \(doneTasks.count)", "\(doneTasks.count) 件をクリア"),
+                role: .destructive
+            ) {
+                UINotificationFeedbackGenerator().notificationOccurred(.warning)
+                store.sendAction("clear-completed", payload: ["taskIds": doneTasks.map(\.id)])
+            }
+            Button(store.l10n("取消", "Cancel", "キャンセル"), role: .cancel) {}
         }
     }
 
@@ -142,17 +162,19 @@ struct NativeScheduleListView: View {
 struct NativeTaskRowView: View {
     @ObservedObject var store: NativeChromeStore
     let task: NativeTaskItem
+    var queuedCount: Int = 0
 
-    private var isZh: Bool { store.locale.hasPrefix("zh") }
     private var isSelected: Bool { store.selectedTaskIds.contains(task.id) }
 
     var body: some View {
-        HStack(alignment: .top, spacing: 12) {
+        HStack(alignment: .top, spacing: 6) {
             if store.selectionMode {
                 Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
                     .font(.system(size: 22))
                     .foregroundStyle(isSelected ? Color.accentColor : Color.secondary.opacity(0.6))
-                    .padding(.top, 1)
+                    .frame(width: 40, height: 40)
+                    .padding(.leading, -8)
+                    .padding(.top, -8)
             } else {
                 Button {
                     let feedback = UIImpactFeedbackGenerator(style: task.completed ? .light : .medium)
@@ -162,9 +184,18 @@ struct NativeTaskRowView: View {
                     Image(systemName: task.completed ? "checkmark.circle.fill" : "circle")
                         .font(.system(size: 22))
                         .foregroundStyle(task.completed ? Color.green : statusRingColor)
-                        .padding(.top, 1)
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                .padding(.leading, -10)
+                .padding(.top, -10)
+                .padding(.bottom, -10)
+                .accessibilityLabel(
+                    task.completed
+                        ? store.l10n("取消完成 \(task.title)", "Mark \(task.title) active", "\(task.title) を未完了に戻す")
+                        : store.l10n("标记完成 \(task.title)", "Complete \(task.title)", "\(task.title) を完了にする")
+                )
             }
 
             VStack(alignment: .leading, spacing: 5) {
@@ -210,6 +241,7 @@ struct NativeTaskRowView: View {
                         Label(task.deadlineLabel, systemImage: "calendar")
                             .font(.caption2.weight(.medium))
                             .foregroundStyle(deadlineColor)
+                            .lineLimit(1)
                     }
 
                     if let statusBadge = activeStatusBadge {
@@ -219,18 +251,25 @@ struct NativeTaskRowView: View {
                             .padding(.vertical, 1.5)
                             .background(Capsule().fill(statusBadge.color.opacity(0.15)))
                             .foregroundStyle(statusBadge.color)
+                            .lineLimit(1)
                     }
 
                     if task.subtaskTotal > 0 {
                         Label("\(task.subtaskDone)/\(task.subtaskTotal)", systemImage: "checklist")
                             .font(.caption2.monospacedDigit())
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(task.subtaskDone == task.subtaskTotal ? .green : .secondary)
                     }
 
                     if task.hasPlan {
-                        Label("Plan", systemImage: "list.bullet.clipboard")
+                        Label(store.l10n("计划", "Plan", "計画"), systemImage: "list.bullet.clipboard")
                             .font(.caption2.weight(.medium))
                             .foregroundStyle(.blue)
+                    }
+
+                    if task.hasDetails {
+                        Image(systemName: "doc.text")
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
                     }
 
                     if task.attachmentCount > 0 {
@@ -245,71 +284,89 @@ struct NativeTaskRowView: View {
         }
         .padding(.vertical, 3)
         .contentShape(Rectangle())
+        .accessibilityElement(children: .contain)
+        .accessibilityAddTraits(.isButton)
         .onTapGesture {
+            UISelectionFeedbackGenerator().selectionChanged()
             if store.selectionMode {
-                let feedback = UISelectionFeedbackGenerator()
-                feedback.selectionChanged()
                 store.sendAction("task-toggle-select", payload: task.id)
             } else {
-                let feedback = UISelectionFeedbackGenerator()
-                feedback.selectionChanged()
                 store.sendAction("open-task-detail", payload: task.id)
             }
         }
         .swipeActions(edge: .leading, allowsFullSwipe: true) {
-            Button {
-                let feedback = UINotificationFeedbackGenerator()
-                feedback.notificationOccurred(.success)
-                store.sendAction("task-toggle", payload: task.id)
-            } label: {
-                Label(
-                    task.completed ? (isZh ? "重新打开" : "Reopen") : (isZh ? "完成" : "Done"),
-                    systemImage: task.completed ? "arrow.uturn.backward.circle" : "checkmark.circle"
-                )
-            }
-            .tint(task.completed ? .blue : .green)
-        }
-        .swipeActions(edge: .trailing, allowsFullSwipe: false) {
-            Button(role: .destructive) {
-                let feedback = UINotificationFeedbackGenerator()
-                feedback.notificationOccurred(.warning)
-                store.sendAction("detail-delete-task", payload: task.id)
-            } label: {
-                Label(isZh ? "删除" : "Delete", systemImage: "trash")
-            }
-
-            if !task.completed {
+            if !store.selectionMode {
                 Button {
-                    let feedback = UIImpactFeedbackGenerator(style: .medium)
-                    feedback.impactOccurred()
-                    store.sendAction(
-                        task.queueOrder != nil ? "task-release-queue" : "task-jump-queue",
-                        payload: task.id
-                    )
+                    UINotificationFeedbackGenerator().notificationOccurred(.success)
+                    store.sendAction("task-toggle", payload: task.id)
                 } label: {
                     Label(
-                        task.queueOrder != nil
-                            ? (isZh ? "移出优先" : "Unqueue")
-                            : (isZh ? "插队置顶" : "Prioritize"),
-                        systemImage: task.queueOrder != nil ? "arrow.down.circle" : "flame"
+                        task.completed
+                            ? store.l10n("重新打开", "Reopen", "再開")
+                            : store.l10n("完成", "Done", "完了"),
+                        systemImage: task.completed ? "arrow.uturn.backward.circle" : "checkmark.circle"
                     )
                 }
-                .tint(.orange)
+                .tint(task.completed ? .blue : .green)
+            }
+        }
+        .swipeActions(edge: .trailing, allowsFullSwipe: false) {
+            if !store.selectionMode {
+                Button(role: .destructive) {
+                    UINotificationFeedbackGenerator().notificationOccurred(.warning)
+                    store.sendAction("detail-delete-task", payload: task.id)
+                } label: {
+                    Label(store.l10n("删除", "Delete", "削除"), systemImage: "trash")
+                }
+
+                if !task.completed {
+                    Button {
+                        UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+                        store.sendAction(
+                            task.queueOrder != nil ? "task-release-queue" : "task-jump-queue",
+                            payload: task.id
+                        )
+                    } label: {
+                        Label(
+                            task.queueOrder != nil
+                                ? store.l10n("移出优先", "Unqueue", "優先解除")
+                                : store.l10n("插队置顶", "Prioritize", "最優先へ"),
+                            systemImage: task.queueOrder != nil ? "arrow.down.circle" : "flame"
+                        )
+                    }
+                    .tint(.orange)
+                }
             }
         }
         .contextMenu {
             Menu {
-                statusButton("todo", label: isZh ? "待办" : "To Do", icon: "circle")
-                statusButton("in_progress", label: isZh ? "进行中" : "In Progress", icon: "play.circle")
-                statusButton("in_review", label: isZh ? "待验收" : "In Review", icon: "eye.circle")
-                statusButton("blocked", label: isZh ? "阻塞" : "Blocked", icon: "exclamationmark.triangle")
+                statusButton("todo", label: store.l10n("待办", "To Do", "未着手"), icon: "circle")
+                statusButton("in_progress", label: store.l10n("进行中", "In Progress", "進行中"), icon: "play.circle")
+                statusButton("in_review", label: store.l10n("待验收", "In Review", "レビュー待ち"), icon: "eye.circle")
+                statusButton("blocked", label: store.l10n("阻塞", "Blocked", "ブロック"), icon: "exclamationmark.triangle")
                 Divider()
-                statusButton("done", label: isZh ? "已完成" : "Done", icon: "checkmark.circle.fill")
+                statusButton("done", label: store.l10n("已完成", "Done", "完了"), icon: "checkmark.circle.fill")
             } label: {
-                Label(isZh ? "修改状态" : "Set Status", systemImage: "flag.circle")
+                Label(store.l10n("修改状态", "Set Status", "ステータス変更"), systemImage: "flag.circle")
             }
 
             if !task.completed {
+                if let q = task.queueOrder {
+                    if q > 0 {
+                        Button {
+                            store.sendAction("task-move-queue", payload: ["id": task.id, "delta": -1])
+                        } label: {
+                            Label(store.l10n("优先队列上移", "Move Up in Queue", "優先順位を上げる"), systemImage: "arrow.up")
+                        }
+                    }
+                    if queuedCount > 0 && q < queuedCount - 1 {
+                        Button {
+                            store.sendAction("task-move-queue", payload: ["id": task.id, "delta": 1])
+                        } label: {
+                            Label(store.l10n("优先队列下移", "Move Down in Queue", "優先順位を下げる"), systemImage: "arrow.down")
+                        }
+                    }
+                }
                 Button {
                     store.sendAction(
                         task.queueOrder != nil ? "task-release-queue" : "task-jump-queue",
@@ -318,8 +375,8 @@ struct NativeTaskRowView: View {
                 } label: {
                     Label(
                         task.queueOrder != nil
-                            ? (isZh ? "移出优先队列" : "Remove from Queue")
-                            : (isZh ? "插队到优先队列" : "Jump to Front"),
+                            ? store.l10n("移出优先队列", "Remove from Queue", "優先キューから外す")
+                            : store.l10n("插队到优先队列", "Jump to Front", "優先キューの先頭へ"),
                         systemImage: task.queueOrder != nil ? "arrow.down.circle" : "flame"
                     )
                 }
@@ -329,37 +386,37 @@ struct NativeTaskRowView: View {
                 Button {
                     store.sendAction("task-copy", payload: ["id": task.id, "format": "rich-plain"])
                 } label: {
-                    Label(isZh ? "复制完整纯文本" : "Plain Text", systemImage: "doc.plaintext")
+                    Label(store.l10n("复制完整纯文本", "Plain Text", "プレーンテキスト"), systemImage: "doc.plaintext")
                 }
                 Button {
                     store.sendAction("task-copy", payload: ["id": task.id, "format": "markdown"])
                 } label: {
-                    Label(isZh ? "复制 Markdown" : "Markdown", systemImage: "doc.richtext")
+                    Label(store.l10n("复制 Markdown", "Markdown", "Markdown"), systemImage: "doc.richtext")
                 }
                 Button {
                     store.sendAction("task-copy", payload: ["id": task.id, "format": "plain-l1"])
                 } label: {
-                    Label(isZh ? "仅复制标题" : "Title Only", systemImage: "text.alignleft")
+                    Label(store.l10n("仅复制标题", "Title Only", "タイトルのみ"), systemImage: "text.alignleft")
                 }
                 Button {
                     store.sendAction("task-copy", payload: ["id": task.id, "format": "md-l12"])
                 } label: {
-                    Label(isZh ? "复制 Checkbox（含子任务）" : "Checkboxes", systemImage: "checklist")
+                    Label(store.l10n("复制 Checkbox（含子任务）", "Checkboxes", "チェックリスト"), systemImage: "checklist")
                 }
             } label: {
-                Label(isZh ? "复制" : "Copy", systemImage: "doc.on.doc")
+                Label(store.l10n("复制", "Copy", "コピー"), systemImage: "doc.on.doc")
             }
 
             Button {
                 store.sendAction("detail-share-task", payload: task.id)
             } label: {
-                Label(isZh ? "分享 / 导出" : "Share", systemImage: "square.and.arrow.up")
+                Label(store.l10n("分享 / 导出", "Share", "共有・エクスポート"), systemImage: "square.and.arrow.up")
             }
 
             Button {
                 store.sendAction("task-start-multiselect", payload: task.id)
             } label: {
-                Label(isZh ? "多选此任务" : "Select", systemImage: "checklist")
+                Label(store.l10n("多选此任务", "Select", "選択モード"), systemImage: "checklist")
             }
 
             Divider()
@@ -367,7 +424,7 @@ struct NativeTaskRowView: View {
             Button(role: .destructive) {
                 store.sendAction("detail-delete-task", payload: task.id)
             } label: {
-                Label(isZh ? "删除任务" : "Delete", systemImage: "trash")
+                Label(store.l10n("删除任务", "Delete", "削除"), systemImage: "trash")
             }
         }
     }
@@ -398,6 +455,7 @@ struct NativeTaskRowView: View {
         switch task.deadlineTone {
         case "overdue": return .red
         case "today": return .orange
+        case "soon": return .orange.opacity(0.8)
         default: return .secondary
         }
     }
@@ -405,11 +463,11 @@ struct NativeTaskRowView: View {
     private var activeStatusBadge: (text: String, color: Color)? {
         switch task.status {
         case "in_progress":
-            return (isZh ? "进行中" : "In Progress", .blue)
+            return (store.l10n("进行中", "In Progress", "進行中"), .blue)
         case "in_review":
-            return (isZh ? "待验收" : "In Review", .purple)
+            return (store.l10n("待验收", "In Review", "レビュー待ち"), .purple)
         case "blocked":
-            return (isZh ? "阻塞" : "Blocked", .red)
+            return (store.l10n("阻塞", "Blocked", "ブロック"), .red)
         default:
             return nil
         }

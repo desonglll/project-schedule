@@ -1,5 +1,5 @@
 import { ChevronRight, Plus, Sparkles, X } from 'lucide-react';
-import { type FormEvent, useEffect, useState } from 'react';
+import { type FormEvent, useEffect, useRef, useState } from 'react';
 import {
   normalizeSkillRef,
   resolveEffectiveSkills,
@@ -40,10 +40,32 @@ export function TaskSkillsSection({ task, onUpdateTask }: TaskSkillsSectionProps
   const [skillDraft, setSkillDraft] = useState('');
   const [rulesDraft, setRulesDraft] = useState(task.skillRules ?? '');
   const [milestoneModalOpen, setMilestoneModalOpen] = useState(false);
+  const latestRulesRef = useRef({
+    taskId: task.id,
+    saved: task.skillRules ?? '',
+    draft: rulesDraft,
+    onUpdateTask,
+  });
+  latestRulesRef.current = {
+    taskId: task.id,
+    saved: task.skillRules ?? '',
+    draft: rulesDraft,
+    onUpdateTask,
+  };
 
   useEffect(() => {
     setRulesDraft(task.skillRules ?? '');
   }, [task.skillRules]);
+
+  useEffect(() => {
+    return () => {
+      const { taskId, saved, draft, onUpdateTask: update } = latestRulesRef.current;
+      const trimmed = draft.trim();
+      if (trimmed !== saved.trim()) {
+        update(taskId, { skillRules: trimmed || null });
+      }
+    };
+  }, []);
 
   const effectiveMode: TaskSkillMode = task.skillMode === 'override' ? 'override' : 'inherit';
   const taskSkills = task.skills ?? [];

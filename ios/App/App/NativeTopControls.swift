@@ -4,8 +4,6 @@ import UIKit
 struct NativeTopControls: View {
     @ObservedObject var store: NativeChromeStore
 
-    private var isZh: Bool { store.locale.hasPrefix("zh") }
-
     private var effectiveFilter: String {
         switch store.filter {
         case "all", "done":
@@ -19,13 +17,17 @@ struct NativeTopControls: View {
         Binding(
             get: { effectiveFilter },
             set: { nextValue in
-                guard nextValue != effectiveFilter else { return }
+                guard nextValue != store.filter else { return }
                 let feedback = UISelectionFeedbackGenerator()
                 feedback.selectionChanged()
                 store.filter = nextValue
                 store.sendAction("set-filter", payload: nextValue)
             }
         )
+    }
+
+    private var allProjectsActiveCount: Int {
+        store.projects.reduce(0) { $0 + $1.activeCount } + store.unassignedCount
     }
 
     var body: some View {
@@ -58,39 +60,60 @@ struct NativeTopControls: View {
 
                 Menu {
                     Button {
+                        UIImpactFeedbackGenerator(style: .light).impactOccurred()
                         store.sendAction("quick-share", payload: "today_done")
                     } label: {
-                        Label(isZh ? "复制今日已完成" : "Copy Today Done", systemImage: "checkmark.circle")
+                        Label(
+                            store.l10n("复制今日已完成", "Copy Today Done", "今日完了をコピー"),
+                            systemImage: "checkmark.circle"
+                        )
                     }
                     Button {
+                        UIImpactFeedbackGenerator(style: .light).impactOccurred()
                         store.sendAction("quick-share", payload: "today_active")
                     } label: {
-                        Label(isZh ? "复制今日未完成" : "Copy Today Active", systemImage: "circle")
+                        Label(
+                            store.l10n("复制今日未完成", "Copy Today Active", "今日未完了をコピー"),
+                            systemImage: "circle"
+                        )
                     }
                     Button {
+                        UIImpactFeedbackGenerator(style: .light).impactOccurred()
                         store.sendAction("quick-share", payload: "schedule_active")
                     } label: {
-                        Label(isZh ? "复制全部未完成" : "Copy All Active", systemImage: "list.bullet")
+                        Label(
+                            store.l10n("复制全部未完成", "Copy All Active", "未完了をすべてコピー"),
+                            systemImage: "list.bullet"
+                        )
                     }
                     Button {
+                        UIImpactFeedbackGenerator(style: .light).impactOccurred()
                         store.sendAction("quick-share", payload: "schedule_done")
                     } label: {
-                        Label(isZh ? "复制全部已完成" : "Copy All Done", systemImage: "checkmark.seal")
+                        Label(
+                            store.l10n("复制全部已完成", "Copy All Done", "完了済みをすべてコピー"),
+                            systemImage: "checkmark.seal"
+                        )
                     }
                     Divider()
                     Button {
+                        UISelectionFeedbackGenerator().selectionChanged()
                         store.sendAction("quick-share", payload: "open_modal")
                     } label: {
-                        Label(isZh ? "打开分享与导出..." : "Share & Export...", systemImage: "square.and.arrow.up")
+                        Label(
+                            store.l10n("打开分享与导出...", "Share & Export...", "共有・エクスポート..."),
+                            systemImage: "square.and.arrow.up"
+                        )
                     }
                 } label: {
                     Image(systemName: "square.and.arrow.up")
                         .font(.subheadline.weight(.medium))
                         .foregroundStyle(.primary)
-                        .frame(width: 30, height: 28)
+                        .frame(minWidth: 36, minHeight: 34)
                         .background(
                             Capsule().fill(Color.primary.opacity(store.isDark ? 0.12 : 0.06))
                         )
+                        .contentShape(Capsule())
                 }
                 .accessibilityLabel(store.quickShareLabel)
 
@@ -105,8 +128,8 @@ struct NativeTopControls: View {
                         Text(store.selectionMode ? store.exitMultiSelectLabel : store.multiSelectLabel)
                             .font(.caption.weight(.medium))
                     }
-                    .padding(.horizontal, 10)
-                    .frame(height: 28)
+                    .padding(.horizontal, 12)
+                    .frame(minHeight: 34)
                     .background(
                         Capsule().fill(
                             store.selectionMode
@@ -115,18 +138,19 @@ struct NativeTopControls: View {
                         )
                     )
                     .foregroundStyle(store.selectionMode ? Color.white : Color.primary)
+                    .contentShape(Capsule())
                 }
                 .buttonStyle(.plain)
             }
             .padding(.horizontal, 16)
 
             // Row 2: Horizontal native project filter capsules
-            if !store.projects.isEmpty {
+            if !store.projects.isEmpty || store.selectedProject != nil {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 8) {
                         projectCapsule(
                             label: store.allProjectsLabel,
-                            count: store.progressTotal,
+                            count: allProjectsActiveCount,
                             isSelected: store.selectedProject == nil
                         ) {
                             selectProject(nil)
@@ -142,7 +166,7 @@ struct NativeTopControls: View {
                             }
                         }
 
-                        if store.unassignedCount > 0 {
+                        if store.unassignedCount > 0 || store.selectedProject == "__none__" {
                             projectCapsule(
                                 label: store.unassignedLabel,
                                 count: store.unassignedCount,
@@ -159,7 +183,7 @@ struct NativeTopControls: View {
 
             // Row 3: Native iOS Segmented Picker (hidden in Kanban board mode)
             if store.viewMode != "board" {
-                Picker("", selection: filterBinding) {
+                Picker(store.l10n("筛选任务状态", "Filter tasks", "タスクを絞り込み"), selection: filterBinding) {
                     Text("\(store.filterAllLabel) \(store.countAll)").tag("all")
                     Text("\(store.filterActiveLabel) \(store.countActive)").tag("active")
                     Text("\(store.filterDoneLabel) \(store.countDone)").tag("done")
@@ -203,7 +227,7 @@ struct NativeTopControls: View {
                 }
             }
             .padding(.horizontal, 12)
-            .padding(.vertical, 6)
+            .padding(.vertical, 7)
             .foregroundStyle(isSelected ? Color.white : Color.primary)
             .background(
                 Capsule().fill(

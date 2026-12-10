@@ -326,11 +326,11 @@
 @keyframes toast-enter {
   from {
     opacity: 0;
-    transform: translate(-50%, 10px) scale(0.98);
+    transform: translateY(10px) scale(0.98);
   }
   to {
     opacity: 1;
-    transform: translate(-50%, 0) scale(1);
+    transform: translateY(0) scale(1);
   }
 }
 
@@ -356,6 +356,17 @@
   }
 }
 
+@keyframes drawer-enter {
+  from {
+    opacity: 0.7;
+    transform: translateX(24px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
 @keyframes detail-enter {
   from {
     opacity: 0;
@@ -374,6 +385,14 @@
   to {
     opacity: 1;
   }
+}
+
+.ios-liquid-glass {
+  background-color: color-mix(in srgb, var(--color-surface) 82%, transparent);
+  backdrop-filter: blur(24px) saturate(180%);
+  -webkit-backdrop-filter: blur(24px) saturate(180%);
+  border: 1px solid color-mix(in srgb, var(--color-line-strong) 65%, transparent);
+  box-shadow: var(--shadow-floating);
 }
 
 .animate-row-enter {
@@ -409,12 +428,27 @@
   animation: sheet-enter 220ms var(--ease-spring) both;
 }
 
+.animate-drawer-enter {
+  animation: drawer-enter 220ms var(--ease-spring) both;
+}
+
 .animate-detail-enter {
   animation: detail-enter 180ms var(--ease-spring) both;
 }
 
 .animate-scrim-enter {
   animation: scrim-enter 180ms ease both;
+}
+
+@media (hover: none) {
+  body .touch-visible {
+    opacity: 1;
+  }
+
+  body .touch-expand-grid {
+    grid-template-rows: 1fr;
+    opacity: 1;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -426,6 +460,7 @@
   .animate-toast-enter,
   .animate-popover-enter,
   .animate-sheet-enter,
+  .animate-drawer-enter,
   .animate-detail-enter,
   .animate-scrim-enter {
     animation: none;

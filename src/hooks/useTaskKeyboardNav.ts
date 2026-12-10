@@ -93,6 +93,10 @@ interface UseTaskKeyboardNavOptions {
   onCloseShortcuts: () => void;
 }
 
+function hasBlockingModal(): boolean {
+  return Boolean(document.querySelector('[aria-modal="true"]'));
+}
+
 export function useTaskKeyboardNav({
   orderedTasks,
   selectedTaskId,
@@ -123,8 +127,10 @@ export function useTaskKeyboardNav({
 }: UseTaskKeyboardNavOptions): void {
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
+      const modalOpen = hasBlockingModal();
+
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'z' && !event.shiftKey) {
-        if (!isEditableElement(event.target) && canUndo) {
+        if (!isEditableElement(event.target) && !modalOpen && canUndo) {
           event.preventDefault();
           onUndo();
         }
@@ -135,7 +141,7 @@ export function useTaskKeyboardNav({
         if (
           !isEditableElement(event.target) &&
           !shortcutsOpen &&
-          !document.querySelector('[role="dialog"][aria-modal="true"]') &&
+          !modalOpen &&
           onSelectAllVisible &&
           orderedTasks.length > 0
         ) {
@@ -150,7 +156,7 @@ export function useTaskKeyboardNav({
           multiSelectMode &&
           multiSelectedCount > 0 &&
           !isEditableElement(event.target) &&
-          !document.querySelector('[role="dialog"][aria-modal="true"]') &&
+          !modalOpen &&
           !window.getSelection()?.toString() &&
           onCopyMultiSelected
         ) {
@@ -165,6 +171,9 @@ export function useTaskKeyboardNav({
       }
 
       if (event.key === '?' || (event.key === '/' && event.shiftKey)) {
+        if (!shortcutsOpen && modalOpen) {
+          return;
+        }
         event.preventDefault();
         onToggleShortcuts();
         return;
@@ -177,6 +186,9 @@ export function useTaskKeyboardNav({
         if (shortcutsOpen) {
           event.preventDefault();
           onCloseShortcuts();
+          return;
+        }
+        if (modalOpen) {
           return;
         }
         if (multiSelectMode && onExitMultiSelect) {
@@ -196,7 +208,7 @@ export function useTaskKeyboardNav({
         return;
       }
 
-      if (shortcutsOpen || document.querySelector('[role="dialog"][aria-modal="true"]')) {
+      if (shortcutsOpen || modalOpen) {
         return;
       }
 

@@ -40,26 +40,45 @@ export function supportsLocalFilePicker(): boolean {
   );
 }
 
+const pendingWrites = new WeakMap<LocalFileHandle, readonly ScheduleTask[]>();
+const activeWriters = new WeakSet<LocalFileHandle>();
+
 export async function writeTasksToFileHandle(
   handle: LocalFileHandle,
   tasks: readonly ScheduleTask[],
 ): Promise<boolean> {
-  try {
-    const writable = await handle.createWritable();
-    const payload = `${JSON.stringify(
-      {
-        version: STORAGE_SCHEMA_VERSION,
-        updatedAt: new Date().toISOString(),
-        tasks,
-      },
-      null,
-      2,
-    )}\n`;
-    await writable.write(payload);
-    await writable.close();
+  pendingWrites.set(handle, tasks);
+  if (activeWriters.has(handle)) {
     return true;
-  } catch {
-    return false;
+  }
+  activeWriters.add(handle);
+  let lastOk = true;
+  try {
+    while (pendingWrites.has(handle)) {
+      const nextTasks = pendingWrites.get(handle);
+      pendingWrites.delete(handle);
+      if (!nextTasks) break;
+      try {
+        const writable = await handle.createWritable();
+        const payload = `${JSON.stringify(
+          {
+            version: STORAGE_SCHEMA_VERSION,
+            updatedAt: new Date().toISOString(),
+            tasks: nextTasks,
+          },
+          null,
+          2,
+        )}\n`;
+        await writable.write(payload);
+        await writable.close();
+        lastOk = true;
+      } catch {
+        lastOk = false;
+      }
+    }
+    return lastOk;
+  } finally {
+    activeWriters.delete(handle);
   }
 }
 

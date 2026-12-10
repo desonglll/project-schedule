@@ -61,6 +61,9 @@ export function TaskDetailPanel({
   const imageInputRef = useRef<HTMLInputElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const saveTimerRef = useRef<number | null>(null);
+  const pendingSaveRef = useRef<{ taskId: string; markdown: string } | null>(null);
+  const onUpdateTaskRef = useRef(onUpdateTask);
+  onUpdateTaskRef.current = onUpdateTask;
   const rawTextareaFocusedRef = useRef(false);
   const latestMarkdownRef = useRef(task.details ?? '');
   const latestAttachmentsRef = useRef<TaskAttachment[]>(task.attachments ?? []);
@@ -72,6 +75,7 @@ export function TaskDetailPanel({
         window.clearTimeout(saveTimerRef.current);
         saveTimerRef.current = null;
       }
+      pendingSaveRef.current = null;
       if (markdown.trim() !== (task.details ?? '').trim()) {
         onUpdateTask(task.id, { details: markdown });
       }
@@ -82,11 +86,13 @@ export function TaskDetailPanel({
   const scheduleSave = useCallback(
     (markdown: string) => {
       latestMarkdownRef.current = markdown;
+      pendingSaveRef.current = { taskId: task.id, markdown };
       if (saveTimerRef.current !== null) {
         window.clearTimeout(saveTimerRef.current);
       }
       saveTimerRef.current = window.setTimeout(() => {
         saveTimerRef.current = null;
+        pendingSaveRef.current = null;
         onUpdateTask(task.id, { details: markdown });
       }, 320);
     },
@@ -208,6 +214,12 @@ export function TaskDetailPanel({
     return () => {
       if (saveTimerRef.current !== null) {
         window.clearTimeout(saveTimerRef.current);
+        saveTimerRef.current = null;
+      }
+      if (pendingSaveRef.current) {
+        const pending = pendingSaveRef.current;
+        pendingSaveRef.current = null;
+        onUpdateTaskRef.current(pending.taskId, { details: pending.markdown });
       }
     };
   }, []);
@@ -282,6 +294,7 @@ export function TaskDetailPanel({
           void handleAttachFiles(files);
         }
       }}
+      data-no-marquee="true"
       className={isNestedSubtask || layout === 'drawer' ? '' : 'mt-2.5 pl-0 sm:pl-7 md:pl-[30px]'}
     >
       <div
@@ -367,8 +380,8 @@ export function TaskDetailPanel({
             </div>
           )}
 
-          {/* On-demand bottom utility bar: 0px idle whitespace, expands cleanly on focus/hover */}
-          <div className="grid grid-rows-[0fr] opacity-0 transition-[grid-template-rows,opacity] duration-150 ease-[var(--ease-spring)] group-focus-within/notes:grid-rows-[1fr] group-focus-within/notes:opacity-100 group-hover/notes:grid-rows-[1fr] group-hover/notes:opacity-100">
+          {/* On-demand bottom utility bar: 0px idle whitespace on desktop, always reachable on touch */}
+          <div className="touch-expand-grid grid grid-rows-[0fr] opacity-0 transition-[grid-template-rows,opacity] duration-150 ease-[var(--ease-spring)] group-focus-within/notes:grid-rows-[1fr] group-focus-within/notes:opacity-100 group-hover/notes:grid-rows-[1fr] group-hover/notes:opacity-100">
             <div className="overflow-hidden">
               <div className="mt-2 flex flex-wrap items-center justify-between gap-1.5">
                 <div className="flex flex-wrap items-center gap-0.5">
@@ -376,6 +389,7 @@ export function TaskDetailPanel({
                     <>
                       <button
                         type="button"
+                        onMouseDown={(e) => e.preventDefault()}
                         onClick={() => editor.chain().focus().toggleBold().run()}
                         title={t.details.bold}
                         aria-label={t.details.bold}
@@ -385,6 +399,7 @@ export function TaskDetailPanel({
                       </button>
                       <button
                         type="button"
+                        onMouseDown={(e) => e.preventDefault()}
                         onClick={() => editor.chain().focus().toggleItalic().run()}
                         title={t.details.italic}
                         aria-label={t.details.italic}
@@ -394,6 +409,7 @@ export function TaskDetailPanel({
                       </button>
                       <button
                         type="button"
+                        onMouseDown={(e) => e.preventDefault()}
                         onClick={() => editor.chain().focus().toggleCode().run()}
                         title={t.details.code}
                         aria-label={t.details.code}
@@ -403,6 +419,7 @@ export function TaskDetailPanel({
                       </button>
                       <button
                         type="button"
+                        onMouseDown={(e) => e.preventDefault()}
                         onClick={() => editor.chain().focus().toggleHeading({ level: 2 }).run()}
                         title={t.details.heading}
                         aria-label={t.details.heading}
@@ -412,6 +429,7 @@ export function TaskDetailPanel({
                       </button>
                       <button
                         type="button"
+                        onMouseDown={(e) => e.preventDefault()}
                         onClick={() => editor.chain().focus().toggleBulletList().run()}
                         title={t.details.bulletList}
                         aria-label={t.details.bulletList}
@@ -421,6 +439,7 @@ export function TaskDetailPanel({
                       </button>
                       <button
                         type="button"
+                        onMouseDown={(e) => e.preventDefault()}
                         onClick={() => editor.chain().focus().toggleTaskList().run()}
                         title={t.details.taskList}
                         aria-label={t.details.taskList}
@@ -430,6 +449,7 @@ export function TaskDetailPanel({
                       </button>
                       <button
                         type="button"
+                        onMouseDown={(e) => e.preventDefault()}
                         onClick={() => editor.chain().focus().toggleBlockquote().run()}
                         title={t.details.quote}
                         aria-label={t.details.quote}

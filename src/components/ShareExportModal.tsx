@@ -221,13 +221,13 @@ export function ShareExportModal() {
         type="button"
         aria-label={t.confirm.cancel}
         onClick={closeShare}
-        className="fixed inset-0 bg-ink-primary/20 backdrop-blur-[1px]"
+        className="animate-scrim-enter fixed inset-0 bg-black/45 backdrop-blur-[2px]"
       />
       <div
         role="dialog"
         aria-modal="true"
         aria-label={t.share.modalTitle}
-        className="surface-floating relative z-10 flex max-h-[92dvh] w-full max-w-[620px] flex-col overflow-hidden rounded-[var(--radius-card)] border border-line shadow-[var(--shadow-floating)] sm:max-h-[88vh]"
+        className="animate-sheet-enter surface-floating relative z-10 flex max-h-[92dvh] w-full max-w-[620px] flex-col overflow-hidden rounded-[var(--radius-card)] border border-line shadow-[var(--shadow-floating)] sm:max-h-[88vh]"
       >
         {/* Header */}
         <header className="flex items-center justify-between gap-3 border-b border-line/80 px-4 py-3 sm:px-5 sm:py-3.5">

@@ -1,9 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import {
+  compareDeadlines,
   describeDeadline,
   extractLocalDateTimeParts,
+  isValidDeadline,
   isValidIsoDate,
   normalizeDeadlineInput,
+  parseDeadlineMs,
 } from '@/domain/deadline';
 import { summarizeWorkItems } from '@/domain/project';
 import { pickNextActionableTask } from '@/domain/scheduleSort';
@@ -12,6 +15,7 @@ import {
   createScheduleTask,
   createSubtask,
   getSubtaskProgress,
+  matchesTaskSearch,
   migrateLegacySubtasks,
   transitionTaskStatus,
 } from '@/domain/task';
@@ -184,5 +188,75 @@ describe('deadline & task domain rules', () => {
       t.parentId === 'parent-1' ? transitionTaskStatus(t, 'done', now.toISOString()) : t,
     );
     expect(pickNextActionableTask(allChildrenDone)?.id).toBe('parent-1');
+  });
+
+  it('breaks cyclic parentId links, flattens multi-level chains, and rejects self-parent patches', () => {
+    const now = new Date('2026-12-08T10:00:00Z');
+    const a = createScheduleTask({ title: 'Root A' }, now, 'a');
+    const b = { ...createScheduleTask({ title: 'Node B' }, now, 'b'), parentId: 'a' };
+    const c = { ...createScheduleTask({ title: 'Node C' }, now, 'c'), parentId: 'b' };
+    const d = { ...createScheduleTask({ title: 'Node D' }, now, 'd'), parentId: 'c' };
+
+    const flat = migrateLegacySubtasks([a, b, c, d]);
+    expect(flat.migrated).toBe(true);
+    expect(flat.tasks.find((t) => t.id === 'c')?.parentId).toBe('a');
+    expect(flat.tasks.find((t) => t.id === 'd')?.parentId).toBe('a');
+
+    // 2-node cycle A <-> B should break cleanly instead of hiding both tasks
+    const cycA = { ...createScheduleTask({ title: 'Cyc A' }, now, 'ca'), parentId: 'cb' };
+    const cycB = { ...createScheduleTask({ title: 'Cyc B' }, now, 'cb'), parentId: 'ca' };
+    const broken = migrateLegacySubtasks([cycA, cycB]);
+    expect(broken.migrated).toBe(true);
+    expect(broken.tasks.find((t) => t.id === 'ca')?.parentId).toBeUndefined();
+    expect(broken.tasks.find((t) => t.id === 'cb')?.parentId).toBeUndefined();
+
+    // Self-parent patch is rejected
+    const selfPatched = applyTaskPatch(a, { parentId: 'a' }, now);
+    expect(selfPatched.parentId).toBeUndefined();
+  });
+
+  it('matches tasks consistently across title, details, plan, project, milestone, and subtasks', () => {
+    const now = new Date('2026-12-08T10:00:00Z');
+    const parent = createScheduleTask(
+      {
+        title: 'API Gateway',
+        project: 'Infra',
+        workItem: 'M2 Auth',
+        details: 'Verify OAuth2 PKCE tokens',
+        plan: '1. Add JWKS cache',
+      },
+      now,
+      'p1',
+    );
+    const child = createScheduleTask(
+      { title: 'Unit test refresh flow', details: 'Check 401 retry', parentId: 'p1' },
+      now,
+      'c1',
+    );
+
+    expect(matchesTaskSearch(parent, [child], 'gateway')).toBe(true);
+    expect(matchesTaskSearch(parent, [child], 'pkce')).toBe(true);
+    expect(matchesTaskSearch(parent, [child], 'jwks')).toBe(true);
+    expect(matchesTaskSearch(parent, [child], 'infra')).toBe(true);
+    expect(matchesTaskSearch(parent, [child], 'm2 auth')).toBe(true);
+    expect(matchesTaskSearch(parent, [child], 'refresh flow')).toBe(true);
+    expect(matchesTaskSearch(parent, [child], '401 retry')).toBe(true);
+    expect(matchesTaskSearch(parent, [child], 'unrelated')).toBe(false);
+  });
+
+  it('handles padded/invalid deadlines and cross-midnight imminent deadlines safely', () => {
+    expect(isValidDeadline('1')).toBe(false);
+    expect(isValidDeadline('2026-12-09')).toBe(true);
+    expect(parseDeadlineMs(' 2026-12-09 ')).toBe(parseDeadlineMs('2026-12-09'));
+    expect(Number.isNaN(compareDeadlines('invalid', '2026-12-09'))).toBe(false);
+
+    // 59m 30s should display as 1h rather than "in 60m"
+    const nowLate = new Date(2026, 11, 7, 23, 0, 30);
+    expect(describeDeadline('2026-12-08T00:00:00', nowLate).relativeLabel).toBe('in 1h');
+    // At 23:00, due at 01:00 tomorrow (2h away) should stay urgent ("today", "in 2h")
+    expect(describeDeadline('2026-12-08T01:00', new Date(2026, 11, 7, 23, 0, 0))).toMatchObject({
+      urgency: 'today',
+      relativeLabel: 'in 2h',
+    });
   });
 });

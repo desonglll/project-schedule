@@ -1,5 +1,9 @@
 import { create } from 'zustand';
-import { normalizeProjectName, normalizeWorkItemName } from '@/domain/project';
+import {
+  normalizeProjectName,
+  normalizeWorkItemName,
+  UNASSIGNED_PROJECT_FILTER,
+} from '@/domain/project';
 import {
   loadInitialUiViewState,
   type PersistedViewMode,
@@ -97,6 +101,18 @@ function sameOptionalKey(a: string | undefined, b: string | undefined): boolean 
   return (a ?? '').trim().toLowerCase() === (b ?? '').trim().toLowerCase();
 }
 
+function dedupeWorkItems(items: SavedWorkItemMeta[]): SavedWorkItemMeta[] {
+  const seen = new Set<string>();
+  const result: SavedWorkItemMeta[] = [];
+  for (const item of items) {
+    const key = `${(item.project ?? '').trim().toLowerCase()}::${item.name.trim().toLowerCase()}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    result.push(item);
+  }
+  return result;
+}
+
 const initialUiView = loadInitialUiViewState();
 
 interface ProjectStoreState {
@@ -156,7 +172,9 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => ({
     return name;
   },
 
-  setProjectColor: (name, colorId) => {
+  setProjectColor: (rawName, colorId) => {
+    const name = normalizeProjectName(rawName);
+    if (!name) return;
     const existing = get().savedProjects;
     const exists = existing.some((p) => p.name.toLowerCase() === name.toLowerCase());
     const next = exists
@@ -173,6 +191,8 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => ({
     }
     const existing = get().savedProjects;
     const oldMeta = existing.find((p) => p.name.toLowerCase() === oldName.toLowerCase());
+    const targetMeta = existing.find((p) => p.name.toLowerCase() === nextName.toLowerCase());
+    const resolvedColorId = oldMeta?.colorId ?? targetMeta?.colorId;
     const filtered = existing.filter(
       (p) =>
         p.name.toLowerCase() !== oldName.toLowerCase() &&
@@ -180,12 +200,14 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => ({
     );
     const next = [
       ...filtered,
-      { name: nextName, ...(oldMeta?.colorId ? { colorId: oldMeta.colorId } : {}) },
+      { name: nextName, ...(resolvedColorId ? { colorId: resolvedColorId } : {}) },
     ];
     saveSavedProjects(next);
 
-    const nextWorkItems = get().savedWorkItems.map((item) =>
-      sameOptionalKey(item.project, oldName) ? { ...item, project: nextName } : item,
+    const nextWorkItems = dedupeWorkItems(
+      get().savedWorkItems.map((item) =>
+        sameOptionalKey(item.project, oldName) ? { ...item, project: nextName } : item,
+      ),
     );
     saveSavedWorkItems(nextWorkItems);
 
@@ -210,8 +232,10 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => ({
     const next = get().savedProjects.filter((p) => p.name.toLowerCase() !== name.toLowerCase());
     saveSavedProjects(next);
 
-    const nextWorkItems = get().savedWorkItems.map((item) =>
-      sameOptionalKey(item.project, name) ? { name: item.name } : item,
+    const nextWorkItems = dedupeWorkItems(
+      get().savedWorkItems.map((item) =>
+        sameOptionalKey(item.project, name) ? { name: item.name } : item,
+      ),
     );
     saveSavedWorkItems(nextWorkItems);
 
@@ -234,7 +258,8 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => ({
     if (!name) {
       return null;
     }
-    const project = normalizeProjectName(rawProject);
+    const project =
+      rawProject === UNASSIGNED_PROJECT_FILTER ? undefined : normalizeProjectName(rawProject);
     const existing = get().savedWorkItems;
     const match = existing.find(
       (item) =>
@@ -254,26 +279,46 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => ({
     if (!nextName) {
       return null;
     }
-    const project = normalizeProjectName(rawProject);
+    const isUnassignedOnly = rawProject === UNASSIGNED_PROJECT_FILTER;
+    const project = isUnassignedOnly ? undefined : normalizeProjectName(rawProject);
     const oldLower = oldName.trim().toLowerCase();
     const existing = get().savedWorkItems;
+    const matchedProjects = new Set<string | undefined>();
     const filtered = existing.filter((item) => {
-      const sameProj = project ? sameOptionalKey(item.project, project) : true;
+      const sameProj = isUnassignedOnly
+        ? !normalizeProjectName(item.project)
+        : project
+          ? sameOptionalKey(item.project, project)
+          : true;
       if (!sameProj) return true;
       const lower = item.name.toLowerCase();
+      if (lower === oldLower) {
+        matchedProjects.add(normalizeProjectName(item.project));
+      }
       return lower !== oldLower && lower !== nextName.toLowerCase();
     });
-    const next = [...filtered, { name: nextName, ...(project ? { project } : {}) }];
+    const targetsToAdd =
+      isUnassignedOnly || project
+        ? [{ name: nextName, ...(project ? { project } : {}) }]
+        : matchedProjects.size > 0
+          ? [...matchedProjects].map((p) => ({ name: nextName, ...(p ? { project: p } : {}) }))
+          : [{ name: nextName }];
+    const next = dedupeWorkItems([...filtered, ...targetsToAdd]);
     saveSavedWorkItems(next);
     set({ savedWorkItems: next });
     return nextName;
   },
 
   removeSavedWorkItem: (rawProject, name) => {
-    const project = normalizeProjectName(rawProject);
+    const isUnassignedOnly = rawProject === UNASSIGNED_PROJECT_FILTER;
+    const project = isUnassignedOnly ? undefined : normalizeProjectName(rawProject);
     const targetLower = name.trim().toLowerCase();
     const next = get().savedWorkItems.filter((item) => {
-      const sameProj = project ? sameOptionalKey(item.project, project) : true;
+      const sameProj = isUnassignedOnly
+        ? !normalizeProjectName(item.project)
+        : project
+          ? sameOptionalKey(item.project, project)
+          : true;
       if (!sameProj) return true;
       return item.name.toLowerCase() !== targetLower;
     });

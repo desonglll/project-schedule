@@ -13,6 +13,7 @@ import { findMilestoneSkillConfig } from '@/domain/skill';
 import {
   type CreateTaskInput,
   isTaskCompleted,
+  matchesTaskSearch,
   type ScheduleTask,
   type TaskFilter,
   type TaskStatus,
@@ -30,6 +31,7 @@ import { WorkItemCard } from './WorkItemCard';
 
 interface WorkItemGroupListProps {
   tasks: ScheduleTask[];
+  childrenByParentId?: ReadonlyMap<string, ScheduleTask[]>;
   now: Date;
   filter: TaskFilter;
   searchQuery: string;
@@ -42,6 +44,7 @@ interface WorkItemGroupListProps {
   multiSelectMode?: boolean;
   multiSelectedIds?: ReadonlySet<string>;
   onToggleMultiSelect?: (taskId: string, shiftKey: boolean) => void;
+  onResetFilters?: () => void;
   onSelectTask: (taskId: string | null) => void;
   onToggleExpand: (taskId: string) => void;
   onToggleComplete: (taskId: string) => void;
@@ -64,6 +67,7 @@ interface WorkItemGroup {
 }
 
 const POPOVER_WIDTH = 272;
+const POPOVER_ESTIMATED_HEIGHT = 180;
 
 function computePopoverPosition(anchor: HTMLElement | null): { top: number; left: number } {
   if (!anchor || typeof window === 'undefined') {
@@ -72,12 +76,21 @@ function computePopoverPosition(anchor: HTMLElement | null): { top: number; left
   const rect = anchor.getBoundingClientRect();
   const maxLeft = Math.max(12, window.innerWidth - POPOVER_WIDTH - 12);
   const left = Math.min(Math.max(12, rect.right - POPOVER_WIDTH), maxLeft);
-  const top = rect.bottom + 8;
+  const spaceBelow = window.innerHeight - rect.bottom - 12;
+  const top =
+    spaceBelow >= POPOVER_ESTIMATED_HEIGHT
+      ? rect.bottom + 8
+      : Math.max(12, rect.top - POPOVER_ESTIMATED_HEIGHT - 8);
   return { top, left };
 }
 
-function matchesTaskFilter(task: ScheduleTask, filter: TaskFilter, query: string): boolean {
-  if (query && !task.title.toLowerCase().includes(query)) {
+function matchesTaskFilter(
+  task: ScheduleTask,
+  children: readonly ScheduleTask[] | undefined,
+  filter: TaskFilter,
+  query: string,
+): boolean {
+  if (query && !matchesTaskSearch(task, children, query)) {
     return false;
   }
   if (filter === 'active') return task.status !== 'done';
@@ -91,6 +104,7 @@ function matchesTaskFilter(task: ScheduleTask, filter: TaskFilter, query: string
 
 export function WorkItemGroupList({
   tasks,
+  childrenByParentId,
   now,
   filter,
   searchQuery,
@@ -103,6 +117,7 @@ export function WorkItemGroupList({
   multiSelectMode = false,
   multiSelectedIds,
   onToggleMultiSelect,
+  onResetFilters,
   onSelectTask,
   onToggleExpand,
   onToggleComplete,
@@ -205,7 +220,12 @@ export function WorkItemGroupList({
     const directAll: ScheduleTask[] = [];
     for (const task of tasks) {
       const wiName = normalizeWorkItemName(task.workItem);
-      const visible = matchesTaskFilter(task, filter, normalizedQuery);
+      const visible = matchesTaskFilter(
+        task,
+        childrenByParentId?.get(task.id),
+        filter,
+        normalizedQuery,
+      );
       if (!wiName) {
         if (visible) directAll.push(task);
         continue;
@@ -243,7 +263,15 @@ export function WorkItemGroupList({
       groups: sortedGroups,
       directTasks: sortTasksForSchedule(directAll),
     };
-  }, [effectiveProject, filter, normalizedQuery, savedWorkItems, selectedProject, tasks]);
+  }, [
+    childrenByParentId,
+    effectiveProject,
+    filter,
+    normalizedQuery,
+    savedWorkItems,
+    selectedProject,
+    tasks,
+  ]);
 
   const toggleCollapsed = useCallback((key: string) => {
     setCollapsedKeys((prev) => {
@@ -284,17 +312,19 @@ export function WorkItemGroupList({
   const handleRenameSubmit = (event: FormEvent) => {
     event.preventDefault();
     if (!manageTarget) return;
-    const renamed = renameSavedWorkItem(effectiveProject, manageTarget, renameDraft);
+    const scopeProject = selectedProject ?? undefined;
+    const renamed = renameSavedWorkItem(scopeProject, manageTarget, renameDraft);
     if (!renamed) return;
     if (renamed !== manageTarget) {
-      onRenameWorkItem(effectiveProject ?? null, manageTarget, renamed);
+      onRenameWorkItem(selectedProject, manageTarget, renamed);
     }
     setManageTarget(null);
   };
 
   const handleRemoveWorkItem = (name: string) => {
-    removeSavedWorkItem(effectiveProject, name);
-    onClearWorkItem(effectiveProject ?? null, name);
+    const scopeProject = selectedProject ?? undefined;
+    removeSavedWorkItem(scopeProject, name);
+    onClearWorkItem(selectedProject, name);
     setManageTarget(null);
   };
 
@@ -304,6 +334,7 @@ export function WorkItemGroupList({
         <TaskRow
           key={task.id}
           task={task}
+          childTasks={childrenByParentId?.get(task.id)}
           now={now}
           dragMode="none"
           hideWorkItemBadge
@@ -393,11 +424,24 @@ export function WorkItemGroupList({
             <Inbox className="h-5 w-5" />
           </span>
           <p className="text-[var(--text-body)] font-medium text-ink-primary">
-            {normalizedQuery ? t.list.emptySearchTitle : t.workItems.emptyViewTitle}
+            {normalizedQuery || filter !== 'all'
+              ? t.list.emptySearchTitle
+              : t.workItems.emptyViewTitle}
           </p>
           <p className="mt-1 text-[var(--text-caption)] text-ink-muted">
-            {normalizedQuery ? t.list.emptySearchHint : t.workItems.emptyViewHint}
+            {normalizedQuery || filter !== 'all'
+              ? t.list.emptySearchHint
+              : t.workItems.emptyViewHint}
           </p>
+          {(normalizedQuery || filter !== 'all') && onResetFilters && (
+            <button
+              type="button"
+              onClick={onResetFilters}
+              className="mt-4 inline-flex h-8 items-center rounded-[var(--radius-pill)] border border-line bg-surface px-3.5 text-[var(--text-caption)] font-medium text-ink-secondary transition-colors hover:border-line-strong hover:text-ink-primary"
+            >
+              {t.filters.labels.all}
+            </button>
+          )}
         </div>
       )}
 
@@ -509,7 +553,7 @@ export function WorkItemGroupList({
           <div
             ref={popoverElRef}
             style={{ top: popoverPos.top, left: popoverPos.left, width: POPOVER_WIDTH }}
-            className="surface-floating animate-popover-enter fixed z-50 rounded-[var(--radius-card)] border border-line p-3.5 shadow-[var(--shadow-floating)]"
+            className="surface-floating animate-popover-enter fixed z-50 max-h-[calc(100dvh-24px)] overflow-y-auto rounded-[var(--radius-card)] border border-line p-3.5 shadow-[var(--shadow-floating)]"
           >
             <form onSubmit={handleRenameSubmit} className="space-y-3">
               <div className="text-[var(--text-caption)] font-semibold text-ink-primary">

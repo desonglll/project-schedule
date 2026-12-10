@@ -3,7 +3,7 @@ import { type RefObject, useEffect, useRef, useState } from 'react';
 const DRAG_THRESHOLD_PX = 8;
 
 const BLOCKED_START_SELECTOR =
-  'button, input, textarea, select, a, label, [contenteditable="true"], [role="dialog"], [role="menu"], [data-drag-handle="true"], [data-no-marquee="true"], .ProseMirror';
+  'button, input, textarea, select, a, label, [contenteditable="true"], [role="dialog"], [role="alertdialog"], [aria-modal="true"], [role="menu"], [data-drag-handle="true"], [data-no-marquee="true"], .ProseMirror';
 
 export interface MarqueeRect {
   left: number;
@@ -23,6 +23,14 @@ function rectsIntersect(a: MarqueeRect, b: DOMRect): boolean {
   const aRight = a.left + a.width;
   const aBottom = a.top + a.height;
   return a.left < b.right && aRight > b.left && a.top < b.bottom && aBottom > b.top;
+}
+
+function setsEqual(a: ReadonlySet<string>, b: ReadonlySet<string>): boolean {
+  if (a.size !== b.size) return false;
+  for (const item of a) {
+    if (!b.has(item)) return false;
+  }
+  return true;
 }
 
 /**
@@ -48,24 +56,42 @@ export function useMarqueeSelect({
       return;
     }
 
-    let startX = 0;
-    let startY = 0;
+    let startPageX = 0;
+    let startPageY = 0;
     let additive = false;
     let baseSelection = new Set<string>();
+    let lastEmittedSelection: Set<string> | null = null;
     let active = false;
     let tracking = false;
 
-    const cleanup = () => {
+    const suppressTrailingClick = () => {
+      const handler = (event: MouseEvent) => {
+        event.preventDefault();
+        event.stopPropagation();
+      };
+      window.addEventListener('click', handler, { capture: true, once: true });
+      window.setTimeout(() => {
+        window.removeEventListener('click', handler, { capture: true });
+      }, 100);
+    };
+
+    const cleanup = (fromMouseUp: boolean = false) => {
       tracking = false;
       if (active) {
         active = false;
         setMarqueeRect(null);
         document.body.style.userSelect = '';
+        if (fromMouseUp) {
+          suppressTrailingClick();
+        }
       }
+      lastEmittedSelection = null;
       window.removeEventListener('mousemove', handleMouseMove);
       window.removeEventListener('mouseup', handleMouseUp);
-      window.removeEventListener('blur', cleanup);
+      window.removeEventListener('blur', handleBlur);
     };
+
+    const handleBlur = () => cleanup(false);
 
     const computeSelection = (rect: MarqueeRect) => {
       const root = containerRef.current;
@@ -75,19 +101,26 @@ export function useMarqueeSelect({
       for (const el of cards) {
         const id = el.dataset.taskCardId;
         if (!id) continue;
+        if (el.closest('[inert], [aria-hidden="true"]')) continue;
         const box = el.getBoundingClientRect();
-        if (box.width === 0 && box.height === 0) continue;
+        if (box.width === 0 || box.height === 0) continue;
         if (rectsIntersect(rect, box)) {
           next.add(id);
         }
       }
+      if (lastEmittedSelection && setsEqual(lastEmittedSelection, next)) {
+        return;
+      }
+      lastEmittedSelection = next;
       callbackRef.current(next);
     };
 
     const handleMouseMove = (event: MouseEvent) => {
       if (!tracking) return;
-      const dx = event.clientX - startX;
-      const dy = event.clientY - startY;
+      const anchorX = startPageX - window.scrollX;
+      const anchorY = startPageY - window.scrollY;
+      const dx = event.clientX - anchorX;
+      const dy = event.clientY - anchorY;
 
       if (!active) {
         if (dx * dx + dy * dy < DRAG_THRESHOLD_PX * DRAG_THRESHOLD_PX) {
@@ -99,8 +132,8 @@ export function useMarqueeSelect({
       }
 
       const rect: MarqueeRect = {
-        left: Math.min(startX, event.clientX),
-        top: Math.min(startY, event.clientY),
+        left: Math.min(anchorX, event.clientX),
+        top: Math.min(anchorY, event.clientY),
         width: Math.abs(dx),
         height: Math.abs(dy),
       };
@@ -109,7 +142,7 @@ export function useMarqueeSelect({
     };
 
     const handleMouseUp = () => {
-      cleanup();
+      cleanup(true);
     };
 
     const handleMouseDown = (event: MouseEvent) => {
@@ -121,7 +154,7 @@ export function useMarqueeSelect({
       ) {
         return;
       }
-      if (document.querySelector('[role="dialog"][aria-modal="true"], [role="menu"]')) {
+      if (document.querySelector('[aria-modal="true"], [role="menu"]')) {
         return;
       }
 
@@ -131,21 +164,22 @@ export function useMarqueeSelect({
       if (!root?.contains(target)) return;
       if (target.closest(BLOCKED_START_SELECTOR)) return;
 
-      startX = event.clientX;
-      startY = event.clientY;
+      startPageX = event.clientX + window.scrollX;
+      startPageY = event.clientY + window.scrollY;
       additive = event.metaKey || event.ctrlKey || event.shiftKey;
       baseSelection = new Set(existingRef.current);
+      lastEmittedSelection = null;
       active = false;
       tracking = true;
 
       window.addEventListener('mousemove', handleMouseMove);
       window.addEventListener('mouseup', handleMouseUp);
-      window.addEventListener('blur', cleanup);
+      window.addEventListener('blur', handleBlur);
     };
 
     window.addEventListener('mousedown', handleMouseDown);
     return () => {
-      cleanup();
+      cleanup(false);
       window.removeEventListener('mousedown', handleMouseDown);
     };
   }, [containerRef, disabled]);

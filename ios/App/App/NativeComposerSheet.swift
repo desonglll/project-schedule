@@ -6,6 +6,7 @@ struct NativeTaskComposerSheet: View {
     @Environment(\.dismiss) private var dismiss
 
     @State private var title: String = ""
+    @State private var status: String = "todo"
     @State private var deadlineDate: Date = Date()
     @State private var includeTime: Bool = false
     @State private var project: String = ""
@@ -17,25 +18,6 @@ struct NativeTaskComposerSheet: View {
 
     @FocusState private var isTitleFocused: Bool
 
-    private var isZh: Bool { store.locale.hasPrefix("zh") }
-    private var isJa: Bool { store.locale.hasPrefix("ja") }
-
-    private var sheetTitle: String {
-        isZh ? "新建任务" : (isJa ? "タスクを追加" : "New Task")
-    }
-
-    private var cancelText: String {
-        isZh ? "取消" : (isJa ? "キャンセル" : "Cancel")
-    }
-
-    private var addText: String {
-        isZh ? "添加" : (isJa ? "追加" : "Add")
-    }
-
-    private var titlePlaceholder: String {
-        isZh ? "准备做什么？" : (isJa ? "タスク名を入力..." : "What needs to be done?")
-    }
-
     private var canSubmit: Bool {
         !title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
@@ -44,56 +26,72 @@ struct NativeTaskComposerSheet: View {
         NavigationStack {
             Form {
                 Section {
-                    TextField(titlePlaceholder, text: $title, axis: .vertical)
-                        .font(.body)
-                        .lineLimit(1...4)
-                        .focused($isTitleFocused)
-                        .submitLabel(.done)
-                        .onSubmit {
-                            if canSubmit { submitTask() }
+                    TextField(
+                        store.l10n("准备做什么？", "What needs to be done?", "タスク名を入力..."),
+                        text: $title,
+                        axis: .vertical
+                    )
+                    .font(.body)
+                    .lineLimit(1...4)
+                    .focused($isTitleFocused)
+                    .submitLabel(.done)
+                    .onChange(of: title) { next in
+                        if next.contains("\n") {
+                            title = next.replacingOccurrences(of: "\n", with: "")
+                            if canSubmit {
+                                submitTask()
+                            }
                         }
+                    }
                 }
 
-                Section(isZh ? "排期与优先级" : (isJa ? "期限と優先度" : "Schedule & Priority")) {
+                Section(store.l10n("排期与优先级", "Schedule & Priority", "期限と優先度")) {
                     ScrollView(.horizontal, showsIndicators: false) {
                         HStack(spacing: 8) {
-                            quickDateChip(isZh ? "今天" : (isJa ? "今日" : "Today"), daysOffset: 0)
-                            quickDateChip(isZh ? "明天" : (isJa ? "明日" : "Tomorrow"), daysOffset: 1)
-                            quickDateChip(isZh ? "后天" : (isJa ? "明後日" : "+2d"), daysOffset: 2)
-                            quickDateChip(isZh ? "下周" : (isJa ? "来週" : "+7d"), daysOffset: 7)
+                            quickDateChip(store.l10n("今天", "Today", "今日"), daysOffset: 0)
+                            quickDateChip(store.l10n("明天", "Tomorrow", "明日"), daysOffset: 1)
+                            quickDateChip(store.l10n("后天", "+2d", "明後日"), daysOffset: 2)
+                            quickDateChip(store.l10n("下周", "+7d", "来週"), daysOffset: 7)
                         }
                         .padding(.vertical, 2)
                     }
                     .listRowInsets(EdgeInsets(top: 6, leading: 16, bottom: 6, trailing: 16))
 
                     DatePicker(
-                        isZh ? "截止日期" : (isJa ? "期限日" : "Deadline"),
+                        store.l10n("截止日期", "Deadline", "期限日"),
                         selection: $deadlineDate,
                         displayedComponents: includeTime ? [.date, .hourAndMinute] : [.date]
                     )
 
                     Toggle(
-                        isZh ? "指定具体时间" : (isJa ? "時刻を指定" : "Specific Time"),
+                        store.l10n("指定具体时间", "Specific Time", "時刻を指定"),
                         isOn: $includeTime
                     )
 
+                    Picker(store.l10n("初始状态", "Status", "ステータス"), selection: $status) {
+                        Text(store.l10n("待办", "To Do", "未着手")).tag("todo")
+                        Text(store.l10n("进行中", "In Progress", "進行中")).tag("in_progress")
+                        Text(store.l10n("待验收", "In Review", "レビュー待ち")).tag("in_review")
+                        Text(store.l10n("阻塞", "Blocked", "ブロック")).tag("blocked")
+                    }
+
                     Toggle(
-                        isZh ? "插队到优先队列顶部" : (isJa ? "優先キューの先頭に挿入" : "Jump to Priority Queue"),
+                        store.l10n("插队到优先队列顶部", "Jump to Priority Queue", "優先キューの先頭に挿入"),
                         isOn: $jumpToFront
                     )
                 }
 
-                Section(isZh ? "项目与里程碑" : (isJa ? "プロジェクトとマイルストーン" : "Project & Milestone")) {
+                Section(store.l10n("项目与里程碑", "Project & Milestone", "プロジェクトとマイルストーン")) {
                     HStack {
                         Image(systemName: "folder")
                             .foregroundStyle(.secondary)
                         TextField(
-                            isZh ? "项目组（可选，可直接输入新建）" : (isJa ? "プロジェクト（任意）" : "Project (optional)"),
+                            store.l10n("项目组（可选，可直接输入新建）", "Project (optional)", "プロジェクト（任意）"),
                             text: $project
                         )
                         if !store.projects.isEmpty {
                             Menu {
-                                Button(isZh ? "不分配项目" : "None") {
+                                Button(store.l10n("不分配项目", "None", "なし")) {
                                     project = ""
                                 }
                                 Divider()
@@ -121,13 +119,13 @@ struct NativeTaskComposerSheet: View {
                         Image(systemName: "flag")
                             .foregroundStyle(.secondary)
                         TextField(
-                            isZh ? "里程碑 / 工作项（如 M1）" : (isJa ? "マイルストーン（任意）" : "Milestone (optional)"),
+                            store.l10n("里程碑 / 工作项（如 M1）", "Milestone (optional)", "マイルストーン（任意）"),
                             text: $workItem
                         )
                         let availableMilestones = store.milestones(for: project)
                         if !availableMilestones.isEmpty {
                             Menu {
-                                Button(isZh ? "不分配里程碑" : "None") {
+                                Button(store.l10n("不分配里程碑", "None", "なし")) {
                                     workItem = ""
                                 }
                                 Divider()
@@ -154,11 +152,11 @@ struct NativeTaskComposerSheet: View {
 
                 Section {
                     DisclosureGroup(
-                        isZh ? "备注与执行计划 (Plan)" : (isJa ? "メモと実行計画" : "Notes & Execution Plan"),
+                        store.l10n("备注与执行计划 (Plan)", "Notes & Execution Plan", "メモと実行計画"),
                         isExpanded: $showNotesSection
                     ) {
                         VStack(alignment: .leading, spacing: 6) {
-                            Text(isZh ? "任务详情 / 备注" : "Details")
+                            Text(store.l10n("任务详情 / 备注", "Details", "詳細メモ"))
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
                             TextEditor(text: $details)
@@ -167,7 +165,7 @@ struct NativeTaskComposerSheet: View {
                         .padding(.vertical, 4)
 
                         VStack(alignment: .leading, spacing: 6) {
-                            Text(isZh ? "执行计划 (Plan)" : "Execution Plan")
+                            Text(store.l10n("执行计划 (Plan)", "Execution Plan", "実行計画 (Plan)"))
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
                             TextEditor(text: $plan)
@@ -177,24 +175,31 @@ struct NativeTaskComposerSheet: View {
                     }
                 }
             }
-            .navigationTitle(sheetTitle)
+            .scrollDismissesKeyboard(.interactively)
+            .navigationTitle(store.l10n("新建任务", "New Task", "タスクを追加"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button(cancelText) {
+                    Button(store.l10n("取消", "Cancel", "キャンセル")) {
                         dismiss()
                     }
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button(addText) {
+                    Button(store.l10n("添加", "Add", "追加")) {
                         submitTask()
                     }
                     .fontWeight(.semibold)
                     .disabled(!canSubmit)
                 }
+                ToolbarItemGroup(placement: .keyboard) {
+                    Spacer()
+                    Button(store.l10n("完成", "Done", "完了")) {
+                        UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+                    }
+                }
             }
         }
-        .presentationDetents([.medium, .large])
+        .presentationDetents([.large])
         .presentationDragIndicator(.visible)
         .preferredColorScheme(store.colorScheme)
         .onAppear {
@@ -206,7 +211,11 @@ struct NativeTaskComposerSheet: View {
             if let presetWorkItem = store.composerPresetWorkItem, !presetWorkItem.isEmpty {
                 workItem = presetWorkItem
             }
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
+            if let presetStatus = store.composerPresetStatus,
+               ["todo", "in_progress", "in_review", "blocked"].contains(presetStatus) {
+                status = presetStatus
+            }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) {
                 isTitleFocused = true
             }
         }
@@ -220,9 +229,12 @@ struct NativeTaskComposerSheet: View {
         let targetDate = Calendar.current.date(byAdding: .day, value: daysOffset, to: Date()) ?? Date()
         let isSameDay = Calendar.current.isDate(deadlineDate, inSameDayAs: targetDate)
         return Button {
-            let feedback = UISelectionFeedbackGenerator()
-            feedback.selectionChanged()
-            deadlineDate = targetDate
+            UISelectionFeedbackGenerator().selectionChanged()
+            deadlineDate = NativeDateHelper.replacingDay(
+                of: deadlineDate,
+                withDayFrom: targetDate,
+                preserveTime: includeTime
+            )
         } label: {
             Text(label)
                 .font(.subheadline.weight(isSameDay ? .semibold : .regular))
@@ -241,12 +253,12 @@ struct NativeTaskComposerSheet: View {
         let trimmedTitle = title.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmedTitle.isEmpty else { return }
 
-        let feedback = UINotificationFeedbackGenerator()
-        feedback.notificationOccurred(.success)
+        UINotificationFeedbackGenerator().notificationOccurred(.success)
 
         var payload: [String: Any] = [
             "title": trimmedTitle,
             "deadline": NativeDateHelper.isoDateString(from: deadlineDate, includeTime: includeTime),
+            "status": status,
             "jumpToFront": jumpToFront,
         ]
         let trimmedProject = project.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -266,9 +278,6 @@ struct NativeTaskComposerSheet: View {
             payload["plan"] = trimmedPlan
         }
 
-        if let presetStatus = store.composerPresetStatus, !presetStatus.isEmpty, presetStatus != "done" {
-            payload["status"] = presetStatus
-        }
         store.sendAction("create-task", payload: payload)
         dismiss()
     }

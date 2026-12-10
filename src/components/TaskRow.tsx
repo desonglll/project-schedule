@@ -37,6 +37,7 @@ const LazyTaskDetailPanel = lazy(() =>
 
 export interface TaskRowProps {
   task: ScheduleTask;
+  childTasks?: readonly ScheduleTask[];
   now: Date;
   queuedIndex?: number;
   queuedCount?: number;
@@ -126,6 +127,7 @@ function DraggableTaskRow(props: TaskRowProps) {
 
 function TaskRowBody({
   task,
+  childTasks,
   now,
   queuedIndex = -1,
   queuedCount = 0,
@@ -157,6 +159,15 @@ function TaskRowBody({
   const rowElRef = useRef<HTMLLIElement | null>(null);
   const lastRenameSeqRef = useRef<number | undefined>(renameRequestSeq);
   const handledMouseDownToggleRef = useRef(false);
+  const clickExpandTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (clickExpandTimerRef.current !== null) {
+        window.clearTimeout(clickExpandTimerRef.current);
+      }
+    };
+  }, []);
 
   const { isPressing, shouldSuppressClick, touchHandlers } = useLongPressMultiSelect({
     enabled: Boolean(onToggleMultiSelect) && !multiSelectMode && !editingTitle,
@@ -165,7 +176,7 @@ function TaskRowBody({
     },
   });
 
-  const allTasks = useTaskStore((state) => state.tasks);
+  const fallbackAllTasks = useTaskStore((state) => (childTasks ? undefined : state.tasks));
   const completed = isTaskCompleted(task);
   const queued = isTaskQueued(task);
   const inProgress = task.status === 'in_progress';
@@ -173,7 +184,7 @@ function TaskRowBody({
   const hasDetails = Boolean(task.details?.trim());
   const hasPlan = Boolean(task.plan?.trim());
   const attachmentCount = task.attachments?.length ?? 0;
-  const subtaskProgress = getSubtaskProgress(task, allTasks);
+  const subtaskProgress = getSubtaskProgress(task, childTasks ?? fallbackAllTasks);
   const hasRichContent = hasDetails || hasPlan || attachmentCount > 0 || subtaskProgress.total > 0;
 
   const setCombinedRef = useCallback(
@@ -318,23 +329,9 @@ function TaskRowBody({
         )
       )}
 
-      {drag && !multiSelectMode && (
-        <button
-          type="button"
-          data-drag-handle="true"
-          {...drag.attributes}
-          {...drag.listeners}
-          aria-label={t.row.dragAria}
-          title={t.row.dragTitle}
-          className="hidden cursor-grab touch-none rounded p-0.5 text-ink-muted opacity-0 transition-opacity hover:text-ink-primary focus:opacity-100 group-hover:opacity-60 active:cursor-grabbing md:absolute md:left-1 md:top-[17px] md:inline-flex"
-        >
-          <GripVertical className="h-3 w-3" />
-        </button>
-      )}
-
       <div className="relative flex flex-col gap-2 md:min-h-[26px] md:flex-row md:items-center md:justify-between md:gap-3">
         <div className="relative flex min-w-0 flex-1 items-start gap-2.5 md:items-center md:gap-3">
-          {drag && (
+          {drag && !multiSelectMode && (
             <button
               type="button"
               data-drag-handle="true"
@@ -342,9 +339,9 @@ function TaskRowBody({
               {...drag.listeners}
               aria-label={t.row.dragAria}
               title={t.row.dragTitle}
-              className="mt-1 cursor-grab touch-none rounded p-0.5 text-ink-muted/60 active:cursor-grabbing md:hidden"
+              className="mt-1 inline-flex cursor-grab touch-none rounded p-0.5 text-ink-muted/60 transition-opacity hover:text-ink-primary focus:opacity-100 active:cursor-grabbing md:absolute md:-left-[22px] md:top-[4px] md:mt-0 md:text-ink-muted md:opacity-0 md:group-hover:opacity-60"
             >
-              <GripVertical className="h-3.5 w-3.5" />
+              <GripVertical className="h-3.5 w-3.5 md:h-3 md:w-3" />
             </button>
           )}
 
@@ -397,7 +394,7 @@ function TaskRowBody({
               <span
                 className={`flex h-[19px] w-[19px] items-center justify-center rounded-[var(--radius-checkbox)] border transition-all duration-150 peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-progress-fg active:scale-90 sm:h-[18px] sm:w-[18px] ${
                   completed
-                    ? 'animate-check-pop border-done-fg bg-done-fg text-white'
+                    ? 'animate-check-pop border-done-fg bg-done-fg text-on-semantic'
                     : inProgress
                       ? 'border-progress-fg/75 bg-progress-bg/50 hover:border-progress-fg'
                       : 'border-line-strong bg-surface hover:border-ink-secondary'
@@ -471,11 +468,29 @@ function TaskRowBody({
                       if (event.metaKey || event.ctrlKey || event.shiftKey) {
                         return;
                       }
-                      onToggleExpand();
+                      if (completed) {
+                        onToggleExpand();
+                        return;
+                      }
+                      if (event.detail >= 2) {
+                        if (clickExpandTimerRef.current !== null) {
+                          window.clearTimeout(clickExpandTimerRef.current);
+                          clickExpandTimerRef.current = null;
+                        }
+                        return;
+                      }
+                      clickExpandTimerRef.current = window.setTimeout(() => {
+                        clickExpandTimerRef.current = null;
+                        onToggleExpand();
+                      }, 170);
                     }}
                     onDoubleClick={(event) => {
                       if (multiSelectMode) return;
                       event.stopPropagation();
+                      if (clickExpandTimerRef.current !== null) {
+                        window.clearTimeout(clickExpandTimerRef.current);
+                        clickExpandTimerRef.current = null;
+                      }
                       if (!completed) {
                         setEditingTitle(true);
                       }
@@ -490,7 +505,14 @@ function TaskRowBody({
                   {!isExpanded && hasRichContent && (
                     <button
                       type="button"
-                      onClick={onToggleExpand}
+                      onClick={(event) => {
+                        if (multiSelectMode) {
+                          event.stopPropagation();
+                          onToggleMultiSelect?.(task.id, event.shiftKey);
+                          return;
+                        }
+                        onToggleExpand();
+                      }}
                       title={t.row.hasDetailsTitle}
                       className={`mt-0.5 inline-flex shrink-0 items-center gap-1.5 rounded-[var(--radius-control)] px-1.5 py-0.5 text-[var(--text-micro)] transition-colors md:mt-0 ${
                         subtaskProgress.total > 0 &&

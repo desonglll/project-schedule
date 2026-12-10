@@ -22,6 +22,8 @@ struct CapacitorApp: App {
 
 private struct NativeScheduleShellView: View {
     @ObservedObject var store: NativeChromeStore
+    @State private var showResetStarterConfirm = false
+    @State private var toastDismissTask: Task<Void, Never>? = nil
 
     private var showsTabBar: Bool {
         !store.selectionMode && !store.isKeyboardVisible && !store.hasActiveWebModal
@@ -38,6 +40,30 @@ private struct NativeScheduleShellView: View {
         )
     }
 
+    private var rootSharePayloadBinding: Binding<NativeShareExportPayload?> {
+        Binding(
+            get: { store.activeDetailTask == nil ? store.activeSharePayload : nil },
+            set: { next in
+                if next == nil {
+                    store.activeSharePayload = nil
+                }
+            }
+        )
+    }
+
+    private var syncAccessibilityLabel: String {
+        if store.isSyncing {
+            return "\(store.syncLabel) — \(store.l10n("同步中", "Syncing", "同期中"))"
+        }
+        if store.pendingCount > 0 {
+            return "\(store.syncLabel) — \(store.l10n("\(store.pendingCount) 项待同步", "\(store.pendingCount) pending", "\(store.pendingCount) 件未同期"))"
+        }
+        if store.liveConnected {
+            return "\(store.syncLabel) — \(store.l10n("已实时连接", "Live connected", "ライブ接続中"))"
+        }
+        return store.syncLabel
+    }
+
     var body: some View {
         NavigationStack {
             VStack(spacing: 0) {
@@ -49,6 +75,7 @@ private struct NativeScheduleShellView: View {
 
                     // Hidden background Capacitor bridge (surfaces only when a legacy web modal is active)
                     CapacitorView(store: store)
+                        .ignoresSafeArea(.keyboard, edges: .bottom)
                         .ignoresSafeArea(edges: .bottom)
                         .opacity(store.hasActiveWebModal ? 1 : 0.001)
                         .allowsHitTesting(store.hasActiveWebModal)
@@ -74,15 +101,7 @@ private struct NativeScheduleShellView: View {
                         store.isSyncSheetPresented = true
                     } label: {
                         ZStack(alignment: .topTrailing) {
-                            Image(systemName: "arrow.triangle.2.circlepath")
-                                .font(.system(size: 15, weight: .medium))
-                                .rotationEffect(.degrees(store.isSyncing ? 360 : 0))
-                                .animation(
-                                    store.isSyncing
-                                        ? .linear(duration: 0.9).repeatForever(autoreverses: false)
-                                        : .default,
-                                    value: store.isSyncing
-                                )
+                            syncIconView
 
                             if store.pendingCount > 0 {
                                 Circle()
@@ -97,7 +116,7 @@ private struct NativeScheduleShellView: View {
                             }
                         }
                     }
-                    .accessibilityLabel(store.syncLabel)
+                    .accessibilityLabel(syncAccessibilityLabel)
                 }
 
                 ToolbarItemGroup(placement: .topBarTrailing) {
@@ -173,13 +192,15 @@ private struct NativeScheduleShellView: View {
                         Divider()
 
                         Button {
+                            UIImpactFeedbackGenerator(style: .light).impactOccurred()
                             store.sendAction("copy-markdown")
                         } label: {
                             Label(store.copyMarkdownLabel, systemImage: "doc.on.clipboard")
                         }
 
                         Button {
-                            store.sendAction("export-markdown")
+                            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                            store.sendAction("native-export-markdown")
                         } label: {
                             Label(store.exportMarkdownLabel, systemImage: "square.and.arrow.up")
                         }
@@ -193,13 +214,14 @@ private struct NativeScheduleShellView: View {
                         Divider()
 
                         Button(role: .destructive) {
-                            store.sendAction("reset-starter")
+                            showResetStarterConfirm = true
                         } label: {
                             Label(store.resetStarterLabel, systemImage: "arrow.counterclockwise")
                         }
                     } label: {
                         Image(systemName: "ellipsis.circle")
                     }
+                    .accessibilityLabel(store.l10n("更多选项", "More Options", "その他のメニュー"))
                 }
 
                 ToolbarItem(placement: .topBarTrailing) {
@@ -213,6 +235,46 @@ private struct NativeScheduleShellView: View {
                     }
                 }
             }
+            .confirmationDialog(
+                store.l10n("重置为示例任务？", "Reset to starter tasks?", "サンプルタスクにリセットしますか？"),
+                isPresented: $showResetStarterConfirm,
+                titleVisibility: .visible
+            ) {
+                Button(store.resetStarterLabel, role: .destructive) {
+                    UINotificationFeedbackGenerator().notificationOccurred(.warning)
+                    store.sendAction("native-reset-starter")
+                }
+                Button(store.l10n("取消", "Cancel", "キャンセル"), role: .cancel) {}
+            } message: {
+                Text(
+                    store.l10n(
+                        "当前所有任务将被替换为初始示例任务，重置后可在底部提示中撤销。",
+                        "Current tasks will be replaced with starter tasks. You can undo from the toast banner.",
+                        "現在のタスクはサンプルに置き換わります。下部のバナーから元に戻せます。"
+                    )
+                )
+            }
+        }
+        .overlay(alignment: .bottom) {
+            if let toast = store.activeToast, !store.hasActiveWebModal {
+                NativeToastBanner(
+                    toast: toast,
+                    undoLabel: store.l10n("撤销", "Undo", "元に戻す"),
+                    dismissLabel: store.l10n("关闭提示", "Dismiss", "閉じる"),
+                    onUndo: {
+                        UINotificationFeedbackGenerator().notificationOccurred(.success)
+                        store.activeToast = nil
+                        store.sendAction("toast-undo")
+                    },
+                    onDismiss: {
+                        store.activeToast = nil
+                        store.sendAction("toast-dismiss")
+                    }
+                )
+                .padding(.horizontal, 16)
+                .padding(.bottom, store.selectionMode ? 78 : (showsTabBar ? 62 : 14))
+                .transition(.move(edge: .bottom).combined(with: .opacity))
+            }
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
             if store.selectionMode && !store.isKeyboardVisible && !store.hasActiveWebModal {
@@ -220,9 +282,21 @@ private struct NativeScheduleShellView: View {
                     .transition(.move(edge: .bottom).combined(with: .opacity))
             }
         }
-        .ignoresSafeArea(.keyboard, edges: .bottom)
         .animation(.spring(response: 0.3, dampingFraction: 0.85), value: store.selectionMode)
+        .animation(.spring(response: 0.28, dampingFraction: 0.86), value: store.activeToast?.id)
         .animation(.easeOut(duration: 0.2), value: store.isKeyboardVisible)
+        .onChange(of: store.activeToast?.id) { _ in
+            toastDismissTask?.cancel()
+            guard let toast = store.activeToast else { return }
+            let durationNs: UInt64 = toast.canUndo ? 8_000_000_000 : 2_800_000_000
+            let toastId = toast.id
+            toastDismissTask = Task { @MainActor in
+                try? await Task.sleep(nanoseconds: durationNs)
+                guard !Task.isCancelled, store.activeToast?.id == toastId else { return }
+                store.activeToast = nil
+                store.sendAction("toast-dismiss")
+            }
+        }
         .sheet(isPresented: $store.isComposerPresented) {
             NativeTaskComposerSheet(store: store)
         }
@@ -238,10 +312,23 @@ private struct NativeScheduleShellView: View {
         .sheet(isPresented: $store.isImportSheetPresented) {
             NativeImportMarkdownSheet(store: store)
         }
-        .sheet(item: $store.activeSharePayload) { sharePayload in
+        .sheet(item: rootSharePayloadBinding) { sharePayload in
             NativeShareExportSheet(store: store, payload: sharePayload)
         }
         .preferredColorScheme(store.colorScheme)
+    }
+
+    @ViewBuilder
+    private var syncIconView: some View {
+        if #available(iOS 18.0, *) {
+            Image(systemName: "arrow.triangle.2.circlepath")
+                .font(.system(size: 15, weight: .medium))
+                .symbolEffect(.rotate, isActive: store.isSyncing)
+        } else {
+            Image(systemName: "arrow.triangle.2.circlepath")
+                .font(.system(size: 15, weight: .medium))
+                .opacity(store.isSyncing ? 0.5 : 1.0)
+        }
     }
 
     @ViewBuilder
@@ -274,5 +361,63 @@ private struct NativeScheduleShellView: View {
             }
         }
         .toolbar(showsTabBar ? .automatic : .hidden, for: .tabBar)
+    }
+}
+
+private struct NativeToastBanner: View {
+    let toast: NativeToastItem
+    let undoLabel: String
+    let dismissLabel: String
+    let onUndo: () -> Void
+    let onDismiss: () -> Void
+
+    var body: some View {
+        HStack(spacing: 10) {
+            if toast.tone == "success" {
+                Image(systemName: "checkmark.circle.fill")
+                    .font(.subheadline)
+                    .foregroundStyle(.green)
+            } else if toast.tone == "warning" {
+                Image(systemName: "exclamationmark.triangle.fill")
+                    .font(.subheadline)
+                    .foregroundStyle(.orange)
+            }
+
+            Text(toast.message)
+                .font(.subheadline.weight(.medium))
+                .lineLimit(2)
+                .foregroundStyle(.primary)
+
+            Spacer(minLength: 4)
+
+            if toast.canUndo {
+                Button(action: onUndo) {
+                    Label(undoLabel, systemImage: "arrow.uturn.backward")
+                        .font(.caption.weight(.semibold))
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 6)
+                        .background(Capsule().fill(Color.accentColor.opacity(0.16)))
+                        .foregroundStyle(Color.accentColor)
+                }
+                .buttonStyle(.plain)
+            }
+
+            Button(action: onDismiss) {
+                Image(systemName: "xmark")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(.secondary)
+                    .frame(width: 28, height: 28)
+                    .contentShape(Circle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(dismissLabel)
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 10)
+        .background(.regularMaterial, in: Capsule())
+        .overlay(
+            Capsule().strokeBorder(Color.primary.opacity(0.08), lineWidth: 0.5)
+        )
+        .shadow(color: .black.opacity(0.16), radius: 14, y: 6)
     }
 }

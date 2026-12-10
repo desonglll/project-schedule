@@ -1,6 +1,6 @@
 import { useDraggable } from '@dnd-kit/core';
 import { Check, CheckSquare, ClipboardList, FileText, GripVertical, Paperclip } from 'lucide-react';
-import { memo, useRef } from 'react';
+import { memo, useEffect, useRef } from 'react';
 import { describeDeadline } from '@/domain/deadline';
 import {
   getSubtaskProgress,
@@ -19,7 +19,9 @@ import { TaskScopePrefixBadge } from './TaskScopePrefixBadge';
 
 export interface TaskBoardCardProps {
   task: ScheduleTask;
+  childTasks?: readonly ScheduleTask[];
   now: Date;
+  isSelected?: boolean;
   isExpanded: boolean;
   multiSelectMode: boolean;
   isMultiSelected: boolean;
@@ -57,7 +59,9 @@ interface BoardCardSurfaceProps extends TaskBoardCardProps {
 
 function BoardCardSurface({
   task,
+  childTasks,
   now,
+  isSelected = false,
   isExpanded,
   multiSelectMode,
   isMultiSelected,
@@ -71,9 +75,10 @@ function BoardCardSurface({
   dragListeners,
 }: BoardCardSurfaceProps) {
   const { locale, t } = useI18n();
-  const allTasks = useTaskStore((state) => state.tasks);
+  const fallbackAllTasks = useTaskStore((state) => (childTasks ? undefined : state.tasks));
   const deleteTask = useTaskStore((state) => state.deleteTask);
   const handledMouseDownToggleRef = useRef(false);
+  const cardElRef = useRef<HTMLElement | null>(null);
   const { isPressing, shouldSuppressClick, touchHandlers } = useLongPressMultiSelect({
     enabled: !isDragPreview && !multiSelectMode,
     onLongPress: () => {
@@ -83,10 +88,20 @@ function BoardCardSurface({
   const completed = isTaskCompleted(task);
   const queued = isTaskQueued(task);
   const deadlineMeta = describeDeadline(task.deadline, now, locale);
-  const subtaskProgress = getSubtaskProgress(task, allTasks);
+  const subtaskProgress = getSubtaskProgress(task, childTasks ?? fallbackAllTasks);
   const hasDetails = Boolean(task.details?.trim());
   const hasPlan = Boolean(task.plan?.trim());
   const attachmentCount = task.attachments?.length ?? 0;
+
+  useEffect(() => {
+    if (isSelected && !isDragPreview) {
+      cardElRef.current?.scrollIntoView({
+        block: 'nearest',
+        inline: 'nearest',
+        behavior: 'smooth',
+      });
+    }
+  }, [isSelected, isDragPreview]);
 
   const deadlineTone = completed
     ? 'text-ink-muted'
@@ -98,7 +113,9 @@ function BoardCardSurface({
 
   return (
     <article
+      ref={cardElRef}
       data-task-card-id={isDragPreview ? undefined : task.id}
+      data-selected={isSelected ? 'true' : undefined}
       {...touchHandlers}
       onContextMenu={(event) => {
         if (isDragPreview) return;
@@ -140,7 +157,7 @@ function BoardCardSurface({
           ? 'border-line-strong shadow-[var(--shadow-drag)]'
           : isMultiSelected
             ? 'border-accent bg-progress-bg/35 shadow-[var(--shadow-card)]'
-            : isExpanded
+            : isExpanded || isSelected
               ? 'border-ink-primary/45 shadow-[var(--shadow-card)] ring-2 ring-ink-primary/12'
               : 'border-line shadow-[var(--shadow-card)] hover:border-line-strong'
       }`}
@@ -203,7 +220,7 @@ function BoardCardSurface({
         </div>
 
         {!multiSelectMode && !isDragPreview && (
-          <div className="shrink-0 opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100">
+          <div className="touch-visible shrink-0 opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100">
             <TaskQuickOrganizeButton task={task} onUpdateTask={onUpdateTask} />
           </div>
         )}
@@ -275,7 +292,7 @@ function BoardCardSurface({
               onSetStatus(task.id, 'done');
             }}
             title={t.board.approveTitle}
-            className="inline-flex h-5 shrink-0 items-center gap-1 whitespace-nowrap rounded-[var(--radius-pill)] bg-done-bg px-2 text-[11px] font-medium text-done-fg transition-colors hover:bg-done-fg hover:text-white"
+            className="inline-flex h-5 shrink-0 items-center gap-1 whitespace-nowrap rounded-[var(--radius-pill)] bg-done-bg px-2 text-[11px] font-medium text-done-fg transition-colors hover:bg-done-fg hover:text-on-semantic"
           >
             <Check className="h-2.5 w-2.5 shrink-0" />
             <span>{t.board.approve}</span>

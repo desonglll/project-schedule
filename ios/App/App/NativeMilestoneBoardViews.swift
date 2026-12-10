@@ -14,8 +14,6 @@ struct NativeMilestoneGroupView: View {
     @ObservedObject var store: NativeChromeStore
     @State private var collapsedIds: Set<String> = []
 
-    private var isZh: Bool { store.locale.hasPrefix("zh") }
-
     private var buckets: [NativeMilestoneBucket] {
         var allItems = store.tasks
         if store.filter == "all" {
@@ -47,7 +45,7 @@ struct NativeMilestoneGroupView: View {
             result.append(
                 NativeMilestoneBucket(
                     id: "__none__",
-                    name: isZh ? "未分配里程碑" : "No Milestone",
+                    name: store.l10n("未分配里程碑", "No Milestone", "マイルストーンなし"),
                     isUnassigned: true,
                     tasks: unassigned
                 )
@@ -64,7 +62,7 @@ struct NativeMilestoneGroupView: View {
                         Image(systemName: "square.stack.3d.up")
                             .font(.system(size: 30))
                             .foregroundStyle(.secondary.opacity(0.6))
-                        Text(isZh ? "暂无里程碑任务，点 + 新建" : "No milestone tasks yet.")
+                        Text(store.l10n("暂无里程碑任务，点 + 新建", "No milestone tasks yet.", "マイルストーンのタスクがありません。"))
                             .font(.subheadline)
                             .foregroundStyle(.secondary)
                     }
@@ -112,15 +110,23 @@ struct NativeMilestoneGroupView: View {
 
                                 if !bucket.isUnassigned {
                                     Button {
-                                        let feedback = UIImpactFeedbackGenerator(style: .light)
-                                        feedback.impactOccurred()
+                                        UIImpactFeedbackGenerator(style: .light).impactOccurred()
                                         store.openComposer(workItem: bucket.name)
                                     } label: {
                                         Image(systemName: "plus.circle")
                                             .font(.subheadline)
                                             .foregroundStyle(Color.accentColor)
+                                            .frame(width: 32, height: 32)
+                                            .contentShape(Circle())
                                     }
                                     .buttonStyle(.borderless)
+                                    .accessibilityLabel(
+                                        store.l10n(
+                                            "在 \(bucket.name) 中新建任务",
+                                            "Add task in \(bucket.name)",
+                                            "\(bucket.name) にタスクを追加"
+                                        )
+                                    )
                                 }
                             }
                         }
@@ -132,6 +138,7 @@ struct NativeMilestoneGroupView: View {
         .scrollContentBackground(.hidden)
         .background(store.canvasColor)
         .refreshable {
+            UIImpactFeedbackGenerator(style: .light).impactOccurred()
             store.sendAction("pull-refresh")
             try? await Task.sleep(nanoseconds: 550_000_000)
         }
@@ -142,6 +149,7 @@ private struct NativeKanbanColumnSpec: Identifiable {
     let id: String
     let titleZh: String
     let titleEn: String
+    let titleJa: String
     let color: Color
     let symbol: String
 }
@@ -149,36 +157,58 @@ private struct NativeKanbanColumnSpec: Identifiable {
 struct NativeKanbanBoardView: View {
     @ObservedObject var store: NativeChromeStore
 
-    private var isZh: Bool { store.locale.hasPrefix("zh") }
-
     private let columns: [NativeKanbanColumnSpec] = [
-        NativeKanbanColumnSpec(id: "todo", titleZh: "待办", titleEn: "To Do", color: .secondary, symbol: "circle"),
-        NativeKanbanColumnSpec(id: "in_progress", titleZh: "进行中", titleEn: "In Progress", color: .blue, symbol: "play.circle.fill"),
-        NativeKanbanColumnSpec(id: "in_review", titleZh: "待验收", titleEn: "In Review", color: .purple, symbol: "eye.circle.fill"),
-        NativeKanbanColumnSpec(id: "blocked", titleZh: "阻塞", titleEn: "Blocked", color: .red, symbol: "exclamationmark.triangle.fill"),
-        NativeKanbanColumnSpec(id: "done", titleZh: "已完成", titleEn: "Done", color: .green, symbol: "checkmark.circle.fill"),
+        NativeKanbanColumnSpec(id: "todo", titleZh: "待办", titleEn: "To Do", titleJa: "未着手", color: .secondary, symbol: "circle"),
+        NativeKanbanColumnSpec(id: "in_progress", titleZh: "进行中", titleEn: "In Progress", titleJa: "進行中", color: .blue, symbol: "play.circle.fill"),
+        NativeKanbanColumnSpec(id: "in_review", titleZh: "待验收", titleEn: "In Review", titleJa: "レビュー待ち", color: .purple, symbol: "eye.circle.fill"),
+        NativeKanbanColumnSpec(id: "blocked", titleZh: "阻塞", titleEn: "Blocked", titleJa: "ブロック", color: .red, symbol: "exclamationmark.triangle.fill"),
+        NativeKanbanColumnSpec(id: "done", titleZh: "已完成", titleEn: "Done", titleJa: "完了", color: .green, symbol: "checkmark.circle.fill"),
     ]
 
-    private var allBoardTasks: [NativeTaskItem] {
+    private var groupedByStatus: [String: [NativeTaskItem]] {
         var combined = store.tasks
         let ids = Set(combined.map(\.id))
         combined.append(contentsOf: store.completedTasks.filter { !ids.contains($0.id) })
-        return combined
+        return Dictionary(grouping: combined, by: \.status)
     }
 
     var body: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            LazyHStack(alignment: .top, spacing: 14) {
-                ForEach(columns) { col in
-                    let items = allBoardTasks.filter { $0.status == col.id }
-                    kanbanColumn(col, items: items)
+        let byStatus = groupedByStatus
+        boardScrollView(byStatus: byStatus)
+            .background(store.canvasColor)
+    }
+
+    @ViewBuilder
+    private func boardScrollView(byStatus: [String: [NativeTaskItem]]) -> some View {
+        if #available(iOS 17.0, *) {
+            ScrollView(.horizontal, showsIndicators: false) {
+                LazyHStack(alignment: .top, spacing: 14) {
+                    ForEach(columns) { col in
+                        kanbanColumn(col, items: byStatus[col.id] ?? [])
+                    }
                 }
+                .scrollTargetLayout()
+                .padding(.horizontal, 16)
+                .padding(.top, 12)
+                .padding(.bottom, 12)
             }
-            .padding(.horizontal, 16)
-            .padding(.top, 12)
-            .padding(.bottom, 12)
+            .scrollTargetBehavior(.viewAligned)
+        } else {
+            ScrollView(.horizontal, showsIndicators: false) {
+                LazyHStack(alignment: .top, spacing: 14) {
+                    ForEach(columns) { col in
+                        kanbanColumn(col, items: byStatus[col.id] ?? [])
+                    }
+                }
+                .padding(.horizontal, 16)
+                .padding(.top, 12)
+                .padding(.bottom, 12)
+            }
         }
-        .background(store.canvasColor)
+    }
+
+    private func columnTitle(_ col: NativeKanbanColumnSpec) -> String {
+        store.l10n(col.titleZh, col.titleEn, col.titleJa)
     }
 
     private func kanbanColumn(_ col: NativeKanbanColumnSpec, items: [NativeTaskItem]) -> some View {
@@ -188,7 +218,7 @@ struct NativeKanbanBoardView: View {
                     .font(.subheadline)
                     .foregroundStyle(col.color)
 
-                Text(isZh ? col.titleZh : col.titleEn)
+                Text(columnTitle(col))
                     .font(.subheadline.weight(.semibold))
 
                 Text("\(items.count)")
@@ -200,26 +230,34 @@ struct NativeKanbanBoardView: View {
 
                 Spacer()
 
-                if col.id != "done" {
+                if col.id != "done" && !store.selectionMode {
                     Button {
-                        let feedback = UIImpactFeedbackGenerator(style: .light)
-                        feedback.impactOccurred()
+                        UIImpactFeedbackGenerator(style: .light).impactOccurred()
                         store.openComposer(status: col.id)
                     } label: {
                         Image(systemName: "plus")
                             .font(.subheadline.weight(.semibold))
                             .foregroundStyle(.secondary)
+                            .frame(width: 34, height: 34)
+                            .contentShape(Circle())
                     }
                     .buttonStyle(.plain)
+                    .accessibilityLabel(
+                        store.l10n(
+                            "在\(col.titleZh)列新建任务",
+                            "Add task to \(col.titleEn)",
+                            "\(col.titleJa) にタスクを追加"
+                        )
+                    )
                 }
             }
             .padding(.horizontal, 12)
-            .padding(.top, 12)
+            .padding(.top, 10)
 
             ScrollView(.vertical, showsIndicators: false) {
                 LazyVStack(spacing: 8) {
                     if items.isEmpty {
-                        Text(isZh ? "暂无任务" : "Empty")
+                        Text(store.l10n("暂无任务", "Empty", "タスクなし"))
                             .font(.caption)
                             .foregroundStyle(.secondary)
                             .frame(maxWidth: .infinity)
@@ -232,6 +270,11 @@ struct NativeKanbanBoardView: View {
                 }
                 .padding(.horizontal, 10)
                 .padding(.bottom, 12)
+            }
+            .refreshable {
+                UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                store.sendAction("pull-refresh")
+                try? await Task.sleep(nanoseconds: 550_000_000)
             }
         }
         .frame(width: 292)
@@ -247,9 +290,23 @@ struct NativeKanbanBoardView: View {
     }
 
     private func kanbanCard(_ task: NativeTaskItem) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            if !task.project.isEmpty || !task.workItem.isEmpty {
+        let isSelected = store.selectedTaskIds.contains(task.id)
+        return VStack(alignment: .leading, spacing: 6) {
+            if store.selectionMode || task.queueOrder != nil || !task.project.isEmpty || !task.workItem.isEmpty {
                 HStack(spacing: 5) {
+                    if store.selectionMode {
+                        Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
+                            .font(.system(size: 17, weight: .semibold))
+                            .foregroundStyle(isSelected ? Color.accentColor : Color.secondary.opacity(0.6))
+                    }
+                    if let q = task.queueOrder {
+                        Label("#\(q + 1)", systemImage: "flame.fill")
+                            .font(.caption2.monospacedDigit().weight(.semibold))
+                            .padding(.horizontal, 6)
+                            .padding(.vertical, 2)
+                            .background(Capsule().fill(Color.orange.opacity(0.16)))
+                            .foregroundStyle(.orange)
+                    }
                     if !task.project.isEmpty {
                         Text(task.project)
                             .font(.caption2.weight(.medium))
@@ -281,17 +338,28 @@ struct NativeKanbanBoardView: View {
                 if !task.deadlineLabel.isEmpty {
                     Label(task.deadlineLabel, systemImage: "calendar")
                         .font(.caption2)
-                        .foregroundStyle(task.deadlineTone == "overdue" && !task.completed ? .red : .secondary)
+                        .foregroundStyle(cardDeadlineColor(task))
+                        .lineLimit(1)
                 }
                 if task.subtaskTotal > 0 {
                     Label("\(task.subtaskDone)/\(task.subtaskTotal)", systemImage: "checklist")
                         .font(.caption2.monospacedDigit())
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(task.subtaskDone == task.subtaskTotal ? .green : .secondary)
                 }
                 if task.hasPlan {
                     Image(systemName: "list.bullet.clipboard")
                         .font(.caption2)
                         .foregroundStyle(.blue)
+                }
+                if task.hasDetails {
+                    Image(systemName: "doc.text")
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                }
+                if task.attachmentCount > 0 {
+                    Label("\(task.attachmentCount)", systemImage: "paperclip")
+                        .font(.caption2.monospacedDigit())
+                        .foregroundStyle(.secondary)
                 }
                 Spacer()
             }
@@ -300,13 +368,23 @@ struct NativeKanbanBoardView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(
             RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .fill(store.isDark ? Color(uiColor: .secondarySystemGroupedBackground) : Color.white)
+                .fill(
+                    store.selectionMode && isSelected
+                        ? Color.accentColor.opacity(store.isDark ? 0.22 : 0.1)
+                        : (store.isDark ? Color(uiColor: .secondarySystemGroupedBackground) : Color.white)
+                )
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .strokeBorder(
+                    store.selectionMode && isSelected ? Color.accentColor : Color.clear,
+                    lineWidth: 1.5
+                )
         )
         .shadow(color: Color.black.opacity(store.isDark ? 0.2 : 0.05), radius: 3, y: 1)
         .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
         .onTapGesture {
-            let feedback = UISelectionFeedbackGenerator()
-            feedback.selectionChanged()
+            UISelectionFeedbackGenerator().selectionChanged()
             if store.selectionMode {
                 store.sendAction("task-toggle-select", payload: task.id)
             } else {
@@ -320,20 +398,32 @@ struct NativeKanbanBoardView: View {
                         store.sendAction("task-set-status", payload: ["id": task.id, "status": target.id])
                     } label: {
                         if task.status == target.id {
-                            Label(isZh ? target.titleZh : target.titleEn, systemImage: "checkmark")
+                            Label(columnTitle(target), systemImage: "checkmark")
                         } else {
-                            Label(isZh ? target.titleZh : target.titleEn, systemImage: target.symbol)
+                            Label(columnTitle(target), systemImage: target.symbol)
                         }
                     }
                 }
             } label: {
-                Label(isZh ? "移动到列" : "Move to Column", systemImage: "arrow.left.arrow.right")
+                Label(store.l10n("移动到列", "Move to Column", "列を移動"), systemImage: "arrow.left.arrow.right")
+            }
+
+            Button {
+                store.sendAction("task-copy", payload: ["id": task.id, "format": "rich-plain"])
+            } label: {
+                Label(store.l10n("复制内容", "Copy", "コピー"), systemImage: "doc.on.doc")
             }
 
             Button {
                 store.sendAction("detail-share-task", payload: task.id)
             } label: {
-                Label(isZh ? "分享 / 导出" : "Share", systemImage: "square.and.arrow.up")
+                Label(store.l10n("分享 / 导出", "Share", "共有・エクスポート"), systemImage: "square.and.arrow.up")
+            }
+
+            Button {
+                store.sendAction("task-start-multiselect", payload: task.id)
+            } label: {
+                Label(store.l10n("多选此任务", "Select", "選択モード"), systemImage: "checklist")
             }
 
             Divider()
@@ -341,8 +431,18 @@ struct NativeKanbanBoardView: View {
             Button(role: .destructive) {
                 store.sendAction("detail-delete-task", payload: task.id)
             } label: {
-                Label(isZh ? "删除任务" : "Delete", systemImage: "trash")
+                Label(store.l10n("删除任务", "Delete", "削除"), systemImage: "trash")
             }
+        }
+    }
+
+    private func cardDeadlineColor(_ task: NativeTaskItem) -> Color {
+        if task.completed { return .secondary }
+        switch task.deadlineTone {
+        case "overdue": return .red
+        case "today": return .orange
+        case "soon": return .orange.opacity(0.8)
+        default: return .secondary
         }
     }
 }

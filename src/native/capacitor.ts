@@ -62,6 +62,7 @@ export type NativeChromeAction =
       type: 'bulk-copy';
       payload?: 'plain-l1' | 'plain-l12' | 'md-l1' | 'md-l12' | 'rich-plain' | 'markdown';
     }
+  | { type: 'bulk-duplicate' }
   | { type: 'bulk-share' }
   | { type: 'bulk-delete' }
   | { type: 'bulk-exit' }
@@ -85,6 +86,10 @@ export type NativeChromeAction =
   | { type: 'detail-share-task'; payload?: string }
   | { type: 'detail-delete-task'; payload?: string }
   | { type: 'detail-pick-photo'; payload?: string }
+  | {
+      type: 'detail-attach-photo-data';
+      payload?: { taskId?: string; name?: string; mimeType?: string; base64?: string };
+    }
   | { type: 'detail-delete-attachment'; payload?: { taskId?: string; attachmentId?: string } }
   | { type: 'detail-closed' }
   | { type: 'pull-refresh' }
@@ -94,6 +99,7 @@ export type NativeChromeAction =
   | { type: 'task-start-multiselect'; payload?: string }
   | { type: 'task-jump-queue'; payload?: string }
   | { type: 'task-release-queue'; payload?: string }
+  | { type: 'task-move-queue'; payload?: { id?: string; delta?: -1 | 1 } }
   | {
       type: 'task-set-status';
       payload?: {
@@ -108,7 +114,11 @@ export type NativeChromeAction =
         format?: 'plain-l1' | 'plain-l12' | 'md-l1' | 'md-l12' | 'rich-plain' | 'markdown';
       };
     }
-  | { type: 'clear-completed' }
+  | { type: 'clear-completed'; payload?: { taskIds?: string[] } }
+  | { type: 'native-reset-starter' }
+  | { type: 'native-export-markdown' }
+  | { type: 'toast-undo' }
+  | { type: 'toast-dismiss' }
   | {
       type: 'native-auth-success';
       payload?: { baseUrl?: string; token?: string; username?: string };
@@ -116,6 +126,13 @@ export type NativeChromeAction =
   | { type: 'native-auth-logout' }
   | { type: 'native-import-markdown'; payload?: { content?: string; mode?: 'append' | 'replace' } }
   | { type: 'native-share-closed' };
+
+export interface NativeToastSnapshot {
+  id: number;
+  message: string;
+  tone: 'default' | 'success' | 'warning';
+  canUndo: boolean;
+}
 
 export interface NativeShareExportSnapshot {
   id: string;
@@ -193,6 +210,7 @@ export interface NativeChromeState {
   lastSavedText: string;
   activeSharePayload: NativeShareExportSnapshot | null;
   activeTaskDetail: NativeTaskDetailSnapshot | null;
+  toast: NativeToastSnapshot | null;
   isSyncing: boolean;
   pendingCount: number;
   liveConnected: boolean;

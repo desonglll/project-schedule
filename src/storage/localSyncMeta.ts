@@ -91,6 +91,33 @@ export function saveLastSyncedTasks(tasks: readonly ScheduleTask[] | null): void
   }
 }
 
+function stripInlineAttachmentBlobs(tasks: readonly ScheduleTask[]): ScheduleTask[] {
+  return tasks.map((task) => {
+    if (!task.attachments || task.attachments.length === 0) {
+      return task;
+    }
+    let hasInlineBlob = false;
+    for (const att of task.attachments) {
+      if (att.dataUrl || att.url.startsWith('data:')) {
+        hasInlineBlob = true;
+        break;
+      }
+    }
+    if (!hasInlineBlob) {
+      return task;
+    }
+    return {
+      ...task,
+      attachments: task.attachments.map((att) => {
+        if (!att.dataUrl) return att;
+        const copy = { ...att };
+        delete copy.dataUrl;
+        return copy;
+      }),
+    };
+  });
+}
+
 export function loadLocalRevisions(): TaskRevision[] {
   if (typeof window === 'undefined') {
     return [];
@@ -101,9 +128,29 @@ export function loadLocalRevisions(): TaskRevision[] {
       return [];
     }
     const parsed = JSON.parse(raw) as unknown;
-    return Array.isArray(parsed) ? (parsed as TaskRevision[]) : [];
+    if (!Array.isArray(parsed)) {
+      return [];
+    }
+    return parsed.filter(
+      (item): item is TaskRevision =>
+        Boolean(item) &&
+        typeof item === 'object' &&
+        typeof (item as TaskRevision).seq === 'number' &&
+        typeof (item as TaskRevision).createdAt === 'string',
+    );
   } catch {
     return [];
+  }
+}
+
+export function clearLocalRevisions(): void {
+  if (typeof window === 'undefined') {
+    return;
+  }
+  try {
+    window.localStorage.removeItem(LOCAL_REVISIONS_KEY);
+  } catch {
+    // Ignore storage errors
   }
 }
 
@@ -130,18 +177,20 @@ export function appendLocalRevision(
     },
     changes: diff.entries,
     taskCount: after.length,
-    tasks: [...after],
+    tasks: stripInlineAttachmentBlobs(after),
   };
   const updated = [next, ...existing].slice(0, MAX_LOCAL_REVISIONS);
   if (typeof window !== 'undefined') {
     try {
       window.localStorage.setItem(LOCAL_REVISIONS_KEY, JSON.stringify(updated));
     } catch {
-      // If quota exceeded, keep fewer snapshots
+      // If quota exceeded, keep fewer snapshots and return the persisted slice
+      const trimmed = updated.slice(0, 10);
       try {
-        window.localStorage.setItem(LOCAL_REVISIONS_KEY, JSON.stringify(updated.slice(0, 10)));
+        window.localStorage.setItem(LOCAL_REVISIONS_KEY, JSON.stringify(trimmed));
+        return trimmed;
       } catch {
-        // Ignore storage quota errors
+        return updated.slice(0, 1);
       }
     }
   }

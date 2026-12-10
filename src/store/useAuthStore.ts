@@ -24,6 +24,8 @@ interface AuthStoreState {
   logout: () => Promise<void>;
 }
 
+let authRequestSeq = 0;
+
 export const useAuthStore = create<AuthStoreState>((set, get) => ({
   backendUrl: getConfiguredBackendUrl(),
   reachable: false,
@@ -37,9 +39,14 @@ export const useAuthStore = create<AuthStoreState>((set, get) => ({
   closeModal: () => set({ modalOpen: false }),
 
   refreshStatus: async (overrideUrl) => {
+    const seq = ++authRequestSeq;
     const target = overrideUrl !== undefined ? overrideUrl : get().backendUrl;
     const status = await fetchAuthStatus(target);
+    if (seq !== authRequestSeq) {
+      return;
+    }
     set({
+      ...(overrideUrl !== undefined ? { backendUrl: target } : {}),
       reachable: status.reachable,
       authRequired: status.authRequired,
       authenticated: status.authenticated,
@@ -49,8 +56,18 @@ export const useAuthStore = create<AuthStoreState>((set, get) => ({
   },
 
   applyBackendUrl: async (rawUrl) => {
+    const seq = ++authRequestSeq;
     const normalized = setConfiguredBackendUrl(rawUrl);
+    set({
+      backendUrl: normalized,
+      reachable: false,
+      authenticated: false,
+      user: null,
+    });
     const status = await fetchAuthStatus(normalized);
+    if (seq !== authRequestSeq) {
+      return { reachable: status.reachable, authRequired: status.authRequired };
+    }
     set({
       backendUrl: normalized,
       reachable: status.reachable,
@@ -63,8 +80,12 @@ export const useAuthStore = create<AuthStoreState>((set, get) => ({
   },
 
   authenticate: async (mode, username, password) => {
+    const seq = ++authRequestSeq;
     const baseUrl = get().backendUrl;
     const session = await authenticateWithApi(mode, { username, password, baseUrl });
+    if (seq !== authRequestSeq) {
+      return;
+    }
     set({
       reachable: true,
       authRequired: true,
@@ -75,8 +96,12 @@ export const useAuthStore = create<AuthStoreState>((set, get) => ({
   },
 
   logout: async () => {
+    const seq = ++authRequestSeq;
     const baseUrl = get().backendUrl;
     await logoutFromApi(baseUrl);
+    if (seq !== authRequestSeq) {
+      return;
+    }
     set({
       authenticated: false,
       user: null,

@@ -10,20 +10,55 @@ export interface ProjectColorSpec {
 const DEFAULT_PROJECT_COLOR: ProjectColorSpec = {
   id: 'indigo',
   dot: '#6366f1',
-  bg: 'rgba(99, 102, 241, 0.11)',
-  fg: '#4f46e5',
+  bg: 'var(--color-proj-indigo-bg, rgba(99, 102, 241, 0.11))',
+  fg: 'var(--color-proj-indigo-fg, #4f46e5)',
 };
 
-/** Restrained, Linear-inspired dot & tint palette for project groups. */
+/** Restrained, Linear-inspired dot & tint palette for project groups (light & dark aware). */
 export const PROJECT_COLORS: readonly ProjectColorSpec[] = [
   DEFAULT_PROJECT_COLOR,
-  { id: 'emerald', dot: '#10b981', bg: 'rgba(16, 185, 129, 0.12)', fg: '#059669' },
-  { id: 'amber', dot: '#f59e0b', bg: 'rgba(245, 158, 11, 0.13)', fg: '#b45309' },
-  { id: 'rose', dot: '#f43f5e', bg: 'rgba(244, 63, 94, 0.11)', fg: '#e11d48' },
-  { id: 'sky', dot: '#0ea5e9', bg: 'rgba(14, 165, 233, 0.12)', fg: '#0284c7' },
-  { id: 'violet', dot: '#8b5cf6', bg: 'rgba(139, 92, 246, 0.12)', fg: '#7c3aed' },
-  { id: 'teal', dot: '#14b8a6', bg: 'rgba(20, 184, 166, 0.12)', fg: '#0d9488' },
-  { id: 'orange', dot: '#f97316', bg: 'rgba(249, 115, 22, 0.12)', fg: '#c2410c' },
+  {
+    id: 'emerald',
+    dot: '#10b981',
+    bg: 'var(--color-proj-emerald-bg, rgba(16, 185, 129, 0.12))',
+    fg: 'var(--color-proj-emerald-fg, #059669)',
+  },
+  {
+    id: 'amber',
+    dot: '#f59e0b',
+    bg: 'var(--color-proj-amber-bg, rgba(245, 158, 11, 0.13))',
+    fg: 'var(--color-proj-amber-fg, #b45309)',
+  },
+  {
+    id: 'rose',
+    dot: '#f43f5e',
+    bg: 'var(--color-proj-rose-bg, rgba(244, 63, 94, 0.11))',
+    fg: 'var(--color-proj-rose-fg, #e11d48)',
+  },
+  {
+    id: 'sky',
+    dot: '#0ea5e9',
+    bg: 'var(--color-proj-sky-bg, rgba(14, 165, 233, 0.12))',
+    fg: 'var(--color-proj-sky-fg, #0284c7)',
+  },
+  {
+    id: 'violet',
+    dot: '#8b5cf6',
+    bg: 'var(--color-proj-violet-bg, rgba(139, 92, 246, 0.12))',
+    fg: 'var(--color-proj-violet-fg, #7c3aed)',
+  },
+  {
+    id: 'teal',
+    dot: '#14b8a6',
+    bg: 'var(--color-proj-teal-bg, rgba(20, 184, 166, 0.12))',
+    fg: 'var(--color-proj-teal-fg, #0d9488)',
+  },
+  {
+    id: 'orange',
+    dot: '#f97316',
+    bg: 'var(--color-proj-orange-bg, rgba(249, 115, 22, 0.12))',
+    fg: 'var(--color-proj-orange-fg, #c2410c)',
+  },
 ];
 
 export const UNASSIGNED_PROJECT_FILTER = '__none__';
@@ -87,14 +122,15 @@ export function summarizeProjects(tasks: readonly ScheduleTask[]): ProjectSummar
     if (!name) {
       continue;
     }
-    const entry = map.get(name) ?? { name, total: 0, active: 0, done: 0 };
+    const key = name.toLowerCase();
+    const entry = map.get(key) ?? { name, total: 0, active: 0, done: 0 };
     entry.total += 1;
     if (task.status === 'done') {
       entry.done += 1;
     } else {
       entry.active += 1;
     }
-    map.set(name, entry);
+    map.set(key, entry);
   }
   return [...map.values()].sort((a, b) => {
     if (b.active !== a.active) {

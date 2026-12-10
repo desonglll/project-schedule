@@ -48,6 +48,7 @@ export function useLongPressMultiSelect({
   const [isPressing, setIsPressing] = useState(false);
   const timerRef = useRef<number | null>(null);
   const startPointRef = useRef<{ x: number; y: number } | null>(null);
+  const triggeredRef = useRef<boolean>(false);
   const suppressClickUntilRef = useRef<number>(0);
   const callbackRef = useRef(onLongPress);
   callbackRef.current = onLongPress;
@@ -71,7 +72,10 @@ export function useLongPressMultiSelect({
 
   const onTouchStart = useCallback(
     (event: ReactTouchEvent<HTMLElement>) => {
-      if (!enabled || event.touches.length !== 1) return;
+      if (!enabled || event.touches.length !== 1) {
+        cancel();
+        return;
+      }
       const target = event.target as HTMLElement | null;
       if (target?.closest(IGNORED_SELECTOR)) return;
 
@@ -79,12 +83,14 @@ export function useLongPressMultiSelect({
       if (!touch) return;
 
       cancel();
+      triggeredRef.current = false;
       startPointRef.current = { x: touch.clientX, y: touch.clientY };
       setIsPressing(true);
 
       timerRef.current = window.setTimeout(() => {
         timerRef.current = null;
         startPointRef.current = null;
+        triggeredRef.current = true;
         setIsPressing(false);
         suppressClickUntilRef.current = Date.now() + CLICK_SUPPRESS_WINDOW_MS;
         triggerHaptic('medium');
@@ -112,10 +118,18 @@ export function useLongPressMultiSelect({
   );
 
   const onTouchEnd = useCallback(() => {
+    if (triggeredRef.current) {
+      suppressClickUntilRef.current = Date.now() + CLICK_SUPPRESS_WINDOW_MS;
+      triggeredRef.current = false;
+    }
     cancel();
   }, [cancel]);
 
   const onTouchCancel = useCallback(() => {
+    if (triggeredRef.current) {
+      suppressClickUntilRef.current = Date.now() + CLICK_SUPPRESS_WINDOW_MS;
+      triggeredRef.current = false;
+    }
     cancel();
   }, [cancel]);
 

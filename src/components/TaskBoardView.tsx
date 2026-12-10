@@ -1,8 +1,10 @@
 import {
+  closestCorners,
   DndContext,
   type DragEndEvent,
   DragOverlay,
   type DragStartEvent,
+  KeyboardSensor,
   PointerSensor,
   TouchSensor,
   useDroppable,
@@ -20,7 +22,9 @@ import {
 import { sortTasksForSchedule } from '@/domain/scheduleSort';
 import {
   type ActiveTaskStatus,
+  buildChildrenByParentMap,
   type CreateTaskInput,
+  matchesTaskSearch,
   type ScheduleTask,
   TASK_STATUSES,
   type TaskStatus,
@@ -35,9 +39,11 @@ import { StatusIcon } from './TaskStatusBadge';
 
 interface TaskBoardViewProps {
   tasks: ScheduleTask[];
+  childrenByParentId?: ReadonlyMap<string, ScheduleTask[]>;
   now: Date;
   searchQuery: string;
   selectedProject: string | null;
+  selectedTaskId?: string | null;
   expandedTaskId: string | null;
   multiSelectMode: boolean;
   multiSelectedIds: ReadonlySet<string>;
@@ -53,7 +59,9 @@ const COLUMN_PREFIX = 'board-col:';
 interface BoardColumnProps {
   status: TaskStatus;
   tasks: ScheduleTask[];
+  childrenByParentId: ReadonlyMap<string, ScheduleTask[]>;
   now: Date;
+  selectedTaskId?: string | null;
   expandedTaskId: string | null;
   multiSelectMode: boolean;
   multiSelectedIds: ReadonlySet<string>;
@@ -72,7 +80,9 @@ interface BoardColumnProps {
 function BoardColumn({
   status,
   tasks,
+  childrenByParentId,
   now,
+  selectedTaskId,
   expandedTaskId,
   multiSelectMode,
   multiSelectedIds,
@@ -138,7 +148,9 @@ function BoardColumn({
           <TaskBoardCard
             key={task.id}
             task={task}
+            childTasks={childrenByParentId.get(task.id)}
             now={now}
+            isSelected={selectedTaskId === task.id}
             isExpanded={expandedTaskId === task.id}
             multiSelectMode={multiSelectMode}
             isMultiSelected={multiSelectedIds.has(task.id)}
@@ -199,9 +211,11 @@ function BoardColumn({
 
 export function TaskBoardView({
   tasks,
+  childrenByParentId: propChildrenByParentId,
   now,
   searchQuery,
   selectedProject,
+  selectedTaskId,
   expandedTaskId,
   multiSelectMode,
   multiSelectedIds,
@@ -212,7 +226,13 @@ export function TaskBoardView({
   onAddTask,
 }: TaskBoardViewProps) {
   const { t } = useI18n();
-  const allTasks = useTaskStore((state) => state.tasks);
+  const fallbackAllTasks = useTaskStore((state) =>
+    propChildrenByParentId ? undefined : state.tasks,
+  );
+  const childrenByParentId = useMemo(
+    () => propChildrenByParentId ?? buildChildrenByParentMap(fallbackAllTasks ?? []),
+    [propChildrenByParentId, fallbackAllTasks],
+  );
   const [draggingId, setDraggingId] = useState<string | null>(null);
   const [addingStatus, setAddingStatus] = useState<ActiveTaskStatus | null>(null);
   const [addDraft, setAddDraft] = useState('');
@@ -230,6 +250,7 @@ export function TaskBoardView({
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 4 } }),
     useSensor(TouchSensor, { activationConstraint: { delay: 180, tolerance: 6 } }),
+    useSensor(KeyboardSensor),
   );
 
   const normalizedQuery = searchQuery.trim().toLowerCase();
@@ -244,22 +265,10 @@ export function TaskBoardView({
 
   const searchFilteredTasks = useMemo(() => {
     if (!normalizedQuery) return tasks;
-    const childMap = new Map<string, ScheduleTask[]>();
-    for (const item of allTasks) {
-      if (!item.parentId) continue;
-      const list = childMap.get(item.parentId) ?? [];
-      list.push(item);
-      childMap.set(item.parentId, list);
-    }
-    return tasks.filter((task) => {
-      if (task.title.toLowerCase().includes(normalizedQuery)) return true;
-      return (childMap.get(task.id) ?? []).some(
-        (child) =>
-          child.title.toLowerCase().includes(normalizedQuery) ||
-          (child.details ?? '').toLowerCase().includes(normalizedQuery),
-      );
-    });
-  }, [allTasks, normalizedQuery, tasks]);
+    return tasks.filter((task) =>
+      matchesTaskSearch(task, childrenByParentId.get(task.id), normalizedQuery),
+    );
+  }, [childrenByParentId, normalizedQuery, tasks]);
 
   const groupedByStatus = useMemo(() => {
     const map: Record<TaskStatus, ScheduleTask[]> = {
@@ -330,29 +339,36 @@ export function TaskBoardView({
 
   return (
     <div className="space-y-4">
-      <BoardProgressPanel
-        tasks={searchFilteredTasks}
-        selectedProject={selectedProject}
-        activeGroupKey={activeGroupKey}
-        onSelectGroupKey={setActiveGroupKey}
-      />
+      <div data-no-marquee="true">
+        <BoardProgressPanel
+          tasks={searchFilteredTasks}
+          selectedProject={selectedProject}
+          activeGroupKey={activeGroupKey}
+          onSelectGroupKey={setActiveGroupKey}
+        />
+      </div>
 
       <DndContext
         sensors={sensors}
+        collisionDetection={closestCorners}
         onDragStart={handleDragStart}
         onDragEnd={handleDragEnd}
         onDragCancel={() => setDraggingId(null)}
       >
         <section
           aria-label={t.board.ariaLabel}
-          className="-mx-4 flex snap-x snap-mandatory items-stretch gap-3 overflow-x-auto px-4 pb-3 sm:mx-0 sm:px-0 lg:grid lg:grid-cols-5 lg:overflow-x-visible"
+          className={`-mx-4 flex items-stretch gap-3 overflow-x-auto px-4 pb-3 sm:mx-0 sm:px-0 lg:grid lg:grid-cols-5 lg:overflow-x-visible ${
+            draggingId ? '' : 'snap-x snap-mandatory'
+          }`}
         >
           {TASK_STATUSES.map((status) => (
             <BoardColumn
               key={status}
               status={status}
               tasks={groupedByStatus[status]}
+              childrenByParentId={childrenByParentId}
               now={now}
+              selectedTaskId={selectedTaskId}
               expandedTaskId={expandedTaskId}
               multiSelectMode={multiSelectMode}
               multiSelectedIds={multiSelectedIds}
@@ -381,9 +397,10 @@ export function TaskBoardView({
 
         <DragOverlay>
           {draggingTask ? (
-            <div className="w-[244px]">
+            <div className="w-[min(80vw,280px)] lg:w-[244px]">
               <TaskBoardCard
                 task={draggingTask}
+                childTasks={childrenByParentId.get(draggingTask.id)}
                 now={now}
                 isExpanded={false}
                 multiSelectMode={false}

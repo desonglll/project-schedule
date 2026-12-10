@@ -255,7 +255,7 @@ export function ScheduleHeader({
   };
 
   return (
-    <header className="flex flex-col gap-2">
+    <header data-no-marquee="true" className="flex flex-col gap-2">
       {!iosNative && (
         <div className="flex items-center justify-between gap-2 sm:gap-3">
           <h1 className="min-w-0 truncate text-[1.1875rem] font-semibold tracking-[-0.025em] text-ink-primary sm:text-[var(--text-heading)]">
@@ -327,7 +327,10 @@ export function ScheduleHeader({
               </button>
 
               {menuOpen && (
-                <div className="surface-floating animate-popover-enter absolute right-0 top-10 z-40 max-h-[75dvh] w-[268px] max-w-[calc(100vw-24px)] overflow-y-auto rounded-[var(--radius-card)] border border-line p-2 shadow-[var(--shadow-floating)]">
+                <div
+                  role="menu"
+                  className="surface-floating animate-popover-enter absolute right-0 top-10 z-40 max-h-[75dvh] w-[268px] max-w-[calc(100vw-24px)] overflow-y-auto rounded-[var(--radius-card)] border border-line p-2 shadow-[var(--shadow-floating)]"
+                >
                   {/* Theme switcher */}
                   <div className="px-1.5 pb-2 pt-0.5">
                     <div className="mb-1.5 text-[var(--text-micro)] font-medium text-ink-muted">

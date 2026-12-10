@@ -26,6 +26,7 @@ import {
 } from '@/domain/scheduleSort';
 import {
   isTaskQueued,
+  matchesTaskSearch,
   type ScheduleTask,
   type TaskFilter,
   type TaskStatus,
@@ -44,9 +45,11 @@ import { TaskRow } from './TaskRow';
 
 interface TaskListProps {
   tasks: ScheduleTask[];
+  childrenByParentId?: ReadonlyMap<string, ScheduleTask[]>;
   now: Date;
   filter: TaskFilter;
   searchQuery: string;
+  isInitialLoading?: boolean;
   highlightedTaskId: string | null;
   highlightSeq: number;
   selectedTaskId: string | null;
@@ -57,6 +60,8 @@ interface TaskListProps {
   multiSelectedIds?: ReadonlySet<string>;
   onToggleMultiSelect?: (taskId: string, shiftKey: boolean) => void;
   onToggleCompletedExpanded: () => void;
+  onCollapseExpanded?: () => void;
+  onResetFilters?: () => void;
   onSelectTask: (taskId: string | null) => void;
   onToggleExpand: (taskId: string) => void;
   onToggleComplete: (taskId: string) => void;
@@ -67,7 +72,7 @@ interface TaskListProps {
   onReleaseFromQueue: (taskId: string) => void;
   onMoveInQueue: (taskId: string, delta: -1 | 1) => void;
   onReorderByDrop: (activeId: string, overId: string) => void;
-  onClearCompleted: () => void;
+  onClearCompleted: (taskIds?: readonly string[]) => void;
 }
 
 const MEASURING_CONFIG = {
@@ -83,9 +88,11 @@ const DROP_ANIMATION = {
 
 export function TaskList({
   tasks,
+  childrenByParentId,
   now,
   filter,
   searchQuery,
+  isInitialLoading = false,
   highlightedTaskId,
   highlightSeq,
   selectedTaskId,
@@ -96,6 +103,8 @@ export function TaskList({
   multiSelectedIds,
   onToggleMultiSelect,
   onToggleCompletedExpanded,
+  onCollapseExpanded,
+  onResetFilters,
   onSelectTask,
   onToggleExpand,
   onToggleComplete,
@@ -122,7 +131,10 @@ export function TaskList({
   const normalizedQuery = searchQuery.trim().toLowerCase();
   const visibleTasks = useMemo(() => {
     return tasks.filter((task) => {
-      if (normalizedQuery && !task.title.toLowerCase().includes(normalizedQuery)) {
+      if (
+        normalizedQuery &&
+        !matchesTaskSearch(task, childrenByParentId?.get(task.id), normalizedQuery)
+      ) {
         return false;
       }
       if (filter === 'active') {
@@ -145,7 +157,7 @@ export function TaskList({
       }
       return true;
     });
-  }, [tasks, filter, normalizedQuery]);
+  }, [tasks, childrenByParentId, filter, normalizedQuery]);
 
   const { queued, scheduled, completed } = useMemo(
     () => partitionScheduleTasks(visibleTasks),
@@ -162,10 +174,16 @@ export function TaskList({
   const dragEnabled =
     !multiSelectMode && !normalizedQuery && (filter === 'all' || filter === 'active');
 
-  const handleDragStart = useCallback((event: DragStartEvent) => {
-    setDraggingId(String(event.active.id));
-    setDragIntent(null);
-  }, []);
+  const handleDragStart = useCallback(
+    (event: DragStartEvent) => {
+      if (expandedTaskId) {
+        onCollapseExpanded?.();
+      }
+      setDraggingId(String(event.active.id));
+      setDragIntent(null);
+    },
+    [expandedTaskId, onCollapseExpanded],
+  );
 
   const handleDragOver = useCallback(
     (event: DragOverEvent) => {
@@ -199,21 +217,50 @@ export function TaskList({
     setDragIntent(null);
   }, []);
 
+  if (isInitialLoading && tasks.length === 0) {
+    return (
+      <div
+        aria-busy="true"
+        className="space-y-2.5 rounded-[var(--radius-card)] border border-line bg-surface/65 p-4"
+      >
+        {[0, 1, 2].map((i) => (
+          <div key={i} className="flex items-center gap-3 py-1.5">
+            <div className="h-4 w-4 animate-pulse rounded bg-surface-subtle" />
+            <div className="h-4 flex-1 animate-pulse rounded bg-surface-subtle" />
+            <div className="h-4 w-16 animate-pulse rounded bg-surface-subtle" />
+          </div>
+        ))}
+      </div>
+    );
+  }
+
   if (visibleTasks.length === 0) {
+    const hasFilterOrSearch = Boolean(normalizedQuery) || filter !== 'all';
     return (
       <div className="flex flex-col items-center justify-center rounded-[var(--radius-card)] border border-line bg-surface/65 px-6 py-16 text-center">
         <span className="mb-3 inline-flex h-10 w-10 items-center justify-center rounded-full bg-surface-subtle text-ink-muted">
           <Inbox className="h-5 w-5" />
         </span>
         <p className="text-[var(--text-body)] font-medium text-ink-primary">
-          {normalizedQuery ? t.list.emptySearchTitle : t.list.emptyTitle}
+          {hasFilterOrSearch ? t.list.emptySearchTitle : t.list.emptyTitle}
         </p>
         <p className="mt-1 text-[var(--text-caption)] text-ink-muted">
-          {normalizedQuery ? t.list.emptySearchHint : t.list.emptyHint}
+          {hasFilterOrSearch ? t.list.emptySearchHint : t.list.emptyHint}
         </p>
+        {hasFilterOrSearch && onResetFilters && (
+          <button
+            type="button"
+            onClick={onResetFilters}
+            className="mt-4 inline-flex h-8 items-center rounded-[var(--radius-pill)] border border-line bg-surface px-3.5 text-[var(--text-caption)] font-medium text-ink-secondary transition-colors hover:border-line-strong hover:text-ink-primary"
+          >
+            {t.filters.labels.all}
+          </button>
+        )}
       </div>
     );
   }
+
+  const effectiveCompletedExpanded = filter === 'done' || completedExpanded;
 
   const isDraggingQueued = draggingTask !== null && isTaskQueued(draggingTask);
   const isDraggingScheduled = draggingTask !== null && !isDraggingQueued;
@@ -256,6 +303,7 @@ export function TaskList({
                         <TaskRow
                           key={task.id}
                           task={task}
+                          childTasks={childrenByParentId?.get(task.id)}
                           now={now}
                           queuedIndex={index}
                           queuedCount={queued.length}
@@ -307,6 +355,7 @@ export function TaskList({
                       <TaskRow
                         key={task.id}
                         task={task}
+                        childTasks={childrenByParentId?.get(task.id)}
                         now={now}
                         dragMode={dragEnabled ? 'draggable' : 'none'}
                         multiSelectMode={multiSelectMode}
@@ -351,12 +400,13 @@ export function TaskList({
             <button
               type="button"
               onClick={onToggleCompletedExpanded}
-              aria-expanded={completedExpanded}
-              className="inline-flex items-center gap-1.5 rounded-[var(--radius-control)] py-0.5 pr-1.5 text-left text-[var(--text-micro)] font-semibold uppercase tracking-[0.05em] text-ink-muted transition-colors hover:text-ink-primary"
+              aria-expanded={effectiveCompletedExpanded}
+              disabled={filter === 'done'}
+              className="inline-flex items-center gap-1.5 rounded-[var(--radius-control)] py-0.5 pr-1.5 text-left text-[var(--text-micro)] font-semibold uppercase tracking-[0.05em] text-ink-muted transition-colors hover:text-ink-primary disabled:cursor-default"
             >
               <ChevronRight
                 className={`h-3.5 w-3.5 text-ink-muted transition-transform duration-200 ease-[var(--ease-spring)] ${
-                  completedExpanded ? 'rotate-90' : ''
+                  effectiveCompletedExpanded ? 'rotate-90' : ''
                 }`}
               />
               <CheckCircle2 className="h-3.5 w-3.5 text-done-fg/80" />
@@ -374,8 +424,12 @@ export function TaskList({
           </div>
 
           <div
+            aria-hidden={!effectiveCompletedExpanded}
+            inert={!effectiveCompletedExpanded ? true : undefined}
             className={`grid transition-[grid-template-rows,opacity] duration-200 ease-[var(--ease-spring)] ${
-              completedExpanded ? 'grid-rows-[1fr] opacity-100' : 'grid-rows-[0fr] opacity-0'
+              effectiveCompletedExpanded
+                ? 'grid-rows-[1fr] opacity-100'
+                : 'invisible grid-rows-[0fr] opacity-0'
             }`}
           >
             <div className="overflow-hidden">
@@ -385,6 +439,7 @@ export function TaskList({
                     <TaskRow
                       key={task.id}
                       task={task}
+                      childTasks={childrenByParentId?.get(task.id)}
                       now={now}
                       dragMode="none"
                       multiSelectMode={multiSelectMode}
@@ -422,7 +477,7 @@ export function TaskList({
           description={t.confirm.clearCompletedDescription(completed.length)}
           confirmLabel={t.confirm.clearCompletedConfirm(completed.length)}
           tone="danger"
-          onConfirm={onClearCompleted}
+          onConfirm={() => onClearCompleted(completed.map((t) => t.id))}
           onClose={() => setClearConfirmOpen(false)}
         />
       )}

@@ -395,6 +395,7 @@ export function BulkActionBar({
         >
           <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
           <span>{t.bulk.statusButton}</span>
+          <ChevronUp className="h-3 w-3 shrink-0 opacity-65" />
         </button>
 
         <button

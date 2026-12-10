@@ -274,8 +274,10 @@ export function threeWayMergeTasks(input: {
   const localIsStarter = isUntouchedStarterTasks(local);
   const remoteIsStarter = isUntouchedStarterTasks(remote);
 
-  // Brand-new empty cloud account or untouched starter file on server: push user's real local tasks
-  if ((remoteIsStarter || (remote.length === 0 && !base)) && !localIsStarter && local.length > 0) {
+  // Brand-new empty cloud account or untouched starter file on first-ever sync (no baseline yet):
+  // push user's real local tasks so first-time connection doesn't wipe local work.
+  // Once a sync baseline (`base`) exists, never resurrect tasks over an intentional remote reset/clear.
+  if (!base && (remoteIsStarter || remote.length === 0) && !localIsStarter && local.length > 0) {
     return {
       action: 'push_local',
       tasks: local,

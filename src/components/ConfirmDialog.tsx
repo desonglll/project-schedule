@@ -200,7 +200,7 @@ export function ConfirmDialog({
             disabled={!phraseMatched}
             className={`inline-flex h-8 items-center rounded-[var(--radius-control)] px-3.5 text-[var(--text-caption)] font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-40 ${
               tone === 'danger'
-                ? 'bg-overdue-fg text-white hover:opacity-90'
+                ? 'bg-overdue-fg text-on-semantic hover:opacity-90'
                 : 'bg-accent text-accent-fg hover:bg-accent-hover'
             }`}
           >

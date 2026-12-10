@@ -9,6 +9,7 @@ import {
 } from '@/api/scheduleApi';
 import { cloneTasksWithChildren } from '@/domain/copyFormat';
 import { parseScheduleFromMarkdown } from '@/domain/markdownSchedule';
+import { UNASSIGNED_PROJECT_FILTER } from '@/domain/project';
 import {
   addTaskWithQueueHandling,
   jumpTaskInQueue,
@@ -41,6 +42,7 @@ import {
 } from '@/storage/localFileHandle';
 import {
   appendLocalRevision,
+  clearLocalRevisions,
   loadAutoSyncPreference,
   loadLastSyncedTasks,
   loadLocalRevisions,
@@ -101,6 +103,7 @@ interface TaskStoreState {
   toast: ToastNotice | null;
   undoSnapshot: ScheduleTask[] | null;
   hydrateFromApi: (options?: { force?: boolean; manual?: boolean }) => Promise<void>;
+  resetRemoteSession: (options?: { clearLocalData?: boolean }) => void;
   setLiveConnected: (connected: boolean) => void;
   reloadFromLocalStorage: () => void;
   syncNow: () => Promise<void>;
@@ -132,7 +135,7 @@ interface TaskStoreState {
   releaseFromQueue: (taskId: string) => void;
   moveInQueue: (taskId: string, delta: -1 | 1) => void;
   reorderByDrop: (activeId: string, overId: string) => void;
-  clearCompleted: () => void;
+  clearCompleted: (taskIds?: readonly string[]) => void;
   setFilter: (filter: TaskFilter) => void;
   setSearchQuery: (query: string) => void;
   importTasksJson: (rawJson: string) => number;
@@ -151,26 +154,89 @@ const initialPersisted = loadScheduleState();
 const initialUiView = loadInitialUiViewState(initialPersisted.filter);
 let nextToastId = 1;
 let latestMutationSeq = 0;
-let inFlightOutboundSyncs = 0;
+let outboundSyncInFlight = false;
+let pendingOutboundTasks: ScheduleTask[] | null = null;
+let pendingOutboundSeq = 0;
 let deferredHydratePending = false;
 let activeFileHandle: LocalFileHandle | null = null;
+
+async function pumpOutboundSync(): Promise<void> {
+  if (outboundSyncInFlight) {
+    return;
+  }
+  outboundSyncInFlight = true;
+  try {
+    while (pendingOutboundTasks !== null) {
+      const tasksToPush = pendingOutboundTasks;
+      const pushSeq = pendingOutboundSeq;
+      pendingOutboundTasks = null;
+
+      const result = await syncRemoteTasks(tasksToPush);
+      if (result.ok) {
+        const current = useTaskStore.getState();
+        const stillLatest = pushSeq === latestMutationSeq && pendingOutboundTasks === null;
+        const nextServerSeq = result.latestSeq !== null ? result.latestSeq : current.lastServerSeq;
+        const nextSyncMode: StorageSyncMode = activeFileHandle ? 'file' : 'api';
+        if (stillLatest) {
+          const syncedAt = new Date().toISOString();
+          saveScheduleState({
+            tasks: tasksToPush,
+            filter: current.filter,
+            dirtySinceApiSync: false,
+          });
+          saveLastSyncedTasks(tasksToPush);
+          useTaskStore.setState({
+            syncMode: nextSyncMode,
+            dirtySinceApiSync: false,
+            lastSyncedAt: syncedAt,
+            lastSyncedTasks: tasksToPush,
+            lastServerSeq: nextServerSeq,
+          });
+        } else {
+          useTaskStore.setState({
+            syncMode: nextSyncMode,
+            lastServerSeq: nextServerSeq,
+          });
+        }
+      } else {
+        useTaskStore.setState({ dirtySinceApiSync: true });
+      }
+    }
+  } finally {
+    outboundSyncInFlight = false;
+    if (pendingOutboundTasks !== null) {
+      void pumpOutboundSync();
+    } else if (deferredHydratePending) {
+      deferredHydratePending = false;
+      void useTaskStore.getState().hydrateFromApi();
+    }
+  }
+}
 
 function persistAndStamp(
   tasks: ScheduleTask[],
   filter: TaskFilter,
   syncTasksToApi: boolean = true,
+  options: { skipLocalRevision?: boolean } = {},
 ): string | null {
   const prevState = useTaskStore.getState();
   const dirty = syncTasksToApi ? true : prevState.dirtySinceApiSync;
   const saved = saveScheduleState({ tasks, filter, dirtySinceApiSync: dirty });
   if (syncTasksToApi && typeof window !== 'undefined') {
-    const localRevs = appendLocalRevision(prevState.tasks, tasks, { source: 'web' });
-    if (prevState.historySource === 'local') {
-      useTaskStore.setState({ revisions: localRevs });
+    if (!options.skipLocalRevision) {
+      const localRevs = appendLocalRevision(prevState.tasks, tasks, { source: 'web' });
+      if (prevState.historySource === 'local') {
+        useTaskStore.setState({ revisions: localRevs });
+      }
     }
     if (activeFileHandle) {
-      void writeTasksToFileHandle(activeFileHandle, tasks);
+      void writeTasksToFileHandle(activeFileHandle, tasks).then((ok) => {
+        if (!ok) {
+          useTaskStore.getState().showNotice(tStorage().updateFailed, 'warning');
+        }
+      });
     }
+    latestMutationSeq += 1;
     if (!prevState.autoSync) {
       useTaskStore.setState({ dirtySinceApiSync: true });
       return saved ? new Date().toISOString() : null;
@@ -178,49 +244,19 @@ function persistAndStamp(
     if (!prevState.dirtySinceApiSync) {
       useTaskStore.setState({ dirtySinceApiSync: true });
     }
-    const seq = ++latestMutationSeq;
-    inFlightOutboundSyncs += 1;
-    void syncRemoteTasks(tasks)
-      .then((result) => {
-        if (result.ok) {
-          const current = useTaskStore.getState();
-          const stillLatest = seq === latestMutationSeq;
-          const nextServerSeq =
-            result.latestSeq !== null ? result.latestSeq : current.lastServerSeq;
-          if (stillLatest) {
-            const syncedAt = new Date().toISOString();
-            saveScheduleState({
-              tasks: current.tasks,
-              filter: current.filter,
-              dirtySinceApiSync: false,
-            });
-            saveLastSyncedTasks(current.tasks);
-            useTaskStore.setState({
-              syncMode: 'api',
-              dirtySinceApiSync: false,
-              lastSyncedAt: syncedAt,
-              lastSyncedTasks: current.tasks,
-              lastServerSeq: nextServerSeq,
-            });
-          } else {
-            useTaskStore.setState({
-              syncMode: 'api',
-              lastServerSeq: nextServerSeq,
-            });
-          }
-        } else {
-          useTaskStore.setState({ dirtySinceApiSync: true });
-        }
-      })
-      .finally(() => {
-        inFlightOutboundSyncs = Math.max(0, inFlightOutboundSyncs - 1);
-        if (inFlightOutboundSyncs === 0 && deferredHydratePending) {
-          deferredHydratePending = false;
-          void useTaskStore.getState().hydrateFromApi();
-        }
-      });
+    pendingOutboundTasks = tasks;
+    pendingOutboundSeq = latestMutationSeq;
+    void pumpOutboundSync();
   }
   return saved ? new Date().toISOString() : null;
+}
+
+function tasksListChanged(prev: readonly ScheduleTask[], next: readonly ScheduleTask[]): boolean {
+  if (prev.length !== next.length) return true;
+  for (let i = 0; i < prev.length; i += 1) {
+    if (prev[i] !== next[i]) return true;
+  }
+  return false;
 }
 
 function makeToast(
@@ -258,6 +294,43 @@ export const useTaskStore = create<TaskStoreState>((set, get) => ({
   toast: null,
   undoSnapshot: null,
 
+  resetRemoteSession: (options = {}) => {
+    const { clearLocalData = false } = options;
+    latestMutationSeq += 1;
+    pendingOutboundTasks = null;
+    deferredHydratePending = false;
+    saveLastSyncedTasks(null);
+    if (clearLocalData) {
+      clearLocalRevisions();
+      useMilestoneSkillStore.getState().reset();
+      saveScheduleState({ tasks: [], filter: 'all', dirtySinceApiSync: false });
+      set({
+        tasks: [],
+        filter: 'all',
+        searchQuery: '',
+        syncMode: activeFileHandle ? 'file' : 'local',
+        liveConnected: false,
+        lastServerSeq: null,
+        hasHydratedOnce: false,
+        lastSyncedAt: null,
+        lastSyncedTasks: null,
+        dirtySinceApiSync: false,
+        revisions: [],
+        historySource: 'local',
+        undoSnapshot: null,
+      });
+      return;
+    }
+    set({
+      liveConnected: false,
+      lastServerSeq: null,
+      lastSyncedAt: null,
+      lastSyncedTasks: null,
+      historySource: 'local',
+      undoSnapshot: null,
+    });
+  },
+
   setLiveConnected: (liveConnected) => {
     if (get().liveConnected !== liveConnected) {
       set({ liveConnected });
@@ -265,7 +338,7 @@ export const useTaskStore = create<TaskStoreState>((set, get) => ({
   },
 
   reloadFromLocalStorage: () => {
-    if (inFlightOutboundSyncs > 0 || get().isSyncing) {
+    if (outboundSyncInFlight || pendingOutboundTasks !== null || get().isSyncing) {
       return;
     }
     const loaded = loadScheduleState();
@@ -274,6 +347,7 @@ export const useTaskStore = create<TaskStoreState>((set, get) => ({
       lastSyncedTasks: loadLastSyncedTasks(),
       dirtySinceApiSync: loaded.dirtySinceApiSync ?? false,
       lastSavedAt: new Date().toISOString(),
+      undoSnapshot: null,
     });
   },
 
@@ -304,7 +378,7 @@ export const useTaskStore = create<TaskStoreState>((set, get) => ({
       set({ hasHydratedOnce: true });
       return;
     }
-    if (inFlightOutboundSyncs > 0 && !manual) {
+    if ((outboundSyncInFlight || pendingOutboundTasks !== null) && !manual) {
       deferredHydratePending = true;
       return;
     }
@@ -312,6 +386,7 @@ export const useTaskStore = create<TaskStoreState>((set, get) => ({
       deferredHydratePending = true;
       return;
     }
+    const seqBeforeFetch = latestMutationSeq;
     set({ isSyncing: true });
     try {
       const [snapshot, storageInfo] = await Promise.all([
@@ -324,6 +399,16 @@ export const useTaskStore = create<TaskStoreState>((set, get) => ({
           set({ toast: makeToast(tSync().syncFailedToast, { tone: 'warning' }) });
         }
         set({ hasHydratedOnce: true });
+        return;
+      }
+
+      // If the user made a local mutation while the fetch was in flight, abort applying stale remote state
+      if (
+        latestMutationSeq !== seqBeforeFetch ||
+        outboundSyncInFlight ||
+        pendingOutboundTasks !== null
+      ) {
+        deferredHydratePending = true;
         return;
       }
 
@@ -342,6 +427,10 @@ export const useTaskStore = create<TaskStoreState>((set, get) => ({
 
       if (merged.needsPush) {
         const pushRes = await syncRemoteTasks(finalTasks);
+        if (latestMutationSeq !== seqBeforeFetch) {
+          deferredHydratePending = true;
+          return;
+        }
         nextDirty = !pushRes.ok;
         if (pushRes.ok) {
           if (pushRes.latestSeq !== null) {
@@ -374,7 +463,7 @@ export const useTaskStore = create<TaskStoreState>((set, get) => ({
 
       set((state) => ({
         tasks: finalTasks,
-        syncMode: 'api',
+        syncMode: activeFileHandle ? 'file' : 'api',
         hasHydratedOnce: true,
         lastServerSeq: nextServerSeq !== null ? nextServerSeq : state.lastServerSeq,
         storagePath: storageInfo?.dataFile ?? snapshot.dataFile ?? state.storagePath,
@@ -383,13 +472,14 @@ export const useTaskStore = create<TaskStoreState>((set, get) => ({
         lastSavedAt: syncedAt,
         lastSyncedAt: nextDirty ? state.lastSyncedAt : syncedAt,
         lastSyncedTasks: nextDirty ? state.lastSyncedTasks : finalTasks,
+        undoSnapshot: merged.changedLocally ? null : state.undoSnapshot,
         toast: notice ?? state.toast,
       }));
 
       void get().loadHistory();
     } finally {
       set({ isSyncing: false });
-      if (deferredHydratePending && inFlightOutboundSyncs === 0) {
+      if (deferredHydratePending && !outboundSyncInFlight && pendingOutboundTasks === null) {
         deferredHydratePending = false;
         void get().hydrateFromApi();
       }
@@ -404,16 +494,18 @@ export const useTaskStore = create<TaskStoreState>((set, get) => ({
         const nowIso = new Date().toISOString();
         saveScheduleState({ tasks: res.tasks, filter, dirtySinceApiSync: false });
         saveLastSyncedTasks(res.tasks);
-        set({
+        set((state) => ({
           tasks: res.tasks,
-          syncMode: 'api',
+          syncMode: activeFileHandle ? 'file' : 'api',
           dirtySinceApiSync: false,
           lastSavedAt: nowIso,
           lastSyncedAt: nowIso,
           lastSyncedTasks: res.tasks,
+          lastServerSeq:
+            typeof res.revision?.seq === 'number' ? res.revision.seq : state.lastServerSeq,
           undoSnapshot: prevTasks,
           toast: makeToast(tSync().restoredToast(seq), { tone: 'success', canUndo: true }),
-        });
+        }));
         await get().loadHistory();
         return true;
       } catch (error) {
@@ -435,7 +527,7 @@ export const useTaskStore = create<TaskStoreState>((set, get) => ({
       source: 'rollback',
       message: `Restore to revision #${seq}`,
     });
-    const lastSavedAt = persistAndStamp(restoredTasks, filter);
+    const lastSavedAt = persistAndStamp(restoredTasks, filter, true, { skipLocalRevision: true });
     set({
       tasks: restoredTasks,
       revisions: localRevs,
@@ -450,14 +542,20 @@ export const useTaskStore = create<TaskStoreState>((set, get) => ({
     try {
       const res = await updateRemoteStorageLocation(nextPath, migrate);
       const filter = get().filter;
+      const nowIso = new Date().toISOString();
       saveScheduleState({ tasks: res.tasks, filter, dirtySinceApiSync: false });
+      saveLastSyncedTasks(res.tasks);
       set({
         tasks: res.tasks,
-        syncMode: 'api',
+        syncMode: activeFileHandle ? 'file' : 'api',
         storagePath: res.dataFile,
         storageSource: res.source,
         dirtySinceApiSync: false,
-        lastSavedAt: new Date().toISOString(),
+        lastServerSeq: null,
+        lastSyncedAt: nowIso,
+        lastSyncedTasks: res.tasks,
+        lastSavedAt: nowIso,
+        undoSnapshot: null,
         toast: makeToast(tStorage().pathUpdated(res.dataFile), { tone: 'success' }),
       });
       return true;
@@ -507,13 +605,16 @@ export const useTaskStore = create<TaskStoreState>((set, get) => ({
       }
       activeFileHandle = picked.handle;
       const filter = get().filter;
+      latestMutationSeq += 1;
       saveScheduleState({ tasks: picked.tasks, filter, dirtySinceApiSync: true });
       set({
         tasks: picked.tasks,
         syncMode: 'file',
+        dirtySinceApiSync: true,
         storagePath: picked.name,
         storageSource: 'config',
         lastSavedAt: new Date().toISOString(),
+        undoSnapshot: null,
         toast: makeToast(tStorage().fileLinked(picked.name), { tone: 'success' }),
       });
       return true;
@@ -557,6 +658,10 @@ export const useTaskStore = create<TaskStoreState>((set, get) => ({
           workItem: input.workItem ?? effectiveParent.workItem,
           deadline: input.deadline ?? effectiveParent.deadline,
         };
+      } else {
+        // Drop dangling parentId if the parent was deleted (e.g. by a remote sync)
+        const { parentId: _dropped, ...rest } = input;
+        resolvedInput = rest;
       }
     }
     const newTask = createScheduleTask(resolvedInput);
@@ -580,10 +685,13 @@ export const useTaskStore = create<TaskStoreState>((set, get) => ({
     }
     const nowIso = new Date().toISOString();
     const updatedTarget = applyTaskPatch(prevTask, patch, nowIso);
+    if (updatedTarget === prevTask) {
+      return;
+    }
     const scopeChanged =
       !updatedTarget.parentId &&
       (updatedTarget.project !== prevTask.project || updatedTarget.workItem !== prevTask.workItem);
-    const nextTasks = prevTasks.map((task) => {
+    const mapped = prevTasks.map((task) => {
       if (task.id === taskId) return updatedTarget;
       if (scopeChanged && task.parentId === taskId) {
         return applyTaskPatch(
@@ -597,12 +705,17 @@ export const useTaskStore = create<TaskStoreState>((set, get) => ({
       }
       return task;
     });
+    const nextTasks =
+      patch.parentId !== undefined
+        ? normalizeQueueOrders(migrateLegacySubtasks(mapped).tasks)
+        : mapped;
     const deadlineChanged =
       !prevTask.parentId && patch.deadline !== undefined && patch.deadline !== prevTask.deadline;
     const lastSavedAt = persistAndStamp(nextTasks, get().filter);
     set((state) => ({
       tasks: nextTasks,
       lastSavedAt,
+      undoSnapshot: null,
       highlightedTaskId: deadlineChanged ? taskId : state.highlightedTaskId,
       highlightSeq: deadlineChanged ? state.highlightSeq + 1 : state.highlightSeq,
       toast: deadlineChanged ? makeToast(tToast().deadlineUpdated) : state.toast,
@@ -615,12 +728,16 @@ export const useTaskStore = create<TaskStoreState>((set, get) => ({
     const prevTasks = get().tasks;
     const nowIso = new Date().toISOString();
     const propagateScope = patch.project !== undefined || patch.workItem !== undefined;
+    const childScopePatch: UpdateTaskPatch = {
+      ...(patch.project !== undefined ? { project: patch.project } : {}),
+      ...(patch.workItem !== undefined ? { workItem: patch.workItem } : {}),
+    };
     let updatedCount = 0;
     const nextTasks = prevTasks.map((task) => {
       const isDirect = idSet.has(task.id);
       const isChildOfMoved = Boolean(propagateScope && task.parentId && idSet.has(task.parentId));
       if (!isDirect && !isChildOfMoved) return task;
-      const next = applyTaskPatch(task, patch, nowIso);
+      const next = applyTaskPatch(task, isDirect ? patch : childScopePatch, nowIso);
       if (isDirect && next !== task) {
         updatedCount += 1;
       }
@@ -723,32 +840,45 @@ export const useTaskStore = create<TaskStoreState>((set, get) => ({
   },
 
   toggleComplete: (taskId) => {
+    const prevTasks = get().tasks;
     const nowIso = new Date().toISOString();
-    const updated = get().tasks.map((task) =>
+    const updated = prevTasks.map((task) =>
       task.id === taskId ? toggleTaskCompletion(task, nowIso) : task,
     );
+    if (!tasksListChanged(prevTasks, updated)) {
+      return;
+    }
     const nextTasks = normalizeQueueOrders(updated);
     const lastSavedAt = persistAndStamp(nextTasks, get().filter);
     set((state) => ({
       tasks: nextTasks,
       lastSavedAt,
+      undoSnapshot: null,
       highlightedTaskId: taskId,
       highlightSeq: state.highlightSeq + 1,
     }));
   },
 
   setTaskStatus: (taskId, status) => {
+    const prevTasks = get().tasks;
     const nowIso = new Date().toISOString();
-    const updated = get().tasks.map((task) =>
+    const updated = prevTasks.map((task) =>
       task.id === taskId ? transitionTaskStatus(task, status, nowIso) : task,
     );
+    if (!tasksListChanged(prevTasks, updated)) {
+      return;
+    }
     const nextTasks = normalizeQueueOrders(updated);
     const lastSavedAt = persistAndStamp(nextTasks, get().filter);
-    set({ tasks: nextTasks, lastSavedAt });
+    set({ tasks: nextTasks, lastSavedAt, undoSnapshot: null });
   },
 
   jumpToFront: (taskId) => {
-    const nextTasks = jumpTaskInQueue(get().tasks, taskId, 0);
+    const prevTasks = get().tasks;
+    const nextTasks = jumpTaskInQueue(prevTasks, taskId, 0);
+    if (!tasksListChanged(prevTasks, nextTasks)) {
+      return;
+    }
     const lastSavedAt = persistAndStamp(nextTasks, get().filter);
     set((state) => ({
       tasks: nextTasks,
@@ -761,7 +891,11 @@ export const useTaskStore = create<TaskStoreState>((set, get) => ({
   },
 
   releaseFromQueue: (taskId) => {
-    const nextTasks = releaseTaskFromQueue(get().tasks, taskId);
+    const prevTasks = get().tasks;
+    const nextTasks = releaseTaskFromQueue(prevTasks, taskId);
+    if (!tasksListChanged(prevTasks, nextTasks)) {
+      return;
+    }
     const lastSavedAt = persistAndStamp(nextTasks, get().filter);
     set((state) => ({
       tasks: nextTasks,
@@ -774,11 +908,16 @@ export const useTaskStore = create<TaskStoreState>((set, get) => ({
   },
 
   moveInQueue: (taskId, delta) => {
-    const nextTasks = moveQueuedTaskByOffset(get().tasks, taskId, delta);
+    const prevTasks = get().tasks;
+    const nextTasks = moveQueuedTaskByOffset(prevTasks, taskId, delta);
+    if (!tasksListChanged(prevTasks, nextTasks)) {
+      return;
+    }
     const lastSavedAt = persistAndStamp(nextTasks, get().filter);
     set((state) => ({
       tasks: nextTasks,
       lastSavedAt,
+      undoSnapshot: null,
       highlightedTaskId: taskId,
       highlightSeq: state.highlightSeq + 1,
     }));
@@ -788,6 +927,9 @@ export const useTaskStore = create<TaskStoreState>((set, get) => ({
     const prevTasks = get().tasks;
     const prevTarget = prevTasks.find((t) => t.id === activeId);
     const nextTasks = reorderActiveTaskByDrop(prevTasks, activeId, overId);
+    if (!tasksListChanged(prevTasks, nextTasks)) {
+      return;
+    }
     const nextTarget = nextTasks.find((t) => t.id === activeId);
     const lastSavedAt = persistAndStamp(nextTasks, get().filter);
 
@@ -810,10 +952,16 @@ export const useTaskStore = create<TaskStoreState>((set, get) => ({
     }));
   },
 
-  clearCompleted: () => {
+  clearCompleted: (taskIds) => {
     const prevTasks = get().tasks;
+    const scopeSet = taskIds ? new Set(taskIds) : null;
     const completedTopIds = new Set(
-      prevTasks.filter((task) => !task.parentId && isTaskCompleted(task)).map((t) => t.id),
+      prevTasks
+        .filter(
+          (task) =>
+            !task.parentId && isTaskCompleted(task) && (scopeSet === null || scopeSet.has(task.id)),
+        )
+        .map((t) => t.id),
     );
     if (completedTopIds.size === 0) {
       return;
@@ -863,7 +1011,10 @@ export const useTaskStore = create<TaskStoreState>((set, get) => ({
     if (parsed.length === 0) {
       return 0;
     }
-    const nextTasks = mode === 'replace' ? parsed : normalizeQueueOrders([...prevTasks, ...parsed]);
+    const nextTasks =
+      mode === 'replace'
+        ? normalizeQueueOrders(parsed)
+        : normalizeQueueOrders([...prevTasks, ...parsed]);
     const lastSavedAt = persistAndStamp(nextTasks, get().filter);
     const importedTopLevelCount = parsed.filter((t) => !t.parentId).length;
     set({
@@ -892,9 +1043,13 @@ export const useTaskStore = create<TaskStoreState>((set, get) => ({
       }
       return task;
     });
-    if (!changed) return;
-    const lastSavedAt = persistAndStamp(nextTasks, get().filter);
-    set({ tasks: nextTasks, lastSavedAt, undoSnapshot: prevTasks });
+    if (changed) {
+      const lastSavedAt = persistAndStamp(nextTasks, get().filter);
+      set({ tasks: nextTasks, lastSavedAt, undoSnapshot: null });
+    }
+    void useMilestoneSkillStore
+      .getState()
+      .renameProjectScope(oldName, nextName, get().syncMode === 'api');
   },
 
   clearProjectFromTasks: (name) => {
@@ -912,31 +1067,37 @@ export const useTaskStore = create<TaskStoreState>((set, get) => ({
       }
       return task;
     });
-    if (!changed) return;
-    const lastSavedAt = persistAndStamp(nextTasks, get().filter);
-    set({ tasks: nextTasks, lastSavedAt, undoSnapshot: prevTasks });
+    if (changed) {
+      const lastSavedAt = persistAndStamp(nextTasks, get().filter);
+      set({ tasks: nextTasks, lastSavedAt, undoSnapshot: null });
+    }
+    void useMilestoneSkillStore.getState().clearProjectScope(name, get().syncMode === 'api');
   },
 
   renameWorkItemInTasks: (project, oldName, newName) => {
     const oldLower = oldName.trim().toLowerCase();
     const nextName = newName.trim();
     if (!oldLower || !nextName) return;
-    const projectLower = project?.trim().toLowerCase() ?? null;
+    const isUnassignedOnly = project === UNASSIGNED_PROJECT_FILTER;
+    const projectLower = !isUnassignedOnly ? (project?.trim().toLowerCase() ?? null) : null;
     const prevTasks = get().tasks;
     const nowIso = new Date().toISOString();
     let changed = false;
     const nextTasks = prevTasks.map((task) => {
-      const matchesProject =
-        projectLower === null || (task.project ?? '').trim().toLowerCase() === projectLower;
+      const taskProject = (task.project ?? '').trim().toLowerCase();
+      const matchesProject = isUnassignedOnly
+        ? taskProject === ''
+        : projectLower === null || taskProject === projectLower;
       if (matchesProject && (task.workItem ?? '').trim().toLowerCase() === oldLower) {
         changed = true;
         return { ...task, workItem: nextName, updatedAt: nowIso };
       }
       return task;
     });
-    if (!changed) return;
-    const lastSavedAt = persistAndStamp(nextTasks, get().filter);
-    set({ tasks: nextTasks, lastSavedAt, undoSnapshot: prevTasks });
+    if (changed) {
+      const lastSavedAt = persistAndStamp(nextTasks, get().filter);
+      set({ tasks: nextTasks, lastSavedAt, undoSnapshot: null });
+    }
     void useMilestoneSkillStore
       .getState()
       .renameMilestoneScope(project, oldName, nextName, get().syncMode === 'api');
@@ -945,13 +1106,16 @@ export const useTaskStore = create<TaskStoreState>((set, get) => ({
   clearWorkItemFromTasks: (project, name) => {
     const targetLower = name.trim().toLowerCase();
     if (!targetLower) return;
-    const projectLower = project?.trim().toLowerCase() ?? null;
+    const isUnassignedOnly = project === UNASSIGNED_PROJECT_FILTER;
+    const projectLower = !isUnassignedOnly ? (project?.trim().toLowerCase() ?? null) : null;
     const prevTasks = get().tasks;
     const nowIso = new Date().toISOString();
     let changed = false;
     const nextTasks = prevTasks.map((task) => {
-      const matchesProject =
-        projectLower === null || (task.project ?? '').trim().toLowerCase() === projectLower;
+      const taskProject = (task.project ?? '').trim().toLowerCase();
+      const matchesProject = isUnassignedOnly
+        ? taskProject === ''
+        : projectLower === null || taskProject === projectLower;
       if (matchesProject && (task.workItem ?? '').trim().toLowerCase() === targetLower) {
         changed = true;
         const copy = { ...task, updatedAt: nowIso };
@@ -962,7 +1126,7 @@ export const useTaskStore = create<TaskStoreState>((set, get) => ({
     });
     if (!changed) return;
     const lastSavedAt = persistAndStamp(nextTasks, get().filter);
-    set({ tasks: nextTasks, lastSavedAt, undoSnapshot: prevTasks });
+    set({ tasks: nextTasks, lastSavedAt, undoSnapshot: null });
   },
 
   resetToStarterTasks: () => {
@@ -999,6 +1163,6 @@ export const useTaskStore = create<TaskStoreState>((set, get) => ({
   },
 
   showNotice: (message, tone = 'default') => {
-    set({ toast: makeToast(message, { tone }), undoSnapshot: null });
+    set({ toast: makeToast(message, { tone }) });
   },
 }));

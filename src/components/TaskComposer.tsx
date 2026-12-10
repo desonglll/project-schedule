@@ -24,12 +24,20 @@ export function TaskComposer({
 }: TaskComposerProps) {
   const { t } = useI18n();
   const [title, setTitle] = useState('');
-  const [deadline, setDeadline] = useState(() => formatLocalIsoDate(now));
+  const todayIso = formatLocalIsoDate(now);
+  const [deadline, setDeadline] = useState(() => todayIso);
+  const [deadlineTouched, setDeadlineTouched] = useState(false);
   const [project, setProject] = useState<string | undefined>(defaultProject);
   const [workItem, setWorkItem] = useState<string | undefined>(undefined);
   const [jumpToFront, setJumpToFront] = useState(false);
   const [focused, setFocused] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!deadlineTouched) {
+      setDeadline(todayIso);
+    }
+  }, [deadlineTouched, todayIso]);
 
   useEffect(() => {
     setProject(defaultProject);
@@ -53,6 +61,8 @@ export function TaskComposer({
       });
       setTitle('');
       setJumpToFront(false);
+      setDeadlineTouched(false);
+      setDeadline(todayIso);
       setError(null);
     } catch (submitError) {
       setError(submitError instanceof Error ? submitError.message : t.composer.createFailed);
@@ -76,6 +86,7 @@ export function TaskComposer({
   return (
     <form
       onSubmit={handleSubmit}
+      data-no-marquee="true"
       className={`rounded-[var(--radius-card)] border bg-surface px-4 py-2.5 transition-[border-color,box-shadow] duration-150 sm:py-2 ${
         focused
           ? 'border-line-strong shadow-[var(--shadow-composer-focus)]'
@@ -134,7 +145,10 @@ export function TaskComposer({
             <DeadlinePicker
               value={deadline}
               now={now}
-              onChange={setDeadline}
+              onChange={(next) => {
+                setDeadline(next);
+                setDeadlineTouched(true);
+              }}
               variant="composer"
               align="right"
             />

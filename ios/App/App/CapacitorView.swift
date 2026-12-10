@@ -74,14 +74,46 @@ struct NativeTaskDetail: Identifiable, Equatable {
     var attachments: [NativeAttachmentItem]
 }
 
+struct NativeToastItem: Identifiable, Equatable {
+    let id: Int
+    let message: String
+    let tone: String // "default" | "success" | "warning"
+    let canUndo: Bool
+}
+
+enum NativeImageCache {
+    private static let cache: NSCache<NSString, UIImage> = {
+        let c = NSCache<NSString, UIImage>()
+        c.countLimit = 48
+        return c
+    }()
+
+    static func decodeDataUrlImage(_ raw: String, cacheKey: String) -> UIImage? {
+        guard raw.hasPrefix("data:image/"), let commaIndex = raw.firstIndex(of: ",") else {
+            return nil
+        }
+        let key = NSString(string: cacheKey)
+        if let cached = cache.object(forKey: key) {
+            return cached
+        }
+        let base64 = String(raw[raw.index(after: commaIndex)...])
+        guard let data = Data(base64Encoded: base64, options: .ignoreUnknownCharacters),
+              let image = UIImage(data: data) else {
+            return nil
+        }
+        cache.setObject(image, forKey: key)
+        return image
+    }
+}
+
 @MainActor
 final class NativeChromeStore: ObservableObject {
     @Published var title: String = "项目排期"
     @Published var viewMode: String = "schedule"
-    @Published var resolvedMode: String = "light"
+    @Published var resolvedMode: String
     @Published var theme: String = "notion"
     @Published var locale: String = "zh-CN"
-    @Published var canvasHex: String = "#f7f6f3"
+    @Published var canvasHex: String
 
     // Header progress & sync/auth status
     @Published var dateText: String = ""
@@ -94,7 +126,7 @@ final class NativeChromeStore: ObservableObject {
     @Published var authenticated: Bool = false
     @Published var username: String? = nil
 
-    // M1-1 & M1-3: Projects, milestones, filters
+    // Projects, milestones, filters
     @Published var projects: [NativeProjectItem] = []
     @Published var unassignedCount: Int = 0
     @Published var selectedProject: String? = nil
@@ -105,17 +137,18 @@ final class NativeChromeStore: ObservableObject {
     @Published var countActive: Int = 0
     @Published var countDone: Int = 0
 
-    // M1-2: Native .searchable query
+    // Native .searchable query with echo-clobber protection
     @Published var searchQuery: String = ""
     private var isApplyingRemoteSearch = false
+    private var lastLocalSearchEditAt: Date = .distantPast
 
-    // M2-1: Multi-select bulk bar state
+    // Multi-select bulk bar state
     @Published var selectionMode: Bool = false
     @Published var selectedCount: Int = 0
     @Published var totalVisibleCount: Int = 0
     @Published var selectedTaskIds: Set<String> = []
 
-    // M3: Native task list & views state
+    // Native task list & views state
     @Published var tasks: [NativeTaskItem] = []
     @Published var completedTasks: [NativeTaskItem] = []
     @Published var hasActiveWebModal: Bool = false
@@ -123,13 +156,14 @@ final class NativeChromeStore: ObservableObject {
     @Published var composerPresetWorkItem: String? = nil
     @Published var composerPresetStatus: String? = nil
 
-    // M1-1, M2-2 & M4: Native modal sheets
+    // Native modal sheets & toast
     @Published var isComposerPresented: Bool = false
     @Published var isAuthSheetPresented: Bool = false
     @Published var isSyncSheetPresented: Bool = false
     @Published var isImportSheetPresented: Bool = false
     @Published var activeDetailTask: NativeTaskDetail? = nil
     @Published var activeSharePayload: NativeShareExportPayload? = nil
+    @Published var activeToast: NativeToastItem? = nil
     @Published var lastSavedText: String = ""
     @Published var isKeyboardVisible: Bool = false
 
@@ -171,15 +205,36 @@ final class NativeChromeStore: ObservableObject {
         NativeLocaleOption(code: "ja", label: "日本語"),
     ]
 
-    weak var webView: WKWebView?
+    weak var webView: WKWebView? {
+        didSet {
+            if webView != nil && !pendingActionScripts.isEmpty {
+                let queued = pendingActionScripts
+                pendingActionScripts.removeAll()
+                for js in queued {
+                    webView?.evaluateJavaScript(js, completionHandler: nil)
+                }
+            }
+        }
+    }
+    private var pendingActionScripts: [String] = []
     private var cancellables = Set<AnyCancellable>()
 
+    var hasAnySheetPresented: Bool {
+        isComposerPresented || isAuthSheetPresented || isSyncSheetPresented ||
+            isImportSheetPresented || activeDetailTask != nil || activeSharePayload != nil
+    }
+
     init() {
+        let systemDark = UITraitCollection.current.userInterfaceStyle == .dark
+        self.resolvedMode = systemDark ? "dark" : "light"
+        self.canvasHex = systemDark ? "#161616" : "#f8f7f4"
+
         NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)
             .receive(on: DispatchQueue.main)
             .sink { [weak self] _ in
+                guard let self, !self.hasAnySheetPresented else { return }
                 withAnimation(.easeOut(duration: 0.2)) {
-                    self?.isKeyboardVisible = true
+                    self.isKeyboardVisible = true
                 }
             }
             .store(in: &cancellables)
@@ -187,20 +242,32 @@ final class NativeChromeStore: ObservableObject {
         NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)
             .receive(on: DispatchQueue.main)
             .sink { [weak self] _ in
+                guard let self, self.isKeyboardVisible else { return }
                 withAnimation(.easeOut(duration: 0.2)) {
-                    self?.isKeyboardVisible = false
+                    self.isKeyboardVisible = false
                 }
             }
             .store(in: &cancellables)
 
         $searchQuery
             .dropFirst()
+            .handleEvents(receiveOutput: { [weak self] _ in
+                guard let self, !self.isApplyingRemoteSearch else { return }
+                self.lastLocalSearchEditAt = Date()
+            })
+            .debounce(for: .milliseconds(150), scheduler: RunLoop.main)
             .removeDuplicates()
             .sink { [weak self] nextQuery in
                 guard let self, !self.isApplyingRemoteSearch else { return }
                 self.sendAction("set-search", payload: nextQuery)
             }
             .store(in: &cancellables)
+    }
+
+    func l10n(_ zh: String, _ en: String, _ ja: String) -> String {
+        if locale.hasPrefix("zh") { return zh }
+        if locale.hasPrefix("ja") { return ja }
+        return en
     }
 
     var isDark: Bool {
@@ -235,78 +302,102 @@ final class NativeChromeStore: ObservableObject {
         return allMilestones
     }
 
-    func applyPayload(_ dict: [String: Any]) {
-        if let v = dict["title"] as? String, !v.isEmpty { title = v }
-        if let v = dict["viewMode"] as? String, !v.isEmpty { viewMode = v }
-        if let v = dict["resolvedMode"] as? String { resolvedMode = v }
-        if let v = dict["theme"] as? String { theme = v }
-        if let v = dict["locale"] as? String { locale = v }
-        if let v = dict["canvasHex"] as? String, !v.isEmpty { canvasHex = v }
-        if let v = dict["dateText"] as? String { dateText = v }
-        if let v = dict["progressDone"] as? Int { progressDone = v }
-        if let v = dict["progressTotal"] as? Int { progressTotal = v }
-        if let v = dict["selectionMode"] as? Bool { selectionMode = v }
-        if let v = dict["selectedCount"] as? Int { selectedCount = v }
-        if let v = dict["totalVisibleCount"] as? Int { totalVisibleCount = v }
-        if let rawSelectedIds = dict["selectedTaskIds"] as? [String] {
-            selectedTaskIds = Set(rawSelectedIds)
+    private func setIfChanged<T: Equatable>(_ keyPath: ReferenceWritableKeyPath<NativeChromeStore, T>, to value: T) {
+        if self[keyPath: keyPath] != value {
+            self[keyPath: keyPath] = value
         }
-        if let v = dict["hasActiveWebModal"] as? Bool { hasActiveWebModal = v }
-        if let v = dict["backendBaseUrl"] as? String, !v.isEmpty { backendBaseUrl = v }
-        if let v = dict["lastSavedText"] as? String { lastSavedText = v }
+    }
+
+    func applyPayload(_ dict: [String: Any]) {
+        if let v = dict["title"] as? String, !v.isEmpty { setIfChanged(\.title, to: v) }
+        if let v = dict["viewMode"] as? String, !v.isEmpty { setIfChanged(\.viewMode, to: v) }
+        if let v = dict["resolvedMode"] as? String { setIfChanged(\.resolvedMode, to: v) }
+        if let v = dict["theme"] as? String { setIfChanged(\.theme, to: v) }
+        if let v = dict["locale"] as? String { setIfChanged(\.locale, to: v) }
+        if let v = dict["canvasHex"] as? String, !v.isEmpty { setIfChanged(\.canvasHex, to: v) }
+        if let v = dict["dateText"] as? String { setIfChanged(\.dateText, to: v) }
+        if let v = dict["progressDone"] as? Int { setIfChanged(\.progressDone, to: v) }
+        if let v = dict["progressTotal"] as? Int { setIfChanged(\.progressTotal, to: v) }
+        if let v = dict["selectionMode"] as? Bool { setIfChanged(\.selectionMode, to: v) }
+        if let v = dict["selectedCount"] as? Int { setIfChanged(\.selectedCount, to: v) }
+        if let v = dict["totalVisibleCount"] as? Int { setIfChanged(\.totalVisibleCount, to: v) }
+        if let rawSelectedIds = dict["selectedTaskIds"] as? [String] {
+            setIfChanged(\.selectedTaskIds, to: Set(rawSelectedIds))
+        }
+        if let v = dict["hasActiveWebModal"] as? Bool { setIfChanged(\.hasActiveWebModal, to: v) }
+        if let v = dict["backendBaseUrl"] as? String, !v.isEmpty { setIfChanged(\.backendBaseUrl, to: v) }
+        if let v = dict["lastSavedText"] as? String { setIfChanged(\.lastSavedText, to: v) }
+
         if let rawShare = dict["activeSharePayload"] as? [String: Any],
            let sid = rawShare["id"] as? String, !sid.isEmpty {
-            activeSharePayload = NativeShareExportPayload(
+            let nextShare = NativeShareExportPayload(
                 id: sid,
-                title: rawShare["title"] as? String ?? "分享",
+                title: rawShare["title"] as? String ?? l10n("分享", "Share", "共有"),
                 plainText: rawShare["plainText"] as? String ?? "",
                 markdown: rawShare["markdown"] as? String ?? "",
                 taskCount: rawShare["taskCount"] as? Int ?? 0
             )
+            setIfChanged(\.activeSharePayload, to: nextShare)
         } else if dict["activeSharePayload"] is NSNull {
-            if activeSharePayload != nil {
-                activeSharePayload = nil
-            }
+            setIfChanged(\.activeSharePayload, to: nil)
         }
+
+        if let rawToast = dict["toast"] as? [String: Any],
+           let tid = rawToast["id"] as? Int,
+           let msg = rawToast["message"] as? String, !msg.isEmpty {
+            let nextToast = NativeToastItem(
+                id: tid,
+                message: msg,
+                tone: rawToast["tone"] as? String ?? "default",
+                canUndo: rawToast["canUndo"] as? Bool ?? false
+            )
+            setIfChanged(\.activeToast, to: nextToast)
+        } else if dict["toast"] is NSNull {
+            setIfChanged(\.activeToast, to: nil)
+        }
+
         if let rawTasks = dict["visibleTasks"] as? [[String: Any]] {
-            tasks = rawTasks.compactMap(Self.parseTaskItem)
+            setIfChanged(\.tasks, to: rawTasks.compactMap(Self.parseTaskItem))
         }
         if let rawCompleted = dict["completedTasks"] as? [[String: Any]] {
-            completedTasks = rawCompleted.compactMap(Self.parseTaskItem)
+            setIfChanged(\.completedTasks, to: rawCompleted.compactMap(Self.parseTaskItem))
         }
-        if let v = dict["isSyncing"] as? Bool { isSyncing = v }
-        if let v = dict["pendingCount"] as? Int { pendingCount = v }
-        if let v = dict["liveConnected"] as? Bool { liveConnected = v }
-        if let v = dict["showAuthButton"] as? Bool { showAuthButton = v }
-        if let v = dict["authenticated"] as? Bool { authenticated = v }
+        if let v = dict["isSyncing"] as? Bool { setIfChanged(\.isSyncing, to: v) }
+        if let v = dict["pendingCount"] as? Int { setIfChanged(\.pendingCount, to: v) }
+        if let v = dict["liveConnected"] as? Bool { setIfChanged(\.liveConnected, to: v) }
+        if let v = dict["showAuthButton"] as? Bool { setIfChanged(\.showAuthButton, to: v) }
+        if let v = dict["authenticated"] as? Bool { setIfChanged(\.authenticated, to: v) }
         if let v = dict["username"] as? String {
-            username = v.isEmpty ? nil : v
+            setIfChanged(\.username, to: v.isEmpty ? nil : v)
         } else if dict["username"] is NSNull {
-            username = nil
+            setIfChanged(\.username, to: nil)
         }
 
-        if let v = dict["filter"] as? String { filter = v }
-        if let v = dict["unassignedCount"] as? Int { unassignedCount = v }
+        if let v = dict["filter"] as? String { setIfChanged(\.filter, to: v) }
+        if let v = dict["unassignedCount"] as? Int { setIfChanged(\.unassignedCount, to: v) }
         if let v = dict["selectedProject"] as? String {
-            selectedProject = v.isEmpty ? nil : v
+            setIfChanged(\.selectedProject, to: v.isEmpty ? nil : v)
         } else if dict["selectedProject"] is NSNull {
-            selectedProject = nil
+            setIfChanged(\.selectedProject, to: nil)
         }
 
-        if let remoteSearch = dict["searchQuery"] as? String, remoteSearch != searchQuery {
+        // Only adopt remote searchQuery when user is not mid-typing (prevents echo clobber)
+        if let remoteSearch = dict["searchQuery"] as? String,
+           remoteSearch != searchQuery,
+           Date().timeIntervalSince(lastLocalSearchEditAt) > 0.6 {
             isApplyingRemoteSearch = true
             searchQuery = remoteSearch
             isApplyingRemoteSearch = false
         }
 
         if let counts = dict["filterCounts"] as? [String: Any] {
-            if let v = counts["all"] as? Int { countAll = v }
-            if let v = counts["active"] as? Int { countActive = v }
-            if let v = counts["done"] as? Int { countDone = v }
+            if let v = counts["all"] as? Int { setIfChanged(\.countAll, to: v) }
+            if let v = counts["active"] as? Int { setIfChanged(\.countActive, to: v) }
+            if let v = counts["done"] as? Int { setIfChanged(\.countDone, to: v) }
         }
 
         if let rawProjects = dict["projects"] as? [[String: Any]] {
-            projects = rawProjects.compactMap { item in
+            let parsedProjects: [NativeProjectItem] = rawProjects.compactMap { item in
                 guard let name = item["name"] as? String, !name.isEmpty else { return nil }
                 return NativeProjectItem(
                     id: name,
@@ -315,55 +406,55 @@ final class NativeChromeStore: ObservableObject {
                     totalCount: item["totalCount"] as? Int ?? 0
                 )
             }
+            setIfChanged(\.projects, to: parsedProjects)
         }
 
         if let rawMilestones = dict["milestonesByProject"] as? [String: [String]] {
-            milestonesByProject = rawMilestones
+            setIfChanged(\.milestonesByProject, to: rawMilestones)
         }
         if let rawAllMilestones = dict["allMilestones"] as? [String] {
-            allMilestones = rawAllMilestones
+            setIfChanged(\.allMilestones, to: rawAllMilestones)
         }
 
         if let rawDetail = dict["activeTaskDetail"] as? [String: Any] {
             if let parsed = Self.parseTaskDetail(rawDetail) {
-                activeDetailTask = parsed
+                setIfChanged(\.activeDetailTask, to: parsed)
             }
         } else if dict["activeTaskDetail"] is NSNull {
-            if activeDetailTask != nil {
-                activeDetailTask = nil
-            }
+            setIfChanged(\.activeDetailTask, to: nil)
         }
 
         if let labels = dict["labels"] as? [String: Any] {
-            if let v = labels["schedule"] as? String { scheduleLabel = v }
-            if let v = labels["grouped"] as? String { groupedLabel = v }
-            if let v = labels["board"] as? String { boardLabel = v }
-            if let v = labels["quickAdd"] as? String { quickAddLabel = v }
-            if let v = labels["sync"] as? String { syncLabel = v }
-            if let v = labels["account"] as? String { accountLabel = v }
-            if let v = labels["signIn"] as? String { signInLabel = v }
-            if let v = labels["themeMenu"] as? String { themeMenuLabel = v }
-            if let v = labels["languageMenu"] as? String { languageMenuLabel = v }
-            if let v = labels["switchThemeMode"] as? String { switchThemeModeLabel = v }
-            if let v = labels["copyMarkdown"] as? String { copyMarkdownLabel = v }
-            if let v = labels["exportMarkdown"] as? String { exportMarkdownLabel = v }
-            if let v = labels["importMarkdown"] as? String { importMarkdownLabel = v }
-            if let v = labels["resetStarter"] as? String { resetStarterLabel = v }
-            if let v = labels["searchPrompt"] as? String { searchPrompt = v }
-            if let v = labels["allProjects"] as? String { allProjectsLabel = v }
-            if let v = labels["unassigned"] as? String { unassignedLabel = v }
-            if let v = labels["filterAll"] as? String { filterAllLabel = v }
-            if let v = labels["filterActive"] as? String { filterActiveLabel = v }
-            if let v = labels["filterDone"] as? String { filterDoneLabel = v }
-            if let v = labels["multiSelect"] as? String { multiSelectLabel = v }
-            if let v = labels["exitMultiSelect"] as? String { exitMultiSelectLabel = v }
-            if let v = labels["quickShare"] as? String { quickShareLabel = v }
+            if let v = labels["schedule"] as? String { setIfChanged(\.scheduleLabel, to: v) }
+            if let v = labels["grouped"] as? String { setIfChanged(\.groupedLabel, to: v) }
+            if let v = labels["board"] as? String { setIfChanged(\.boardLabel, to: v) }
+            if let v = labels["quickAdd"] as? String { setIfChanged(\.quickAddLabel, to: v) }
+            if let v = labels["sync"] as? String { setIfChanged(\.syncLabel, to: v) }
+            if let v = labels["account"] as? String { setIfChanged(\.accountLabel, to: v) }
+            if let v = labels["signIn"] as? String { setIfChanged(\.signInLabel, to: v) }
+            if let v = labels["themeMenu"] as? String { setIfChanged(\.themeMenuLabel, to: v) }
+            if let v = labels["languageMenu"] as? String { setIfChanged(\.languageMenuLabel, to: v) }
+            if let v = labels["switchThemeMode"] as? String { setIfChanged(\.switchThemeModeLabel, to: v) }
+            if let v = labels["copyMarkdown"] as? String { setIfChanged(\.copyMarkdownLabel, to: v) }
+            if let v = labels["exportMarkdown"] as? String { setIfChanged(\.exportMarkdownLabel, to: v) }
+            if let v = labels["importMarkdown"] as? String { setIfChanged(\.importMarkdownLabel, to: v) }
+            if let v = labels["resetStarter"] as? String { setIfChanged(\.resetStarterLabel, to: v) }
+            if let v = labels["searchPrompt"] as? String { setIfChanged(\.searchPrompt, to: v) }
+            if let v = labels["allProjects"] as? String { setIfChanged(\.allProjectsLabel, to: v) }
+            if let v = labels["unassigned"] as? String { setIfChanged(\.unassignedLabel, to: v) }
+            if let v = labels["filterAll"] as? String { setIfChanged(\.filterAllLabel, to: v) }
+            if let v = labels["filterActive"] as? String { setIfChanged(\.filterActiveLabel, to: v) }
+            if let v = labels["filterDone"] as? String { setIfChanged(\.filterDoneLabel, to: v) }
+            if let v = labels["multiSelect"] as? String { setIfChanged(\.multiSelectLabel, to: v) }
+            if let v = labels["exitMultiSelect"] as? String { setIfChanged(\.exitMultiSelectLabel, to: v) }
+            if let v = labels["quickShare"] as? String { setIfChanged(\.quickShareLabel, to: v) }
 
             if let themes = labels["themes"] as? [String: String] {
                 let order = ["notion", "apple", "github", "google"]
-                themeOptions = order.map { id in
+                let nextThemes = order.map { id in
                     NativeThemeOption(id: id, name: themes[id] ?? id.capitalized)
                 }
+                setIfChanged(\.themeOptions, to: nextThemes)
             }
         }
     }
@@ -463,7 +554,11 @@ final class NativeChromeStore: ObservableObject {
         else { return }
 
         let js = "window.dispatchEvent(new CustomEvent('capacitor:native-action', { detail: \(json) }));"
-        webView?.evaluateJavaScript(js, completionHandler: nil)
+        if let webView {
+            webView.evaluateJavaScript(js, completionHandler: nil)
+        } else {
+            pendingActionScripts.append(js)
+        }
     }
 }
 
@@ -484,7 +579,6 @@ private final class WeakScriptMessageHandler: NSObject, WKScriptMessageHandler {
 
 final class ScheduleBridgeViewController: CAPBridgeViewController, WKScriptMessageHandler {
     private static let chromeHandlerName = "nativeChrome"
-    private let nativeRefreshControl = UIRefreshControl()
     weak var chromeStore: NativeChromeStore?
 
     override func viewDidLoad() {
@@ -507,32 +601,13 @@ final class ScheduleBridgeViewController: CAPBridgeViewController, WKScriptMessa
             scrollView.backgroundColor = .clear
             scrollView.contentInsetAdjustmentBehavior = .never
             scrollView.keyboardDismissMode = .interactive
-            scrollView.alwaysBounceVertical = true
-
-            nativeRefreshControl.addTarget(
-                self,
-                action: #selector(handlePullToRefresh(_:)),
-                for: .valueChanged
-            )
-            scrollView.refreshControl = nativeRefreshControl
         }
     }
 
-    override func viewDidLayoutSubviews() {
-        super.viewDidLayoutSubviews()
-
-        guard let scrollView = self.webView?.scrollView else { return }
-        let bottomClearance = view.safeAreaInsets.bottom + 82
-        scrollView.verticalScrollIndicatorInsets = UIEdgeInsets(
-            top: 0,
-            left: 0,
-            bottom: bottomClearance,
-            right: 0
-        )
-    }
-
     func syncAppearance(canvasColor: UIColor) {
-        view.backgroundColor = canvasColor
+        if view.backgroundColor != canvasColor {
+            view.backgroundColor = canvasColor
+        }
     }
 
     func userContentController(
@@ -544,22 +619,8 @@ final class ScheduleBridgeViewController: CAPBridgeViewController, WKScriptMessa
         Task { @MainActor [weak self] in
             self?.chromeStore?.applyPayload(body)
             if let color = self?.chromeStore?.canvasUIColor {
-                self?.view.backgroundColor = color
+                self?.syncAppearance(canvasColor: color)
             }
-        }
-    }
-
-    @objc private func handlePullToRefresh(_ sender: UIRefreshControl) {
-        let feedback = UIImpactFeedbackGenerator(style: .light)
-        feedback.impactOccurred()
-
-        webView?.evaluateJavaScript(
-            "window.dispatchEvent(new CustomEvent('capacitor:pull-to-refresh'));",
-            completionHandler: nil
-        )
-
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.75) { [weak sender] in
-            sender?.endRefreshing()
         }
     }
 }
@@ -576,7 +637,7 @@ struct CapacitorView: UIViewControllerRepresentable {
     func updateUIViewController(_ vc: CAPBridgeViewController, context: Context) {
         guard let bridgeVC = vc as? ScheduleBridgeViewController else { return }
         bridgeVC.chromeStore = store
-        if let webView = bridgeVC.webView {
+        if let webView = bridgeVC.webView, store.webView !== webView {
             store.webView = webView
         }
         bridgeVC.syncAppearance(canvasColor: store.canvasUIColor)
@@ -598,46 +659,109 @@ extension UIColor {
 }
 
 enum NativeDateHelper {
+    private static let dateTimeFormatter: DateFormatter = {
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "en_US_POSIX")
+        f.dateFormat = "yyyy-MM-dd'T'HH:mm:ssXXX"
+        return f
+    }()
+
+    private static let dateOnlyFormatter: DateFormatter = {
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "en_US_POSIX")
+        f.dateFormat = "yyyy-MM-dd"
+        return f
+    }()
+
+    private static let localDateTimeSecFormatter: DateFormatter = {
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "en_US_POSIX")
+        f.dateFormat = "yyyy-MM-dd'T'HH:mm:ss"
+        return f
+    }()
+
+    private static let localDateTimeMinFormatter: DateFormatter = {
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "en_US_POSIX")
+        f.dateFormat = "yyyy-MM-dd'T'HH:mm"
+        return f
+    }()
+
+    private static let localSpaceDateTimeFormatter: DateFormatter = {
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "en_US_POSIX")
+        f.dateFormat = "yyyy-MM-dd HH:mm"
+        return f
+    }()
+
+    private static let isoFractionalFormatter: ISO8601DateFormatter = {
+        let f = ISO8601DateFormatter()
+        f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        return f
+    }()
+
+    private static let isoStandardFormatter: ISO8601DateFormatter = {
+        let f = ISO8601DateFormatter()
+        f.formatOptions = [.withInternetDateTime]
+        return f
+    }()
+
     static func isoDateString(from date: Date, includeTime: Bool) -> String {
-        let formatter = DateFormatter()
-        formatter.locale = Locale(identifier: "en_US_POSIX")
-        formatter.timeZone = TimeZone.current
         if includeTime {
-            formatter.dateFormat = "yyyy-MM-dd'T'HH:mm:ssXXX"
+            dateTimeFormatter.timeZone = TimeZone.current
+            return dateTimeFormatter.string(from: date)
         } else {
-            formatter.dateFormat = "yyyy-MM-dd"
+            dateOnlyFormatter.timeZone = TimeZone.current
+            return dateOnlyFormatter.string(from: date)
         }
-        return formatter.string(from: date)
     }
 
     static func parseDeadline(_ raw: String) -> (date: Date, hasSpecificTime: Bool) {
         let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return (Date(), false) }
 
-        let isoWithOffset = ISO8601DateFormatter()
-        isoWithOffset.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        if let d = isoWithOffset.date(from: trimmed) {
-            let comps = Calendar.current.dateComponents([.hour, .minute], from: d)
-            let isEndOfDay = (comps.hour == 23 && comps.minute == 59)
-            return (d, !isEndOfDay)
+        let hasTimeComponent = trimmed.contains("T") || trimmed.contains(" ")
+
+        if hasTimeComponent {
+            if let d = isoFractionalFormatter.date(from: trimmed) {
+                return (d, true)
+            }
+            if let d = isoStandardFormatter.date(from: trimmed) {
+                return (d, true)
+            }
+            localDateTimeSecFormatter.timeZone = TimeZone.current
+            if let d = localDateTimeSecFormatter.date(from: trimmed) {
+                return (d, true)
+            }
+            localDateTimeMinFormatter.timeZone = TimeZone.current
+            if let d = localDateTimeMinFormatter.date(from: trimmed) {
+                return (d, true)
+            }
+            localSpaceDateTimeFormatter.timeZone = TimeZone.current
+            if let d = localSpaceDateTimeFormatter.date(from: trimmed) {
+                return (d, true)
+            }
         }
 
-        let isoStandard = ISO8601DateFormatter()
-        isoStandard.formatOptions = [.withInternetDateTime]
-        if let d = isoStandard.date(from: trimmed) {
-            let comps = Calendar.current.dateComponents([.hour, .minute], from: d)
-            let isEndOfDay = (comps.hour == 23 && comps.minute == 59)
-            return (d, !isEndOfDay)
-        }
-
-        let dateOnly = DateFormatter()
-        dateOnly.locale = Locale(identifier: "en_US_POSIX")
-        dateOnly.timeZone = TimeZone.current
-        dateOnly.dateFormat = "yyyy-MM-dd"
-        if let d = dateOnly.date(from: String(trimmed.prefix(10))) {
+        dateOnlyFormatter.timeZone = TimeZone.current
+        if let d = dateOnlyFormatter.date(from: String(trimmed.prefix(10))) {
             return (d, false)
         }
 
         return (Date(), false)
+    }
+
+    static func replacingDay(of original: Date, withDayFrom targetDay: Date, preserveTime: Bool) -> Date {
+        guard preserveTime else { return targetDay }
+        let cal = Calendar.current
+        let dayComps = cal.dateComponents([.year, .month, .day], from: targetDay)
+        let timeComps = cal.dateComponents([.hour, .minute], from: original)
+        var merged = DateComponents()
+        merged.year = dayComps.year
+        merged.month = dayComps.month
+        merged.day = dayComps.day
+        merged.hour = timeComps.hour
+        merged.minute = timeComps.minute
+        return cal.date(from: merged) ?? targetDay
     }
 }

@@ -54,12 +54,12 @@ enum NativeScheduleAPIClient {
     }
 
     enum APIError: LocalizedError {
-        case invalidURL
+        case invalidURL(String)
         case serverError(String)
 
         var errorDescription: String? {
             switch self {
-            case .invalidURL: return "服务器地址格式无效"
+            case .invalidURL(let msg): return msg
             case .serverError(let msg): return msg
             }
         }
@@ -69,15 +69,19 @@ enum NativeScheduleAPIClient {
         baseUrl: String,
         mode: String,
         username: String,
-        password: String
+        password: String,
+        invalidUrlMessage: String
     ) async throws -> AuthResponse {
         let trimmedBase = baseUrl.trimmingCharacters(in: CharacterSet(charactersIn: "/ "))
         let path = mode == "register" ? "/api/v1/auth/register" : "/api/v1/auth/login"
-        guard let url = URL(string: trimmedBase + path) else {
-            throw APIError.invalidURL
+        guard let parsed = URL(string: trimmedBase + path),
+              let scheme = parsed.scheme?.lowercased(),
+              (scheme == "http" || scheme == "https"),
+              let host = parsed.host, !host.isEmpty else {
+            throw APIError.invalidURL(invalidUrlMessage)
         }
 
-        var request = URLRequest(url: url)
+        var request = URLRequest(url: parsed)
         request.httpMethod = "POST"
         request.timeoutInterval = 15
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
@@ -104,21 +108,9 @@ enum NativeScheduleAPIClient {
         return AuthResponse(username: returnedUser, token: token)
     }
 
-    static func logout(baseUrl: String) async {
+    static func clearLocalKeychain(baseUrl: String) {
         let trimmedBase = baseUrl.trimmingCharacters(in: CharacterSet(charactersIn: "/ "))
-        let token = NativeKeychainStore.load(account: trimmedBase)
         NativeKeychainStore.delete(account: trimmedBase)
-        guard let url = URL(string: trimmedBase + "/api/v1/auth/logout") else { return }
-
-        var request = URLRequest(url: url)
-        request.httpMethod = "POST"
-        request.timeoutInterval = 10
-        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        if let token {
-            request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
-        }
-        request.httpBody = Data("{}".utf8)
-        _ = try? await URLSession.shared.data(for: request)
     }
 }
 
@@ -128,72 +120,97 @@ struct NativeAuthSheet: View {
     @ObservedObject var store: NativeChromeStore
     @Environment(\.dismiss) private var dismiss
 
+    private enum AuthField {
+        case username, password
+    }
+
     @State private var serverUrl: String = ""
     @State private var authMode: String = "login"
     @State private var username: String = ""
     @State private var password: String = ""
     @State private var isSubmitting: Bool = false
     @State private var errorMessage: String? = nil
+    @FocusState private var focusedField: AuthField?
 
-    private var isZh: Bool { store.locale.hasPrefix("zh") }
+    private var canSubmit: Bool {
+        !isSubmitting &&
+            !username.trimmingCharacters(in: .whitespaces).isEmpty &&
+            !password.isEmpty
+    }
 
     var body: some View {
         NavigationStack {
             Form {
-                Section(isZh ? "服务器地址" : "Server Endpoint") {
+                Section {
                     TextField("https://todo.sd-machine.online", text: $serverUrl)
                         .keyboardType(.URL)
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
+                        .disabled(store.authenticated)
+                        .foregroundStyle(store.authenticated ? .secondary : .primary)
+                } header: {
+                    Text(store.l10n("服务器地址", "Server Endpoint", "サーバー URL"))
+                } footer: {
+                    if store.authenticated {
+                        Text(store.l10n("如需切换服务器，请先退出当前账号。", "Sign out first to switch server endpoint.", "サーバーを切り替えるには先にログアウトしてください。"))
+                    }
                 }
 
                 if store.authenticated {
-                    Section(isZh ? "当前已登录" : "Signed In") {
+                    Section(store.l10n("当前已登录", "Signed In", "ログイン中")) {
                         HStack {
                             Label(store.username ?? "User", systemImage: "person.crop.circle.fill")
                                 .font(.body.weight(.medium))
                             Spacer()
-                            Label(isZh ? "已连接" : "Connected", systemImage: "checkmark.circle.fill")
+                            Label(store.l10n("已连接", "Connected", "接続済み"), systemImage: "checkmark.circle.fill")
                                 .font(.caption)
                                 .foregroundStyle(.green)
                         }
 
                         Button {
+                            UIImpactFeedbackGenerator(style: .light).impactOccurred()
                             store.sendAction("pull-refresh")
                             dismiss()
                         } label: {
-                            Label(isZh ? "立即从云端同步任务" : "Sync Now", systemImage: "arrow.triangle.2.circlepath")
+                            Label(store.l10n("立即从云端同步任务", "Sync Now", "今すぐ同期"), systemImage: "arrow.triangle.2.circlepath")
                         }
 
                         Button(role: .destructive) {
-                            Task {
-                                await NativeScheduleAPIClient.logout(baseUrl: serverUrl)
-                                store.sendAction("native-auth-logout")
-                                dismiss()
-                            }
+                            UINotificationFeedbackGenerator().notificationOccurred(.warning)
+                            NativeScheduleAPIClient.clearLocalKeychain(baseUrl: store.backendBaseUrl)
+                            store.sendAction("native-auth-logout")
+                            dismiss()
                         } label: {
-                            Label(isZh ? "退出登录" : "Sign Out", systemImage: "rectangle.portrait.and.arrow.right")
+                            Label(store.l10n("退出登录", "Sign Out", "ログアウト"), systemImage: "rectangle.portrait.and.arrow.right")
                         }
                     }
                 } else {
                     Section {
                         Picker("", selection: $authMode) {
-                            Text(isZh ? "登录" : "Sign In").tag("login")
-                            Text(isZh ? "注册新账号" : "Register").tag("register")
+                            Text(store.l10n("登录", "Sign In", "ログイン")).tag("login")
+                            Text(store.l10n("注册新账号", "Register", "新規登録")).tag("register")
                         }
                         .pickerStyle(.segmented)
                         .listRowBackground(Color.clear)
                         .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
                     }
 
-                    Section(isZh ? "账号凭据（支持 iOS 密码自动填充）" : "Credentials") {
-                        TextField(isZh ? "用户名" : "Username", text: $username)
+                    Section(store.l10n("账号凭据（支持 iOS 密码自动填充）", "Credentials", "認証情報")) {
+                        TextField(store.l10n("用户名", "Username", "ユーザー名"), text: $username)
                             .textContentType(.username)
                             .textInputAutocapitalization(.never)
                             .autocorrectionDisabled()
+                            .submitLabel(.next)
+                            .focused($focusedField, equals: .username)
+                            .onSubmit { focusedField = .password }
 
-                        SecureField(isZh ? "密码" : "Password", text: $password)
+                        SecureField(store.l10n("密码", "Password", "パスワード"), text: $password)
                             .textContentType(authMode == "register" ? .newPassword : .password)
+                            .submitLabel(.go)
+                            .focused($focusedField, equals: .password)
+                            .onSubmit {
+                                if canSubmit { submitAuth() }
+                            }
                     }
 
                     if let errorMessage {
@@ -214,22 +231,23 @@ struct NativeAuthSheet: View {
                                     ProgressView()
                                 } else {
                                     Text(authMode == "register"
-                                         ? (isZh ? "注册并同步" : "Register & Sync")
-                                         : (isZh ? "登录并同步" : "Sign In & Sync"))
+                                         ? store.l10n("注册并同步", "Register & Sync", "登録して同期")
+                                         : store.l10n("登录并同步", "Sign In & Sync", "ログインして同期"))
                                         .fontWeight(.semibold)
                                 }
                                 Spacer()
                             }
                         }
-                        .disabled(isSubmitting || username.trimmingCharacters(in: .whitespaces).isEmpty || password.isEmpty)
+                        .disabled(!canSubmit)
                     }
                 }
             }
-            .navigationTitle(isZh ? "账号与云同步" : "Account & Cloud Sync")
+            .scrollDismissesKeyboard(.interactively)
+            .navigationTitle(store.l10n("账号与云同步", "Account & Cloud Sync", "アカウント・同期"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button(isZh ? "关闭" : "Close") { dismiss() }
+                    Button(store.l10n("关闭", "Close", "閉じる")) { dismiss() }
                 }
             }
         }
@@ -245,16 +263,21 @@ struct NativeAuthSheet: View {
         errorMessage = nil
         isSubmitting = true
         let targetBase = serverUrl.trimmingCharacters(in: CharacterSet(charactersIn: "/ "))
+        let invalidUrlMsg = store.l10n(
+            "服务器地址格式无效，请以 http:// 或 https:// 开头",
+            "Invalid server URL. Must start with http:// or https://",
+            "サーバー URL が無効です（http:// または https:// で始めてください）"
+        )
         Task {
             do {
                 let res = try await NativeScheduleAPIClient.authenticate(
                     baseUrl: targetBase,
                     mode: authMode,
                     username: username,
-                    password: password
+                    password: password,
+                    invalidUrlMessage: invalidUrlMsg
                 )
-                let feedback = UINotificationFeedbackGenerator()
-                feedback.notificationOccurred(.success)
+                UINotificationFeedbackGenerator().notificationOccurred(.success)
                 store.sendAction(
                     "native-auth-success",
                     payload: [
@@ -266,8 +289,7 @@ struct NativeAuthSheet: View {
                 isSubmitting = false
                 dismiss()
             } catch {
-                let feedback = UINotificationFeedbackGenerator()
-                feedback.notificationOccurred(.error)
+                UINotificationFeedbackGenerator().notificationOccurred(.error)
                 errorMessage = error.localizedDescription
                 isSubmitting = false
             }
@@ -281,42 +303,48 @@ struct NativeSyncSheet: View {
     @ObservedObject var store: NativeChromeStore
     @Environment(\.dismiss) private var dismiss
 
-    private var isZh: Bool { store.locale.hasPrefix("zh") }
-
     var body: some View {
         NavigationStack {
             Form {
-                Section(isZh ? "云端连接状态" : "Sync Status") {
-                    LabeledContent(isZh ? "实时连接 (SSE)" : "Realtime SSE") {
+                Section(store.l10n("云端连接状态", "Sync Status", "同期ステータス")) {
+                    LabeledContent(store.l10n("实时连接 (SSE)", "Realtime SSE", "リアルタイム接続")) {
                         HStack(spacing: 6) {
                             Circle()
                                 .fill(store.liveConnected ? Color.green : Color.secondary)
                                 .frame(width: 8, height: 8)
-                            Text(store.liveConnected ? (isZh ? "已实时连接" : "Live") : (isZh ? "未连接" : "Offline"))
-                                .foregroundStyle(store.liveConnected ? .green : .secondary)
+                            Text(
+                                store.liveConnected
+                                    ? store.l10n("已实时连接", "Live", "接続中")
+                                    : store.l10n("未连接", "Offline", "オフライン")
+                            )
+                            .foregroundStyle(store.liveConnected ? .green : .secondary)
                         }
                     }
 
-                    LabeledContent(isZh ? "服务器" : "Server") {
+                    LabeledContent(store.l10n("服务器", "Server", "サーバー")) {
                         Text(store.backendBaseUrl)
                             .font(.caption.monospaced())
                             .foregroundStyle(.secondary)
                             .lineLimit(1)
                     }
 
-                    LabeledContent(isZh ? "账号" : "Account") {
-                        Text(store.authenticated ? (store.username ?? "-") : (isZh ? "未登录" : "Signed Out"))
-                            .foregroundStyle(store.authenticated ? .primary : .secondary)
+                    LabeledContent(store.l10n("账号", "Account", "アカウント")) {
+                        Text(
+                            store.authenticated
+                                ? (store.username ?? "-")
+                                : store.l10n("未登录", "Signed Out", "未ログイン")
+                        )
+                        .foregroundStyle(store.authenticated ? .primary : .secondary)
                     }
 
-                    LabeledContent(isZh ? "待同步变更" : "Pending Changes") {
+                    LabeledContent(store.l10n("待同步变更", "Pending Changes", "未同期の変更")) {
                         Text("\(store.pendingCount)")
                             .monospacedDigit()
                             .foregroundStyle(store.pendingCount > 0 ? .orange : .secondary)
                     }
 
                     if !store.lastSavedText.isEmpty {
-                        LabeledContent(isZh ? "最近同步" : "Last Synced") {
+                        LabeledContent(store.l10n("最近同步", "Last Synced", "最終同期")) {
                             Text(store.lastSavedText)
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
@@ -326,38 +354,40 @@ struct NativeSyncSheet: View {
 
                 Section {
                     Button {
-                        let feedback = UIImpactFeedbackGenerator(style: .light)
-                        feedback.impactOccurred()
+                        UIImpactFeedbackGenerator(style: .light).impactOccurred()
                         store.sendAction("pull-refresh")
                     } label: {
                         HStack {
-                            Label(isZh ? "立即从云端同步" : "Sync with Cloud Now", systemImage: "arrow.triangle.2.circlepath")
+                            Label(store.l10n("立即从云端同步", "Sync with Cloud Now", "今すぐ同期"), systemImage: "arrow.triangle.2.circlepath")
                             Spacer()
                             if store.isSyncing {
                                 ProgressView()
                             }
                         }
                     }
+                    .disabled(store.isSyncing)
 
-                    Button {
-                        dismiss()
-                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
-                            store.isAuthSheetPresented = true
+                    if store.showAuthButton {
+                        Button {
+                            dismiss()
+                            DispatchQueue.main.asyncAfter(deadline: .now() + 0.28) {
+                                store.isAuthSheetPresented = true
+                            }
+                        } label: {
+                            Label(store.l10n("管理账号与服务器地址", "Manage Account & Server", "アカウント・サーバー設定"), systemImage: "person.crop.circle")
                         }
-                    } label: {
-                        Label(isZh ? "管理账号与服务器地址" : "Manage Account & Server", systemImage: "person.crop.circle")
                     }
                 }
             }
-            .navigationTitle(isZh ? "云端同步" : "Cloud Sync")
+            .navigationTitle(store.l10n("云端同步", "Cloud Sync", "クラウド同期"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button(isZh ? "关闭" : "Close") { dismiss() }
+                    Button(store.l10n("关闭", "Close", "閉じる")) { dismiss() }
                 }
             }
         }
-        .presentationDetents([.medium])
+        .presentationDetents([.medium, .large])
         .presentationDragIndicator(.visible)
         .preferredColorScheme(store.colorScheme)
     }
@@ -372,16 +402,27 @@ struct NativeImportMarkdownSheet: View {
     @State private var markdownText: String = ""
     @State private var importMode: String = "append"
     @State private var showFileImporter: Bool = false
+    @State private var showReplaceConfirm: Bool = false
+    @State private var fileReadError: String? = nil
 
-    private var isZh: Bool { store.locale.hasPrefix("zh") }
+    private var allowedTypes: [UTType] {
+        var types: [UTType] = [.plainText, .utf8PlainText]
+        if let md = UTType(filenameExtension: "md") {
+            types.insert(md, at: 0)
+        }
+        if let markdown = UTType(filenameExtension: "markdown") {
+            types.insert(markdown, at: 0)
+        }
+        return types
+    }
 
     var body: some View {
         NavigationStack {
             Form {
-                Section(isZh ? "导入方式" : "Import Mode") {
+                Section(store.l10n("导入方式", "Import Mode", "インポート方法")) {
                     Picker("", selection: $importMode) {
-                        Text(isZh ? "追加到现有任务" : "Append").tag("append")
-                        Text(isZh ? "替换全部任务" : "Replace All").tag("replace")
+                        Text(store.l10n("追加到现有任务", "Append", "既存に追加")).tag("append")
+                        Text(store.l10n("替换全部任务", "Replace All", "すべて置換")).tag("replace")
                     }
                     .pickerStyle(.segmented)
                     .listRowBackground(Color.clear)
@@ -391,68 +432,119 @@ struct NativeImportMarkdownSheet: View {
                 Section {
                     HStack(spacing: 12) {
                         Button {
+                            fileReadError = nil
                             if let clip = UIPasteboard.general.string {
                                 markdownText = clip
                             }
                         } label: {
-                            Label(isZh ? "粘贴剪贴板" : "Paste", systemImage: "doc.on.clipboard")
+                            Label(store.l10n("粘贴剪贴板", "Paste", "貼り付け"), systemImage: "doc.on.clipboard")
                                 .font(.caption.weight(.medium))
                         }
                         .buttonStyle(.bordered)
 
                         Button {
+                            fileReadError = nil
                             showFileImporter = true
                         } label: {
-                            Label(isZh ? "选择 .md 文件" : "Pick File", systemImage: "folder")
+                            Label(store.l10n("选择 .md 文件", "Pick File", ".md ファイル選択"), systemImage: "folder")
                                 .font(.caption.weight(.medium))
                         }
                         .buttonStyle(.bordered)
+                    }
+
+                    if let fileReadError {
+                        Text(fileReadError)
+                            .font(.footnote)
+                            .foregroundStyle(.red)
                     }
 
                     TextEditor(text: $markdownText)
                         .font(.system(.footnote, design: .monospaced))
                         .frame(minHeight: 180)
                 } header: {
-                    Text(isZh ? "Markdown 内容" : "Markdown Content")
+                    Text(store.l10n("Markdown 内容", "Markdown Content", "Markdown 内容"))
                 }
             }
-            .navigationTitle(isZh ? "导入 Markdown" : "Import Markdown")
+            .scrollDismissesKeyboard(.interactively)
+            .navigationTitle(store.l10n("导入 Markdown", "Import Markdown", "Markdown をインポート"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button(isZh ? "取消" : "Cancel") { dismiss() }
+                    Button(store.l10n("取消", "Cancel", "キャンセル")) { dismiss() }
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button(isZh ? "导入" : "Import") {
-                        let feedback = UINotificationFeedbackGenerator()
-                        feedback.notificationOccurred(.success)
-                        store.sendAction(
-                            "native-import-markdown",
-                            payload: ["content": markdownText, "mode": importMode]
-                        )
-                        dismiss()
+                    Button(store.l10n("导入", "Import", "インポート")) {
+                        if importMode == "replace" {
+                            showReplaceConfirm = true
+                        } else {
+                            performImport()
+                        }
                     }
                     .fontWeight(.semibold)
                     .disabled(markdownText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 }
+                ToolbarItemGroup(placement: .keyboard) {
+                    Spacer()
+                    Button(store.l10n("完成", "Done", "完了")) {
+                        UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+                    }
+                }
+            }
+            .confirmationDialog(
+                store.l10n("替换全部现有任务？", "Replace all existing tasks?", "既存のタスクをすべて置き換えますか？"),
+                isPresented: $showReplaceConfirm,
+                titleVisibility: .visible
+            ) {
+                Button(store.l10n("确认替换导入", "Replace & Import", "置き換えてインポート"), role: .destructive) {
+                    performImport()
+                }
+                Button(store.l10n("取消", "Cancel", "キャンセル"), role: .cancel) {}
+            } message: {
+                Text(
+                    store.l10n(
+                        "现有任务将被新导入的内容覆盖（导入后可在底部提示中撤销）。",
+                        "Existing tasks will be replaced. You can undo from the toast banner.",
+                        "既存のタスクは上書きされます（下部のバナーから元に戻せます）。"
+                    )
+                )
             }
             .fileImporter(
                 isPresented: $showFileImporter,
-                allowedContentTypes: [.plainText, .utf8PlainText],
+                allowedContentTypes: allowedTypes,
                 allowsMultipleSelection: false
             ) { result in
-                if case .success(let urls) = result, let url = urls.first {
+                switch result {
+                case .success(let urls):
+                    guard let url = urls.first else { return }
                     let accessed = url.startAccessingSecurityScopedResource()
                     defer { if accessed { url.stopAccessingSecurityScopedResource() } }
-                    if let content = try? String(contentsOf: url, encoding: .utf8) {
-                        markdownText = content
+                    do {
+                        markdownText = try String(contentsOf: url, encoding: .utf8)
+                        fileReadError = nil
+                    } catch {
+                        fileReadError = store.l10n(
+                            "无法读取该文件，请确认它是 UTF-8 文本或 Markdown 文件。",
+                            "Could not read file as UTF-8 text.",
+                            "UTF-8 テキストとして読み込めませんでした。"
+                        )
                     }
+                case .failure(let err):
+                    fileReadError = err.localizedDescription
                 }
             }
         }
         .presentationDetents([.large])
         .presentationDragIndicator(.visible)
         .preferredColorScheme(store.colorScheme)
+    }
+
+    private func performImport() {
+        UINotificationFeedbackGenerator().notificationOccurred(.success)
+        store.sendAction(
+            "native-import-markdown",
+            payload: ["content": markdownText, "mode": importMode]
+        )
+        dismiss()
     }
 }
 
@@ -474,8 +566,6 @@ struct NativeShareExportSheet: View {
     @State private var formatTab: String = "plain"
     @State private var copied: Bool = false
 
-    private var isZh: Bool { store.locale.hasPrefix("zh") }
-
     private var activeText: String {
         formatTab == "markdown" ? payload.markdown : payload.plainText
     }
@@ -485,7 +575,7 @@ struct NativeShareExportSheet: View {
             Form {
                 Section {
                     Picker("", selection: $formatTab) {
-                        Text(isZh ? "纯文本（适合微信/飞书）" : "Plain Text").tag("plain")
+                        Text(store.l10n("纯文本（适合微信/飞书）", "Plain Text", "プレーンテキスト")).tag("plain")
                         Text("Markdown").tag("markdown")
                     }
                     .pickerStyle(.segmented)
@@ -493,7 +583,13 @@ struct NativeShareExportSheet: View {
                     .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
                 }
 
-                Section(isZh ? "预览（共 \(payload.taskCount) 项）" : "Preview (\(payload.taskCount))") {
+                Section(
+                    store.l10n(
+                        "预览（共 \(payload.taskCount) 项）",
+                        "Preview (\(payload.taskCount))",
+                        "プレビュー (\(payload.taskCount) 件)"
+                    )
+                ) {
                     ScrollView {
                         Text(activeText)
                             .font(formatTab == "markdown" ? .system(.footnote, design: .monospaced) : .footnote)
@@ -505,21 +601,25 @@ struct NativeShareExportSheet: View {
 
                 Section {
                     ShareLink(item: activeText, subject: Text(payload.title)) {
-                        Label(isZh ? "调用系统原生分享..." : "Share via iOS Share Sheet...", systemImage: "square.and.arrow.up")
-                            .fontWeight(.semibold)
+                        Label(
+                            store.l10n("调用系统原生分享...", "Share via iOS Share Sheet...", "iOS の共有シートで共有..."),
+                            systemImage: "square.and.arrow.up"
+                        )
+                        .fontWeight(.semibold)
                     }
 
                     Button {
                         UIPasteboard.general.string = activeText
-                        let feedback = UINotificationFeedbackGenerator()
-                        feedback.notificationOccurred(.success)
+                        UINotificationFeedbackGenerator().notificationOccurred(.success)
                         copied = true
                         DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
                             copied = false
                         }
                     } label: {
                         Label(
-                            copied ? (isZh ? "已复制到剪贴板" : "Copied!") : (isZh ? "复制到剪贴板" : "Copy to Clipboard"),
+                            copied
+                                ? store.l10n("已复制到剪贴板", "Copied!", "コピーしました")
+                                : store.l10n("复制到剪贴板", "Copy to Clipboard", "クリップボードにコピー"),
                             systemImage: copied ? "checkmark.circle.fill" : "doc.on.doc"
                         )
                         .foregroundStyle(copied ? .green : .accentColor)
@@ -530,7 +630,7 @@ struct NativeShareExportSheet: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button(isZh ? "关闭" : "Close") {
+                    Button(store.l10n("关闭", "Close", "閉じる")) {
                         store.activeSharePayload = nil
                         dismiss()
                     }

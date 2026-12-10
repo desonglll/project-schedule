@@ -141,13 +141,13 @@ export function MilestoneSkillsModal({ project, workItem, onClose }: MilestoneSk
         type="button"
         aria-label={t.skills.cancel}
         onClick={onClose}
-        className="fixed inset-0 bg-ink-primary/20 backdrop-blur-[1px]"
+        className="animate-scrim-enter fixed inset-0 bg-black/45 backdrop-blur-[2px]"
       />
       <div
         role="dialog"
         aria-modal="true"
         aria-label={t.skills.modalTitle(workItem)}
-        className="surface-floating relative z-10 flex max-h-[92dvh] w-full max-w-[520px] flex-col overflow-hidden rounded-[var(--radius-card)] border border-line shadow-[var(--shadow-floating)] sm:max-h-[85vh]"
+        className="animate-sheet-enter surface-floating relative z-10 flex max-h-[92dvh] w-full max-w-[520px] flex-col overflow-hidden rounded-[var(--radius-card)] border border-line shadow-[var(--shadow-floating)] sm:max-h-[85vh]"
       >
         <header className="flex items-start justify-between gap-3 border-b border-line/80 px-4 py-3.5 sm:px-5 sm:py-4">
           <div className="min-w-0 space-y-1">

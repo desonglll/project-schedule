@@ -100,9 +100,9 @@ export function AuthModal({ onSynced, onSignedOut, onNotify, onClose }: AuthModa
         role="dialog"
         aria-modal="true"
         aria-label={t.auth.modalTitle}
-        className="animate-sheet-enter relative z-10 flex w-full flex-col overflow-hidden rounded-t-[20px] border border-line bg-surface shadow-[var(--shadow-floating)] sm:max-w-[440px] sm:rounded-[var(--radius-card)]"
+        className="animate-sheet-enter relative z-10 flex max-h-[90dvh] w-full flex-col overflow-hidden rounded-t-[20px] border border-line bg-surface shadow-[var(--shadow-floating)] sm:max-w-[440px] sm:rounded-[var(--radius-card)]"
       >
-        <div className="flex items-center justify-between gap-2 border-b border-line px-4 py-3">
+        <div className="flex shrink-0 items-center justify-between gap-2 border-b border-line px-4 py-3">
           <div className="flex items-center gap-2">
             <Cloud className="h-4 w-4 text-ink-secondary" />
             <h2 className="text-[var(--text-body)] font-semibold text-ink-primary">
@@ -119,7 +119,7 @@ export function AuthModal({ onSynced, onSignedOut, onNotify, onClose }: AuthModa
           </button>
         </div>
 
-        <div className="space-y-4 p-4">
+        <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
           {/* Backend URL selector */}
           <form onSubmit={(e) => void handleApplyUrl(e)} className="space-y-1.5">
             <div className="flex items-center justify-between gap-2">

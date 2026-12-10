@@ -69,7 +69,6 @@ export function TaskAttachmentStrip({ attachments, onRemove }: TaskAttachmentStr
                     void openNativeBrowser(resolvedUrl);
                   }
                 }}
-                aria-label={t.details.downloadAttachmentAria(att.name)}
                 className="block truncate text-[var(--text-micro)] font-medium text-ink-primary hover:underline"
               >
                 {att.name}
@@ -83,6 +82,14 @@ export function TaskAttachmentStrip({ attachments, onRemove }: TaskAttachmentStr
               <a
                 href={resolvedUrl}
                 download={att.name}
+                target="_blank"
+                rel="noopener noreferrer"
+                onClick={(event) => {
+                  if (isIosNativeApp() && /^https?:\/\//i.test(resolvedUrl)) {
+                    event.preventDefault();
+                    void openNativeBrowser(resolvedUrl);
+                  }
+                }}
                 aria-label={t.details.downloadAttachmentAria(att.name)}
                 className="inline-flex h-5 w-5 items-center justify-center rounded text-ink-muted transition-colors hover:bg-surface-hover hover:text-ink-primary"
               >

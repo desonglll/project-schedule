@@ -113,6 +113,9 @@ export function SyncHistoryModal({ onClose }: SyncHistoryModalProps) {
 
   useEffect(() => {
     void loadHistory();
+  }, [loadHistory]);
+
+  useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape' && !restoreTarget) {
         event.preventDefault();
@@ -121,7 +124,7 @@ export function SyncHistoryModal({ onClose }: SyncHistoryModalProps) {
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [loadHistory, onClose, restoreTarget]);
+  }, [onClose, restoreTarget]);
 
   const pendingDiff = useMemo(() => {
     if (!lastSyncedTasks) {

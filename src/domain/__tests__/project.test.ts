@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { compareNaturalNames } from '../project.ts';
+import { compareNaturalNames, summarizeProjects } from '../project.ts';
+import { createScheduleTask } from '../task.ts';
 
 describe('compareNaturalNames', () => {
   it('orders numeric milestones naturally so M9 precedes M10', () => {
@@ -20,5 +21,13 @@ describe('compareNaturalNames', () => {
       '第9期',
       '第10期',
     ]);
+  });
+
+  it('merges project summaries case-insensitively', () => {
+    const t1 = createScheduleTask({ title: 'A', project: 'Alpha' }, '2026-12-08T01:00:00Z', '1');
+    const t2 = createScheduleTask({ title: 'B', project: 'alpha' }, '2026-12-08T01:00:00Z', '2');
+    const summaries = summarizeProjects([t1, t2]);
+    expect(summaries).toHaveLength(1);
+    expect(summaries[0]).toMatchObject({ name: 'Alpha', total: 2, active: 2, done: 0 });
   });
 });

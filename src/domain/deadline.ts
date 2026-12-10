@@ -156,10 +156,14 @@ export function normalizeDeadlineInput(input: string, now: Date = new Date()): s
 }
 
 export function isValidDeadline(value: string): boolean {
-  if (ISO_DATE_PATTERN.test(value)) {
-    return isValidIsoDate(value);
+  const trimmed = value.trim();
+  if (!trimmed) {
+    return false;
   }
-  const localMatch = LOCAL_DATETIME_PATTERN.exec(value);
+  if (ISO_DATE_PATTERN.test(trimmed)) {
+    return isValidIsoDate(trimmed);
+  }
+  const localMatch = LOCAL_DATETIME_PATTERN.exec(trimmed);
   if (localMatch) {
     const dateIso = `${localMatch[1]}-${localMatch[2]}-${localMatch[3]}`;
     const hours = Number(localMatch[4]);
@@ -167,15 +171,20 @@ export function isValidDeadline(value: string): boolean {
     const seconds = Number(localMatch[6] ?? '0');
     return isValidIsoDate(dateIso) && hours <= 23 && minutes <= 59 && seconds <= 59;
   }
-  return !Number.isNaN(Date.parse(value));
+  // Require ISO-like date prefix for zoned timestamps so bare numbers like "1" don't pass
+  if (!/^\d{4}-\d{2}-\d{2}[T ]/.test(trimmed)) {
+    return false;
+  }
+  return !Number.isNaN(Date.parse(trimmed));
 }
 
 export function parseDeadlineMs(deadline: string): number {
-  if (ISO_DATE_PATTERN.test(deadline)) {
-    const [year = 2026, month = 1, day = 1] = deadline.split('-').map(Number);
+  const trimmed = deadline.trim();
+  if (ISO_DATE_PATTERN.test(trimmed)) {
+    const [year = 2026, month = 1, day = 1] = trimmed.split('-').map(Number);
     return new Date(year, month - 1, day, 23, 59, 59, 999).getTime();
   }
-  const localMatch = LOCAL_DATETIME_PATTERN.exec(deadline);
+  const localMatch = LOCAL_DATETIME_PATTERN.exec(trimmed);
   if (localMatch) {
     const year = Number(localMatch[1]);
     const month = Number(localMatch[2]);
@@ -185,11 +194,18 @@ export function parseDeadlineMs(deadline: string): number {
     const seconds = Number(localMatch[6] ?? '0');
     return new Date(year, month - 1, day, hours, minutes, seconds, 0).getTime();
   }
-  return Date.parse(deadline);
+  return Date.parse(trimmed);
 }
 
 export function compareDeadlines(a: string, b: string): number {
-  return parseDeadlineMs(a) - parseDeadlineMs(b);
+  const msA = parseDeadlineMs(a);
+  const msB = parseDeadlineMs(b);
+  const aInvalid = Number.isNaN(msA);
+  const bInvalid = Number.isNaN(msB);
+  if (aInvalid && bInvalid) return a.localeCompare(b);
+  if (aInvalid) return 1;
+  if (bInvalid) return -1;
+  return msA - msB;
 }
 
 export function extractLocalDateTimeParts(deadline: string): LocalDateTimeParts {
@@ -417,20 +433,22 @@ export function describeDeadline(
 
   if (diffMs < MS_PER_HOUR) {
     const mins = Math.max(1, Math.ceil(diffMs / MS_PER_MINUTE));
-    return {
-      urgency: 'today',
-      hasTime: true,
-      diffMs,
-      daysDiff,
-      relativeLabel: formatRelativeLabel('in_min', mins, locale),
-      shortDateLabel,
-      timeLabel,
-      compactLabel,
-    };
+    if (mins < 60) {
+      return {
+        urgency: 'today',
+        hasTime: true,
+        diffMs,
+        daysDiff,
+        relativeLabel: formatRelativeLabel('in_min', mins, locale),
+        shortDateLabel,
+        timeLabel,
+        compactLabel,
+      };
+    }
   }
 
-  if (diffMs < 12 * MS_PER_HOUR && daysDiff === 0) {
-    const hours = Math.round(diffMs / MS_PER_HOUR);
+  if (diffMs < 12 * MS_PER_HOUR && (daysDiff === 0 || diffMs < 6 * MS_PER_HOUR)) {
+    const hours = Math.max(1, Math.round(diffMs / MS_PER_HOUR));
     return {
       urgency: 'today',
       hasTime: true,

@@ -1,5 +1,11 @@
 import { compareDeadlines } from './deadline.ts';
-import { isTaskCompleted, isTaskQueued, type ScheduleTask, transitionTaskStatus } from './task.ts';
+import {
+  isSubtask,
+  isTaskCompleted,
+  isTaskQueued,
+  type ScheduleTask,
+  transitionTaskStatus,
+} from './task.ts';
 
 export const QUEUE_DROP_ZONE_ID = 'drop-zone:queued';
 export const SCHEDULE_DROP_ZONE_ID = 'drop-zone:scheduled';
@@ -162,7 +168,7 @@ export function normalizeQueueOrders(tasks: readonly ScheduleTask[]): ScheduleTa
   });
 
   return tasks.map((task) => {
-    if (isTaskCompleted(task)) {
+    if (isTaskCompleted(task) || isSubtask(task)) {
       return task.queueOrder === null ? task : { ...task, queueOrder: null };
     }
     const normalized = orderById.get(task.id) ?? null;
@@ -195,7 +201,7 @@ export function jumpTaskInQueue(
   nowIso: string = new Date().toISOString(),
 ): ScheduleTask[] {
   const target = tasks.find((t) => t.id === taskId);
-  if (!target) {
+  if (!target || isSubtask(target)) {
     return [...tasks];
   }
 

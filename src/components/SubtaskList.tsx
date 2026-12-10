@@ -17,10 +17,11 @@ import { TaskStatusBadge } from './TaskStatusBadge';
 
 interface SubtaskListProps {
   parentTask: ScheduleTask;
+  now?: Date;
   renderChildDetail?: (childTask: ScheduleTask) => ReactNode;
 }
 
-export function SubtaskList({ parentTask, renderChildDetail }: SubtaskListProps) {
+export function SubtaskList({ parentTask, now: propNow, renderChildDetail }: SubtaskListProps) {
   const { t } = useI18n();
   const tasks = useTaskStore((state) => state.tasks);
   const addTask = useTaskStore((state) => state.addTask);
@@ -33,7 +34,7 @@ export function SubtaskList({ parentTask, renderChildDetail }: SubtaskListProps)
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editingDraft, setEditingDraft] = useState('');
   const [expandedChildId, setExpandedChildId] = useState<string | null>(null);
-  const [now] = useState(() => new Date());
+  const now = propNow ?? new Date();
   const addInputRef = useRef<HTMLInputElement>(null);
   const editInputRef = useRef<HTMLInputElement>(null);
 
@@ -210,7 +211,7 @@ export function SubtaskList({ parentTask, renderChildDetail }: SubtaskListProps)
                       <span
                         className={`flex h-4 w-4 items-center justify-center rounded-[var(--radius-checkbox)] border transition-all duration-150 peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-progress-fg active:scale-90 ${
                           completed
-                            ? 'animate-check-pop border-done-fg bg-done-fg text-white'
+                            ? 'animate-check-pop border-done-fg bg-done-fg text-on-semantic'
                             : 'border-line-strong bg-surface hover:border-ink-secondary'
                         }`}
                       >

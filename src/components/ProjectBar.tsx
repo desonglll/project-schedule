@@ -19,6 +19,7 @@ interface ProjectBarProps {
 }
 
 const POPOVER_WIDTH = 288;
+const POPOVER_ESTIMATED_HEIGHT = 240;
 
 function computePopoverPosition(anchor: HTMLElement | null): { top: number; left: number } {
   if (!anchor || typeof window === 'undefined') {
@@ -27,7 +28,11 @@ function computePopoverPosition(anchor: HTMLElement | null): { top: number; left
   const rect = anchor.getBoundingClientRect();
   const maxLeft = Math.max(12, window.innerWidth - POPOVER_WIDTH - 12);
   const left = Math.min(Math.max(12, rect.left), maxLeft);
-  const top = rect.bottom + 8;
+  const spaceBelow = window.innerHeight - rect.bottom - 12;
+  const top =
+    spaceBelow >= POPOVER_ESTIMATED_HEIGHT
+      ? rect.bottom + 8
+      : Math.max(12, rect.top - POPOVER_ESTIMATED_HEIGHT - 8);
   return { top, left };
 }
 
@@ -164,7 +169,7 @@ export function ProjectBar({ tasks, onRenameProject, onClearProject }: ProjectBa
   const showUnassignedPill = groups.length > 0 && unassignedActive > 0;
 
   return (
-    <div className="-mx-4 px-4 sm:mx-0 sm:px-0">
+    <div data-no-marquee="true" className="-mx-4 px-4 sm:mx-0 sm:px-0">
       <div
         role="tablist"
         aria-label={t.projects.barAria}
@@ -289,7 +294,7 @@ export function ProjectBar({ tasks, onRenameProject, onClearProject }: ProjectBa
                 selectedProject === UNASSIGNED_PROJECT_FILTER ? null : UNASSIGNED_PROJECT_FILTER,
               )
             }
-            className={`inline-flex h-7 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-[var(--radius-pill)] px-2.5 text-[var(--text-micro)] font-medium transition-colors ${
+            className={`inline-flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-[var(--radius-pill)] px-3 text-[12px] font-medium transition-colors sm:h-7 sm:px-2.5 sm:text-[var(--text-micro)] ${
               selectedProject === UNASSIGNED_PROJECT_FILTER
                 ? 'bg-surface-hover text-ink-primary ring-1 ring-inset ring-line-strong'
                 : 'border border-line bg-surface text-ink-muted hover:border-line-strong hover:text-ink-primary'
@@ -312,7 +317,7 @@ export function ProjectBar({ tasks, onRenameProject, onClearProject }: ProjectBa
               setCreateOpen(true);
             }
           }}
-          className="inline-flex h-7 shrink-0 items-center gap-1 whitespace-nowrap rounded-[var(--radius-pill)] border border-dashed border-line px-2.5 text-[var(--text-micro)] text-ink-muted transition-colors hover:border-line-strong hover:bg-surface hover:text-ink-primary"
+          className="inline-flex h-8 shrink-0 items-center gap-1 whitespace-nowrap rounded-[var(--radius-pill)] border border-dashed border-line px-3 text-[12px] text-ink-muted transition-colors hover:border-line-strong hover:bg-surface hover:text-ink-primary sm:h-7 sm:px-2.5 sm:text-[var(--text-micro)]"
         >
           <FolderPlus className="h-3 w-3 shrink-0" />
           <span>{t.projects.newButton}</span>
@@ -324,7 +329,7 @@ export function ProjectBar({ tasks, onRenameProject, onClearProject }: ProjectBa
           <div
             ref={popoverElRef}
             style={{ top: popoverPos.top, left: popoverPos.left, width: POPOVER_WIDTH }}
-            className="surface-floating animate-popover-enter fixed z-50 rounded-[var(--radius-card)] border border-line p-3.5 shadow-[var(--shadow-floating)]"
+            className="surface-floating animate-popover-enter fixed z-50 max-h-[calc(100dvh-24px)] overflow-y-auto rounded-[var(--radius-card)] border border-line p-3.5 shadow-[var(--shadow-floating)]"
           >
             <form onSubmit={handleCreate} className="space-y-3">
               <div className="text-[var(--text-caption)] font-semibold text-ink-primary">

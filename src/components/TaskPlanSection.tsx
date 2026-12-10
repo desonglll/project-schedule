@@ -57,12 +57,17 @@ export function TaskPlanSection({ task, onUpdateTask }: TaskPlanSectionProps) {
     prevHasPlanRef.current = hasPlan;
   }, [hasPlan]);
 
+  const pendingSaveRef = useRef<{ taskId: string; markdown: string } | null>(null);
+  const onUpdateTaskRef = useRef(onUpdateTask);
+  onUpdateTaskRef.current = onUpdateTask;
+
   const flushSave = useCallback(
     (markdown: string) => {
       if (saveTimerRef.current !== null) {
         window.clearTimeout(saveTimerRef.current);
         saveTimerRef.current = null;
       }
+      pendingSaveRef.current = null;
       if (markdown.trim() !== (task.plan ?? '').trim()) {
         onUpdateTask(task.id, { plan: markdown });
       }
@@ -73,11 +78,13 @@ export function TaskPlanSection({ task, onUpdateTask }: TaskPlanSectionProps) {
   const scheduleSave = useCallback(
     (markdown: string) => {
       latestMarkdownRef.current = markdown;
+      pendingSaveRef.current = { taskId: task.id, markdown };
       if (saveTimerRef.current !== null) {
         window.clearTimeout(saveTimerRef.current);
       }
       saveTimerRef.current = window.setTimeout(() => {
         saveTimerRef.current = null;
+        pendingSaveRef.current = null;
         onUpdateTask(task.id, { plan: markdown });
       }, 320);
     },
@@ -127,6 +134,12 @@ export function TaskPlanSection({ task, onUpdateTask }: TaskPlanSectionProps) {
     return () => {
       if (saveTimerRef.current !== null) {
         window.clearTimeout(saveTimerRef.current);
+        saveTimerRef.current = null;
+      }
+      if (pendingSaveRef.current) {
+        const pending = pendingSaveRef.current;
+        pendingSaveRef.current = null;
+        onUpdateTaskRef.current(pending.taskId, { plan: pending.markdown });
       }
     };
   }, []);
@@ -292,11 +305,12 @@ export function TaskPlanSection({ task, onUpdateTask }: TaskPlanSectionProps) {
           )}
 
           {!sourceMode && editor && (
-            <div className="grid grid-rows-[0fr] opacity-0 transition-[grid-template-rows,opacity] duration-150 ease-[var(--ease-spring)] group-focus-within/plan:grid-rows-[1fr] group-focus-within/plan:opacity-100 group-hover/plan:grid-rows-[1fr] group-hover/plan:opacity-100">
+            <div className="touch-expand-grid grid grid-rows-[0fr] opacity-0 transition-[grid-template-rows,opacity] duration-150 ease-[var(--ease-spring)] group-focus-within/plan:grid-rows-[1fr] group-focus-within/plan:opacity-100 group-hover/plan:grid-rows-[1fr] group-hover/plan:opacity-100">
               <div className="overflow-hidden">
                 <div className="mt-2 flex flex-wrap items-center gap-0.5 border-t border-line/45 pt-1.5">
                   <button
                     type="button"
+                    onMouseDown={(e) => e.preventDefault()}
                     onClick={() => editor.chain().focus().toggleBold().run()}
                     title={t.details.bold}
                     aria-label={t.details.bold}
@@ -306,6 +320,7 @@ export function TaskPlanSection({ task, onUpdateTask }: TaskPlanSectionProps) {
                   </button>
                   <button
                     type="button"
+                    onMouseDown={(e) => e.preventDefault()}
                     onClick={() => editor.chain().focus().toggleItalic().run()}
                     title={t.details.italic}
                     aria-label={t.details.italic}
@@ -315,6 +330,7 @@ export function TaskPlanSection({ task, onUpdateTask }: TaskPlanSectionProps) {
                   </button>
                   <button
                     type="button"
+                    onMouseDown={(e) => e.preventDefault()}
                     onClick={() => editor.chain().focus().toggleCode().run()}
                     title={t.details.code}
                     aria-label={t.details.code}
@@ -324,6 +340,7 @@ export function TaskPlanSection({ task, onUpdateTask }: TaskPlanSectionProps) {
                   </button>
                   <button
                     type="button"
+                    onMouseDown={(e) => e.preventDefault()}
                     onClick={() => editor.chain().focus().toggleHeading({ level: 2 }).run()}
                     title={t.details.heading}
                     aria-label={t.details.heading}
@@ -333,6 +350,7 @@ export function TaskPlanSection({ task, onUpdateTask }: TaskPlanSectionProps) {
                   </button>
                   <button
                     type="button"
+                    onMouseDown={(e) => e.preventDefault()}
                     onClick={() => editor.chain().focus().toggleBulletList().run()}
                     title={t.details.bulletList}
                     aria-label={t.details.bulletList}
@@ -342,6 +360,7 @@ export function TaskPlanSection({ task, onUpdateTask }: TaskPlanSectionProps) {
                   </button>
                   <button
                     type="button"
+                    onMouseDown={(e) => e.preventDefault()}
                     onClick={() => editor.chain().focus().toggleTaskList().run()}
                     title={t.details.taskList}
                     aria-label={t.details.taskList}
@@ -351,6 +370,7 @@ export function TaskPlanSection({ task, onUpdateTask }: TaskPlanSectionProps) {
                   </button>
                   <button
                     type="button"
+                    onMouseDown={(e) => e.preventDefault()}
                     onClick={() => editor.chain().focus().toggleBlockquote().run()}
                     title={t.details.quote}
                     aria-label={t.details.quote}

@@ -68,13 +68,14 @@ export function TaskDetailDrawer({
         type="button"
         aria-label={t.board.closeDrawerAria}
         onClick={onClose}
-        className="fixed inset-0 bg-ink-primary/15 backdrop-blur-[1px]"
+        className="animate-scrim-enter fixed inset-0 bg-black/45 backdrop-blur-[2px]"
       />
       <aside
         role="dialog"
         aria-modal="true"
         aria-label={task.title}
-        className="relative z-10 flex h-full w-full max-w-[560px] flex-col border-l border-line bg-surface shadow-[var(--shadow-floating)]"
+        data-no-marquee="true"
+        className="animate-drawer-enter relative z-10 flex h-full w-full max-w-[560px] flex-col border-l border-line bg-surface shadow-[var(--shadow-floating)]"
       >
         {/* Drawer Header */}
         <header className="flex flex-col gap-3 border-b border-line/80 px-4 py-3.5 sm:px-5 sm:py-4">
@@ -125,7 +126,7 @@ export function TaskDetailDrawer({
                 type="button"
                 onClick={() => onSetStatus(task.id, 'done')}
                 title={t.board.approveTitle}
-                className="inline-flex h-6 items-center gap-1 whitespace-nowrap rounded-[var(--radius-pill)] bg-done-bg px-2.5 text-[12px] font-medium text-done-fg transition-colors hover:bg-done-fg hover:text-white"
+                className="inline-flex h-6 items-center gap-1 whitespace-nowrap rounded-[var(--radius-pill)] bg-done-bg px-2.5 text-[12px] font-medium text-done-fg transition-colors hover:bg-done-fg hover:text-on-semantic"
               >
                 <Check className="h-3 w-3 shrink-0" />
                 <span>{t.board.approve}</span>

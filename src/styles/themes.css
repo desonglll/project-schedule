@@ -9,12 +9,30 @@
 
 :root[data-mode="dark"] {
   color-scheme: dark;
+  --color-on-semantic: #111318;
   --color-blocked-fg: #fb923c;
   --color-blocked-bg: #2b1d14;
   --color-blocked-line: #4f2f1c;
   --color-review-fg: #a78bfa;
   --color-review-bg: #221c33;
   --color-review-line: #3b2e5e;
+
+  --color-proj-indigo-bg: rgba(129, 140, 248, 0.18);
+  --color-proj-indigo-fg: #a5b4fc;
+  --color-proj-emerald-bg: rgba(52, 211, 153, 0.16);
+  --color-proj-emerald-fg: #6ee7b7;
+  --color-proj-amber-bg: rgba(251, 191, 36, 0.16);
+  --color-proj-amber-fg: #fcd34d;
+  --color-proj-rose-bg: rgba(251, 113, 133, 0.18);
+  --color-proj-rose-fg: #fda4af;
+  --color-proj-sky-bg: rgba(56, 189, 248, 0.17);
+  --color-proj-sky-fg: #7dd3fc;
+  --color-proj-violet-bg: rgba(167, 139, 250, 0.18);
+  --color-proj-violet-fg: #c4b5fd;
+  --color-proj-teal-bg: rgba(45, 212, 191, 0.16);
+  --color-proj-teal-fg: #5eead4;
+  --color-proj-orange-bg: rgba(251, 146, 60, 0.18);
+  --color-proj-orange-fg: #fdba74;
 }
 
 /* ── 1. NOTION ────────────────────────────────────────────────────────────── */

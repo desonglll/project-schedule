@@ -38,7 +38,7 @@ interface TaskRowMenuProps {
 }
 
 const MENU_WIDTH = 240;
-const MENU_ESTIMATED_HEIGHT = 210;
+const MENU_ESTIMATED_HEIGHT = 320;
 const VIEWPORT_MARGIN = 12;
 
 export function TaskRowMenu({
@@ -142,7 +142,7 @@ export function TaskRowMenu({
         onClick={handleTriggerClick}
         aria-haspopup="menu"
         aria-expanded={open}
-        aria-label={t.header.dataMenuAria}
+        aria-label={`${task.title} — ${t.header.dataMenuAria}`}
         className={`inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-[var(--radius-control)] transition-colors active:scale-[0.95] md:h-6 md:w-6 ${
           open
             ? 'bg-surface-hover text-ink-primary'
@@ -221,11 +221,12 @@ function TaskRowMenuPopover({
       return;
     }
     const rect = trigger.getBoundingClientRect();
+    const menuHeight = menuRef.current?.offsetHeight || MENU_ESTIMATED_HEIGHT;
     const spaceBelow = window.innerHeight - rect.bottom - VIEWPORT_MARGIN;
     const top =
-      spaceBelow >= MENU_ESTIMATED_HEIGHT
+      spaceBelow >= menuHeight
         ? rect.bottom + 6
-        : Math.max(VIEWPORT_MARGIN, rect.top - MENU_ESTIMATED_HEIGHT - 6);
+        : Math.max(VIEWPORT_MARGIN, rect.top - menuHeight - 6);
     const left = Math.max(
       VIEWPORT_MARGIN,
       Math.min(rect.right - MENU_WIDTH, window.innerWidth - MENU_WIDTH - VIEWPORT_MARGIN),
