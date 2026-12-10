@@ -68,12 +68,16 @@ struct NativeTaskComposerSheet: View {
                         isOn: $includeTime
                     )
 
-                    Picker(store.l10n("初始状态", "Status", "ステータス"), selection: $status) {
-                        Text(store.l10n("待办", "To Do", "未着手")).tag("todo")
-                        Text(store.l10n("进行中", "In Progress", "進行中")).tag("in_progress")
-                        Text(store.l10n("待验收", "In Review", "レビュー待ち")).tag("in_review")
-                        Text(store.l10n("阻塞", "Blocked", "ブロック")).tag("blocked")
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 8) {
+                            statusChip("todo", label: store.l10n("待办", "To Do", "未着手"), icon: "circle", color: .secondary)
+                            statusChip("in_progress", label: store.l10n("进行中", "In Progress", "進行中"), icon: "play.circle.fill", color: .blue)
+                            statusChip("in_review", label: store.l10n("待验收", "In Review", "レビュー待ち"), icon: "eye.circle.fill", color: .purple)
+                            statusChip("blocked", label: store.l10n("阻塞", "Blocked", "ブロック"), icon: "exclamationmark.triangle.fill", color: .red)
+                        }
+                        .padding(.vertical, 2)
                     }
+                    .listRowInsets(EdgeInsets(top: 6, leading: 16, bottom: 6, trailing: 16))
 
                     Toggle(
                         store.l10n("插队到优先队列顶部", "Jump to Priority Queue", "優先キューの先頭に挿入"),
@@ -223,6 +227,34 @@ struct NativeTaskComposerSheet: View {
             store.composerPresetWorkItem = nil
             store.composerPresetStatus = nil
         }
+    }
+
+    private func statusChip(_ id: String, label: String, icon: String, color: Color) -> some View {
+        let isSelected = status == id
+        return Button {
+            UISelectionFeedbackGenerator().selectionChanged()
+            status = id
+        } label: {
+            HStack(spacing: 5) {
+                Image(systemName: icon)
+                    .font(.caption.weight(.semibold))
+                Text(label)
+                    .font(.subheadline.weight(isSelected ? .semibold : .regular))
+            }
+            .padding(.horizontal, 11)
+            .padding(.vertical, 6)
+            .background(
+                Capsule()
+                    .fill(isSelected ? color.opacity(store.isDark ? 0.28 : 0.16) : Color.secondary.opacity(0.1))
+            )
+            .overlay(
+                Capsule()
+                    .strokeBorder(isSelected ? color.opacity(0.65) : Color.clear, lineWidth: 1)
+            )
+            .foregroundStyle(isSelected ? color : Color.primary)
+            .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
     }
 
     private func quickDateChip(_ label: String, daysOffset: Int) -> some View {

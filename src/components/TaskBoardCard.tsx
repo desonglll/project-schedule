@@ -150,8 +150,42 @@ function BoardCardSurface({
           }
         }
       }}
-      className={`touch-no-callout group rounded-[var(--radius-control)] border bg-surface p-2.5 transition-[border-color,background-color,transform] duration-150 ${
-        multiSelectMode ? 'cursor-pointer select-none' : ''
+      onKeyDown={(event) => {
+        if (isDragPreview || event.target !== event.currentTarget) return;
+        if (event.key === 'Enter' || event.key === ' ') {
+          event.preventDefault();
+          if (multiSelectMode) {
+            onToggleMultiSelect(task.id, event.shiftKey);
+          } else {
+            onToggleExpand();
+          }
+        }
+      }}
+      onClick={(event) => {
+        if (isDragPreview) return;
+        if (shouldSuppressClick()) {
+          event.preventDefault();
+          return;
+        }
+        if (handledMouseDownToggleRef.current) {
+          handledMouseDownToggleRef.current = false;
+          return;
+        }
+        const el = event.target as HTMLElement | null;
+        if (el?.closest('button, input, textarea, a, [data-drag-handle="true"]')) {
+          return;
+        }
+        if (multiSelectMode) {
+          onToggleMultiSelect(task.id, event.shiftKey);
+          return;
+        }
+        if (event.metaKey || event.ctrlKey || event.shiftKey) {
+          return;
+        }
+        onToggleExpand();
+      }}
+      className={`touch-no-callout group cursor-pointer rounded-[var(--radius-control)] border bg-surface p-2.5 transition-[border-color,background-color,transform] duration-150 ${
+        multiSelectMode ? 'select-none' : ''
       } ${isPressing ? 'scale-[0.985] border-accent/60 bg-progress-bg/25' : ''} ${
         isDragPreview
           ? 'border-line-strong shadow-[var(--shadow-drag)]'
@@ -230,6 +264,7 @@ function BoardCardSurface({
       <button
         type="button"
         onClick={(event) => {
+          event.stopPropagation();
           if (isDragPreview) return;
           if (shouldSuppressClick()) {
             event.preventDefault();

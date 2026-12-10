@@ -2,7 +2,14 @@ import { type DraggableAttributes, useDraggable, useDroppable } from '@dnd-kit/c
 import type { SyntheticListenerMap } from '@dnd-kit/core/dist/hooks/utilities';
 import { useSortable } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
-import { CheckSquare, ClipboardList, FileText, GripVertical, Paperclip } from 'lucide-react';
+import {
+  CheckSquare,
+  ClipboardList,
+  FileText,
+  GripVertical,
+  Paperclip,
+  Pencil,
+} from 'lucide-react';
 import {
   type CSSProperties,
   type KeyboardEvent,
@@ -159,15 +166,6 @@ function TaskRowBody({
   const rowElRef = useRef<HTMLLIElement | null>(null);
   const lastRenameSeqRef = useRef<number | undefined>(renameRequestSeq);
   const handledMouseDownToggleRef = useRef(false);
-  const clickExpandTimerRef = useRef<number | null>(null);
-
-  useEffect(() => {
-    return () => {
-      if (clickExpandTimerRef.current !== null) {
-        window.clearTimeout(clickExpandTimerRef.current);
-      }
-    };
-  }, []);
 
   const { isPressing, shouldSuppressClick, touchHandlers } = useLongPressMultiSelect({
     enabled: Boolean(onToggleMultiSelect) && !multiSelectMode && !editingTitle,
@@ -286,9 +284,47 @@ function TaskRowBody({
           }
         }
       }}
+      onKeyDown={(event) => {
+        if (event.target !== event.currentTarget) return;
+        if (event.key === 'Enter' || event.key === ' ') {
+          event.preventDefault();
+          if (multiSelectMode) {
+            onToggleMultiSelect?.(task.id, event.shiftKey);
+          } else {
+            onToggleExpand();
+          }
+        }
+      }}
+      onClick={(event) => {
+        if (editingTitle) return;
+        if (shouldSuppressClick()) {
+          event.preventDefault();
+          return;
+        }
+        if (handledMouseDownToggleRef.current) {
+          handledMouseDownToggleRef.current = false;
+          return;
+        }
+        const targetEl = event.target as HTMLElement | null;
+        if (
+          targetEl?.closest(
+            'button, input, textarea, a, label, [role="menu"], [role="dialog"], [data-task-detail-panel="true"]',
+          )
+        ) {
+          return;
+        }
+        if (multiSelectMode) {
+          onToggleMultiSelect?.(task.id, event.shiftKey);
+          return;
+        }
+        if (event.metaKey || event.ctrlKey || event.shiftKey) {
+          return;
+        }
+        onToggleExpand();
+      }}
       className={`group relative flex flex-col px-3.5 py-3 transition-[background-color,transform] duration-150 md:pl-5 md:pr-4 ${
         editingTitle ? '' : 'touch-no-callout'
-      } ${multiSelectMode ? 'cursor-pointer select-none' : ''} ${
+      } ${multiSelectMode ? 'cursor-pointer select-none' : 'cursor-pointer'} ${
         isPressing ? 'scale-[0.99] bg-progress-bg/25' : ''
       } ${
         isDragging
@@ -453,6 +489,7 @@ function TaskRowBody({
                   <button
                     type="button"
                     onClick={(event) => {
+                      event.stopPropagation();
                       if (shouldSuppressClick()) {
                         event.preventDefault();
                         return;
@@ -468,40 +505,39 @@ function TaskRowBody({
                       if (event.metaKey || event.ctrlKey || event.shiftKey) {
                         return;
                       }
-                      if (completed) {
-                        onToggleExpand();
-                        return;
-                      }
-                      if (event.detail >= 2) {
-                        if (clickExpandTimerRef.current !== null) {
-                          window.clearTimeout(clickExpandTimerRef.current);
-                          clickExpandTimerRef.current = null;
-                        }
-                        return;
-                      }
-                      clickExpandTimerRef.current = window.setTimeout(() => {
-                        clickExpandTimerRef.current = null;
-                        onToggleExpand();
-                      }, 170);
-                    }}
-                    onDoubleClick={(event) => {
-                      if (multiSelectMode) return;
-                      event.stopPropagation();
-                      if (clickExpandTimerRef.current !== null) {
-                        window.clearTimeout(clickExpandTimerRef.current);
-                        clickExpandTimerRef.current = null;
-                      }
-                      if (!completed) {
+                      if (isExpanded && !completed) {
                         setEditingTitle(true);
+                        return;
                       }
+                      onToggleExpand();
                     }}
-                    title={t.row.doubleClickToEdit}
+                    title={
+                      isExpanded && !completed
+                        ? t.row.editTitleTooltip
+                        : isExpanded
+                          ? t.row.collapseDetailsAria
+                          : t.row.expandDetailsAria
+                    }
                     className={`min-w-0 line-clamp-2 break-words text-left text-[var(--text-body)] leading-[22px] transition-colors md:line-clamp-none md:truncate md:leading-[26px] ${
                       completed ? 'text-ink-muted line-through' : 'font-[450] text-ink-primary'
-                    }`}
+                    } ${isExpanded && !completed ? 'hover:text-accent' : ''}`}
                   >
                     {task.title}
                   </button>
+                  {isExpanded && !completed && !multiSelectMode && (
+                    <button
+                      type="button"
+                      onClick={(event) => {
+                        event.stopPropagation();
+                        setEditingTitle(true);
+                      }}
+                      title={t.row.editTitleTooltip}
+                      aria-label={t.row.editButtonAria(task.title)}
+                      className="mt-0.5 inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-[var(--radius-control)] text-ink-muted transition-colors hover:bg-surface-hover hover:text-ink-primary md:mt-0"
+                    >
+                      <Pencil className="h-3 w-3" />
+                    </button>
+                  )}
                   {!isExpanded && hasRichContent && (
                     <button
                       type="button"
@@ -569,7 +605,7 @@ function TaskRowBody({
       </div>
 
       {isExpanded && !multiSelectMode && (
-        <div className="animate-detail-enter">
+        <div data-task-detail-panel="true" className="animate-detail-enter cursor-default">
           <Suspense
             fallback={
               <div className="mt-2.5 pl-7 md:pl-[30px]">
@@ -577,7 +613,11 @@ function TaskRowBody({
               </div>
             }
           >
-            <LazyTaskDetailPanel task={task} onUpdateTask={onUpdateTask} />
+            <LazyTaskDetailPanel
+              task={task}
+              onUpdateTask={onUpdateTask}
+              onSetStatus={onSetStatus}
+            />
           </Suspense>
         </div>
       )}

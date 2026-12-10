@@ -141,9 +141,31 @@ struct NativeScheduleListView: View {
         }
     }
 
+    private var hasActiveFilter: Bool {
+        !store.searchQuery.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ||
+            store.filter != "all" ||
+            store.selectedProject != nil
+    }
+
+    private func resetFilters() {
+        UISelectionFeedbackGenerator().selectionChanged()
+        if !store.searchQuery.isEmpty {
+            store.searchQuery = ""
+            store.sendAction("set-search", payload: "")
+        }
+        if store.filter != "all" {
+            store.filter = "all"
+            store.sendAction("set-filter", payload: "all")
+        }
+        if store.selectedProject != nil {
+            store.selectedProject = nil
+            store.sendAction("set-project", payload: "")
+        }
+    }
+
     private func emptyStateRow(icon: String, message: String) -> some View {
         Section {
-            VStack(spacing: 10) {
+            VStack(spacing: 12) {
                 Image(systemName: icon)
                     .font(.system(size: 30))
                     .foregroundStyle(.secondary.opacity(0.6))
@@ -151,9 +173,35 @@ struct NativeScheduleListView: View {
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
+                if hasActiveFilter {
+                    Button {
+                        resetFilters()
+                    } label: {
+                        Label(
+                            store.l10n("重置筛选", "Reset Filters", "フィルターをリセット"),
+                            systemImage: "arrow.counterclockwise"
+                        )
+                        .font(.subheadline.weight(.medium))
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                } else {
+                    Button {
+                        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                        store.openComposer()
+                    } label: {
+                        Label(
+                            store.l10n("新建任务", "New Task", "タスクを追加"),
+                            systemImage: "plus"
+                        )
+                        .font(.subheadline.weight(.medium))
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .controlSize(.small)
+                }
             }
             .frame(maxWidth: .infinity)
-            .padding(.vertical, 36)
+            .padding(.vertical, 32)
             .listRowBackground(Color.clear)
         }
     }

@@ -57,17 +57,58 @@ struct NativeMilestoneGroupView: View {
     var body: some View {
         List {
             if buckets.isEmpty {
+                let hasFilter = !store.searchQuery.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ||
+                    store.filter != "all" ||
+                    store.selectedProject != nil
                 Section {
-                    VStack(spacing: 10) {
+                    VStack(spacing: 12) {
                         Image(systemName: "square.stack.3d.up")
                             .font(.system(size: 30))
                             .foregroundStyle(.secondary.opacity(0.6))
                         Text(store.l10n("暂无里程碑任务，点 + 新建", "No milestone tasks yet.", "マイルストーンのタスクがありません。"))
                             .font(.subheadline)
                             .foregroundStyle(.secondary)
+                        if hasFilter {
+                            Button {
+                                UISelectionFeedbackGenerator().selectionChanged()
+                                if !store.searchQuery.isEmpty {
+                                    store.searchQuery = ""
+                                    store.sendAction("set-search", payload: "")
+                                }
+                                if store.filter != "all" {
+                                    store.filter = "all"
+                                    store.sendAction("set-filter", payload: "all")
+                                }
+                                if store.selectedProject != nil {
+                                    store.selectedProject = nil
+                                    store.sendAction("set-project", payload: "")
+                                }
+                            } label: {
+                                Label(
+                                    store.l10n("重置筛选", "Reset Filters", "フィルターをリセット"),
+                                    systemImage: "arrow.counterclockwise"
+                                )
+                                .font(.subheadline.weight(.medium))
+                            }
+                            .buttonStyle(.bordered)
+                            .controlSize(.small)
+                        } else {
+                            Button {
+                                UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                                store.openComposer()
+                            } label: {
+                                Label(
+                                    store.l10n("新建任务", "New Task", "タスクを追加"),
+                                    systemImage: "plus"
+                                )
+                                .font(.subheadline.weight(.medium))
+                            }
+                            .buttonStyle(.borderedProminent)
+                            .controlSize(.small)
+                        }
                     }
                     .frame(maxWidth: .infinity)
-                    .padding(.vertical, 36)
+                    .padding(.vertical, 32)
                     .listRowBackground(Color.clear)
                 }
             } else {

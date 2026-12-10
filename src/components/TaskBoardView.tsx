@@ -323,6 +323,28 @@ export function TaskBoardView({
     [onSetStatus, tasks],
   );
 
+  const activeGroupMetadata = useMemo(() => {
+    if (!activeGroupKey || activeGroupKey === UNGROUPED_BOARD_GROUP_KEY) {
+      return { project: effectiveProject, workItem: undefined as string | undefined };
+    }
+    if (groupByMilestone) {
+      const matched = searchFilteredTasks.find(
+        (task) => normalizeWorkItemName(task.workItem)?.toLowerCase() === activeGroupKey,
+      );
+      const matchedWorkItem = matched ? normalizeWorkItemName(matched.workItem) : undefined;
+      const inferredProject =
+        effectiveProject ?? (matched ? normalizeProjectName(matched.project) : undefined);
+      return { project: inferredProject, workItem: matchedWorkItem };
+    }
+    const matched = searchFilteredTasks.find(
+      (task) => normalizeProjectName(task.project)?.toLowerCase() === activeGroupKey,
+    );
+    return {
+      project: matched ? normalizeProjectName(matched.project) : effectiveProject,
+      workItem: undefined as string | undefined,
+    };
+  }, [activeGroupKey, effectiveProject, groupByMilestone, searchFilteredTasks]);
+
   const handleAddSubmit = (event: FormEvent, status: ActiveTaskStatus) => {
     event.preventDefault();
     const trimmed = addDraft.trim();
@@ -331,7 +353,8 @@ export function TaskBoardView({
       title: trimmed,
       deadline: formatLocalIsoDate(now),
       status,
-      project: effectiveProject,
+      project: activeGroupMetadata.project,
+      workItem: activeGroupMetadata.workItem,
     });
     setAddDraft('');
     setAddingStatus(null);

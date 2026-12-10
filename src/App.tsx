@@ -30,6 +30,7 @@ import {
   selectTasksByCopyPreset,
 } from '@/domain/shareFormat';
 import {
+  type CreateTaskInput,
   isTaskCompleted,
   matchesTaskSearch,
   type ScheduleTask,
@@ -513,6 +514,28 @@ function ScheduleWorkspace() {
     },
   });
 
+  const handleCreateTask = useCallback(
+    (input: CreateTaskInput) => {
+      addTask(input);
+      // Ensure a newly created active task is immediately visible instead of vanishing behind an incompatible filter
+      if (!input.parentId) {
+        const currentFilter = useTaskStore.getState().filter;
+        const createdStatus = input.status ?? 'todo';
+        const hiddenByFilter =
+          currentFilter === 'done' ||
+          ((currentFilter === 'todo' ||
+            currentFilter === 'in_progress' ||
+            currentFilter === 'blocked' ||
+            currentFilter === 'in_review') &&
+            currentFilter !== createdStatus);
+        if (hiddenByFilter) {
+          setFilter('active');
+        }
+      }
+    },
+    [addTask, setFilter],
+  );
+
   const handleToggleExpand = useCallback((taskId: string) => {
     setSelectedTaskId(taskId);
     setExpandedTaskId((prev) => (prev === taskId ? null : taskId));
@@ -928,7 +951,7 @@ function ScheduleWorkspace() {
       ) {
         setViewMode(action.payload);
       } else if (action.type === 'create-task' && action.payload?.title) {
-        addTask({
+        handleCreateTask({
           title: action.payload.title,
           deadline: action.payload.deadline,
           status: action.payload.status,
@@ -1198,6 +1221,7 @@ function ScheduleWorkspace() {
     clearCompleted,
     deleteTask,
     dismissToast,
+    handleCreateTask,
     hydrateFromApi,
     importTasksMarkdown,
     iosNative,
@@ -1311,18 +1335,6 @@ function ScheduleWorkspace() {
               onClearProject={clearProjectFromTasks}
             />
 
-            <TaskComposer
-              now={now}
-              defaultProject={
-                selectedProject && selectedProject !== UNASSIGNED_PROJECT_FILTER
-                  ? selectedProject
-                  : undefined
-              }
-              showWorkItemPicker={viewMode === 'grouped'}
-              inputRef={composerInputRef}
-              onAddTask={addTask}
-            />
-
             <FilterBar
               filter={filter}
               counts={filterCounts}
@@ -1341,6 +1353,18 @@ function ScheduleWorkspace() {
               onViewModeChange={handleViewModeChange}
               onToggleSelectionMode={handleToggleSelectionMode}
               onSearchChange={setSearchQuery}
+            />
+
+            <TaskComposer
+              now={now}
+              defaultProject={
+                selectedProject && selectedProject !== UNASSIGNED_PROJECT_FILTER
+                  ? selectedProject
+                  : undefined
+              }
+              showWorkItemPicker={viewMode === 'grouped'}
+              inputRef={composerInputRef}
+              onAddTask={handleCreateTask}
             />
           </>
         )}
@@ -1361,7 +1385,7 @@ function ScheduleWorkspace() {
               onToggleMultiSelect={handleToggleMultiSelect}
               onSetStatus={setTaskStatus}
               onUpdateTask={updateTask}
-              onAddTask={addTask}
+              onAddTask={handleCreateTask}
             />
           ) : viewMode === 'grouped' ? (
             <WorkItemGroupList
@@ -1392,7 +1416,7 @@ function ScheduleWorkspace() {
               onJumpToFront={handleJumpToFront}
               onReleaseFromQueue={releaseFromQueue}
               onMoveInQueue={moveInQueue}
-              onAddTask={addTask}
+              onAddTask={handleCreateTask}
               onRenameWorkItem={renameWorkItemInTasks}
               onClearWorkItem={clearWorkItemFromTasks}
             />

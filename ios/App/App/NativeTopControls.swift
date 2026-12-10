@@ -31,9 +31,9 @@ struct NativeTopControls: View {
     }
 
     var body: some View {
-        VStack(spacing: 10) {
+        VStack(spacing: 7) {
             // Row 1: Date + native progress bar + Quick Share Menu + Multi-select toggle
-            HStack(spacing: 10) {
+            HStack(spacing: 8) {
                 HStack(spacing: 8) {
                     if !store.dateText.isEmpty {
                         Text(store.dateText)
@@ -107,9 +107,9 @@ struct NativeTopControls: View {
                     }
                 } label: {
                     Image(systemName: "square.and.arrow.up")
-                        .font(.subheadline.weight(.medium))
+                        .font(.caption.weight(.semibold))
                         .foregroundStyle(.primary)
-                        .frame(minWidth: 36, minHeight: 34)
+                        .frame(minWidth: 32, minHeight: 30)
                         .background(
                             Capsule().fill(Color.primary.opacity(store.isDark ? 0.12 : 0.06))
                         )
@@ -128,8 +128,8 @@ struct NativeTopControls: View {
                         Text(store.selectionMode ? store.exitMultiSelectLabel : store.multiSelectLabel)
                             .font(.caption.weight(.medium))
                     }
-                    .padding(.horizontal, 12)
-                    .frame(minHeight: 34)
+                    .padding(.horizontal, 10)
+                    .frame(minHeight: 30)
                     .background(
                         Capsule().fill(
                             store.selectionMode
@@ -192,8 +192,8 @@ struct NativeTopControls: View {
                 .padding(.horizontal, 16)
             }
         }
-        .padding(.top, 4)
-        .padding(.bottom, 10)
+        .padding(.top, 2)
+        .padding(.bottom, 8)
         .background(store.canvasColor)
         .overlay(alignment: .bottom) {
             Divider().opacity(0.6)
@@ -226,8 +226,8 @@ struct NativeTopControls: View {
                         .foregroundStyle(isSelected ? Color.white.opacity(0.88) : Color.secondary)
                 }
             }
-            .padding(.horizontal, 12)
-            .padding(.vertical, 7)
+            .padding(.horizontal, 11)
+            .padding(.vertical, 5.5)
             .foregroundStyle(isSelected ? Color.white : Color.primary)
             .background(
                 Capsule().fill(

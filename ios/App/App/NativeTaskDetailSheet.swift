@@ -69,13 +69,28 @@ struct NativeTaskDetailSheet: View {
                         .font(.body.weight(.medium))
                         .lineLimit(1...4)
 
-                    Picker(store.l10n("状态", "Status", "ステータス"), selection: $status) {
-                        Text(store.l10n("待办", "To Do", "未着手")).tag("todo")
-                        Text(store.l10n("进行中", "In Progress", "進行中")).tag("in_progress")
-                        Text(store.l10n("待验收", "In Review", "レビュー待ち")).tag("in_review")
-                        Text(store.l10n("阻塞", "Blocked", "ブロック")).tag("blocked")
-                        Text(store.l10n("已完成", "Done", "完了")).tag("done")
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 8) {
+                            statusChip("todo", label: store.l10n("待办", "To Do", "未着手"), icon: "circle", color: .secondary)
+                            statusChip("in_progress", label: store.l10n("进行中", "In Progress", "進行中"), icon: "play.circle.fill", color: .blue)
+                            statusChip("in_review", label: store.l10n("待验收", "In Review", "レビュー待ち"), icon: "eye.circle.fill", color: .purple)
+                            statusChip("blocked", label: store.l10n("阻塞", "Blocked", "ブロック"), icon: "exclamationmark.triangle.fill", color: .red)
+                            statusChip("done", label: store.l10n("已完成", "Done", "完了"), icon: "checkmark.circle.fill", color: .green)
+                        }
+                        .padding(.vertical, 2)
                     }
+                    .listRowInsets(EdgeInsets(top: 6, leading: 16, bottom: 6, trailing: 16))
+
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 8) {
+                            quickDateChip(store.l10n("今天", "Today", "今日"), daysOffset: 0)
+                            quickDateChip(store.l10n("明天", "Tomorrow", "明日"), daysOffset: 1)
+                            quickDateChip(store.l10n("后天", "+2d", "明後日"), daysOffset: 2)
+                            quickDateChip(store.l10n("下周", "+7d", "来週"), daysOffset: 7)
+                        }
+                        .padding(.vertical, 2)
+                    }
+                    .listRowInsets(EdgeInsets(top: 6, leading: 16, bottom: 6, trailing: 16))
 
                     DatePicker(
                         store.l10n("截止时间", "Deadline", "期限"),
@@ -342,11 +357,20 @@ struct NativeTaskDetailSheet: View {
                     }
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button(store.l10n("保存", "Save", "保存")) {
-                        saveChanges()
+                    if hasUnsavedChanges {
+                        Button(store.l10n("保存", "Save", "保存")) {
+                            saveChanges()
+                        }
+                        .fontWeight(.semibold)
+                        .buttonStyle(.borderedProminent)
+                        .controlSize(.small)
+                        .disabled(title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    } else {
+                        Button(store.l10n("完成", "Done", "完了")) {
+                            closeSheet()
+                        }
+                        .fontWeight(.medium)
                     }
-                    .fontWeight(.semibold)
-                    .disabled(title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 }
                 ToolbarItemGroup(placement: .keyboard) {
                     Spacer()
@@ -483,6 +507,59 @@ struct NativeTaskDetailSheet: View {
                     .foregroundStyle(.secondary)
             }
         }
+    }
+
+    private func statusChip(_ id: String, label: String, icon: String, color: Color) -> some View {
+        let isSelected = status == id
+        return Button {
+            UISelectionFeedbackGenerator().selectionChanged()
+            status = id
+        } label: {
+            HStack(spacing: 5) {
+                Image(systemName: icon)
+                    .font(.caption.weight(.semibold))
+                Text(label)
+                    .font(.subheadline.weight(isSelected ? .semibold : .regular))
+            }
+            .padding(.horizontal, 11)
+            .padding(.vertical, 6)
+            .background(
+                Capsule()
+                    .fill(isSelected ? color.opacity(store.isDark ? 0.28 : 0.16) : Color.secondary.opacity(0.1))
+            )
+            .overlay(
+                Capsule()
+                    .strokeBorder(isSelected ? color.opacity(0.65) : Color.clear, lineWidth: 1)
+            )
+            .foregroundStyle(isSelected ? color : Color.primary)
+            .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func quickDateChip(_ label: String, daysOffset: Int) -> some View {
+        let targetDate = Calendar.current.date(byAdding: .day, value: daysOffset, to: Date()) ?? Date()
+        let isSameDay = Calendar.current.isDate(deadlineDate, inSameDayAs: targetDate)
+        return Button {
+            UISelectionFeedbackGenerator().selectionChanged()
+            deadlineDate = NativeDateHelper.replacingDay(
+                of: deadlineDate,
+                withDayFrom: targetDate,
+                preserveTime: includeTime
+            )
+        } label: {
+            Text(label)
+                .font(.subheadline.weight(isSameDay ? .semibold : .regular))
+                .padding(.horizontal, 12)
+                .padding(.vertical, 6)
+                .background(
+                    Capsule()
+                        .fill(isSameDay ? Color.accentColor.opacity(0.18) : Color.secondary.opacity(0.12))
+                )
+                .foregroundStyle(isSameDay ? Color.accentColor : Color.primary)
+                .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
     }
 
     private func addSubtask() {

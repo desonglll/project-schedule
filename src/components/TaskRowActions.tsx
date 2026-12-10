@@ -59,18 +59,19 @@ export function TaskRowActions({
     onSetStatus(task.id, inProgress ? 'todo' : 'in_progress');
   };
 
-  // Inline in-flow hover toolbar on desktop so it NEVER overlaps project/milestone badges or shifts right-side status/deadline.
+  // On desktop, float the quick-action pill immediately to the left of the pinned
+  // right-side status/deadline badges so hovering NEVER shifts or truncates the title.
   const actionBarVisibilityClass =
     editing || hideActions
       ? 'hidden'
       : keepBarOpen
-        ? 'flex'
-        : 'flex md:hidden md:group-hover:flex md:group-focus-within:flex';
+        ? 'flex md:pointer-events-auto md:opacity-100'
+        : 'flex md:pointer-events-none md:opacity-0 md:group-hover:pointer-events-auto md:group-hover:opacity-100 md:group-focus-within:pointer-events-auto md:group-focus-within:opacity-100';
 
   return (
     <div className="relative flex flex-wrap items-center justify-between gap-x-2 gap-y-1.5 md:flex-nowrap md:justify-end">
       <div
-        className={`order-2 shrink-0 items-center gap-0.5 md:order-1 ${actionBarVisibilityClass}`}
+        className={`order-2 shrink-0 items-center gap-0.5 transition-opacity duration-150 md:order-1 md:absolute md:right-full md:top-1/2 md:z-20 md:mr-1.5 md:-translate-y-1/2 md:rounded-[var(--radius-control)] md:border md:border-line/85 md:bg-surface/95 md:px-1 md:py-0.5 md:shadow-[var(--shadow-card)] md:backdrop-blur-xs ${actionBarVisibilityClass}`}
       >
         <TaskQuickOrganizeButton
           task={task}

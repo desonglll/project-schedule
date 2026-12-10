@@ -23,6 +23,7 @@ import {
   isImageAttachment,
   type ScheduleTask,
   type TaskAttachment,
+  type TaskStatus,
   type UpdateTaskPatch,
 } from '@/domain/task';
 import { useI18n } from '@/i18n/useI18n';
@@ -34,11 +35,13 @@ import { SubtaskList } from './SubtaskList';
 import { TaskAttachmentStrip } from './TaskAttachmentStrip';
 import { TaskPlanSection } from './TaskPlanSection';
 import { TaskSkillsSection } from './TaskSkillsSection';
+import { TaskStatusBadge } from './TaskStatusBadge';
 import { WorkItemPicker } from './WorkItemPicker';
 
 interface TaskDetailPanelProps {
   task: ScheduleTask;
   onUpdateTask: (taskId: string, patch: UpdateTaskPatch) => void;
+  onSetStatus?: (taskId: string, status: TaskStatus) => void;
   isNestedSubtask?: boolean;
   layout?: 'row' | 'drawer';
 }
@@ -46,6 +49,7 @@ interface TaskDetailPanelProps {
 export function TaskDetailPanel({
   task,
   onUpdateTask,
+  onSetStatus,
   isNestedSubtask = false,
   layout = 'row',
 }: TaskDetailPanelProps) {
@@ -312,8 +316,17 @@ export function TaskDetailPanel({
       >
         {!isNestedSubtask && (
           <>
-            {/* 0. Project group & optional parent work item assignment */}
+            {/* 0. Status (in row layout) + Project group & optional parent work item assignment */}
             <div className="flex flex-wrap items-center gap-1.5">
+              {layout === 'row' && onSetStatus && (
+                <>
+                  <TaskStatusBadge
+                    status={task.status}
+                    onChange={(nextStatus) => onSetStatus(task.id, nextStatus)}
+                  />
+                  <span className="mx-0.5 h-3.5 w-px bg-line/80" aria-hidden="true" />
+                </>
+              )}
               <ProjectPicker
                 value={task.project}
                 onChange={(nextProject) => onUpdateTask(task.id, { project: nextProject ?? null })}

@@ -1,5 +1,5 @@
-import { Check, Layers, Sparkles } from 'lucide-react';
-import { useMemo } from 'react';
+import { Check, ChevronDown, Layers, Sparkles } from 'lucide-react';
+import { useMemo, useState } from 'react';
 import { compareNaturalNames, normalizeProjectName, normalizeWorkItemName } from '@/domain/project';
 import { findMilestoneSkillConfig } from '@/domain/skill';
 import { isTaskCompleted, type ScheduleTask, type TaskStatus } from '@/domain/task';
@@ -110,6 +110,7 @@ export function BoardProgressPanel({
   const { t } = useI18n();
   const allTasks = useTaskStore((state) => state.tasks);
   const milestoneSkills = useMilestoneSkillStore((state) => state.items);
+  const [groupsExpanded, setGroupsExpanded] = useState(false);
 
   const stats = useMemo(() => {
     const counts: Record<TaskStatus, number> = {
@@ -232,27 +233,27 @@ export function BoardProgressPanel({
   return (
     <section
       aria-label={t.board.progressOverviewAria}
-      className="space-y-3 rounded-[var(--radius-card)] border border-line bg-surface p-3 shadow-[var(--shadow-card)] sm:space-y-3.5 sm:p-4"
+      className="space-y-2.5 rounded-[var(--radius-card)] border border-line bg-surface p-3 shadow-[var(--shadow-card)] sm:px-4 sm:py-3"
     >
-      {/* Top row: Overall Circular Ring + 5-State Stacked Progress Bar */}
-      <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
-        <div className="flex items-center gap-3.5">
-          <ProgressRing size={62} strokeWidth={5.5} segments={ringSegments}>
-            <span className="text-[14px] font-semibold tabular-nums text-ink-primary">
+      {/* Top row: Compact Overall Circular Ring + 5-State Stacked Progress Bar */}
+      <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
+        <div className="flex items-center gap-3">
+          <ProgressRing size={46} strokeWidth={4.5} segments={ringSegments}>
+            <span className="text-[12px] font-semibold tabular-nums text-ink-primary">
               {stats.donePct}%
             </span>
           </ProgressRing>
 
           <div className="space-y-0.5">
-            <div className="text-[12px] font-medium text-ink-secondary">
+            <div className="text-[11px] font-medium text-ink-secondary">
               {t.board.overallProgress}
             </div>
-            <div className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5">
-              <span className="text-[14px] font-semibold tabular-nums text-ink-primary">
+            <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-0.5">
+              <span className="text-[13px] font-semibold tabular-nums text-ink-primary">
                 {t.board.tasksCompleted(stats.counts.done, stats.total)}
               </span>
               {stats.subTotal > 0 && (
-                <span className="text-[12px] tabular-nums text-ink-muted">
+                <span className="text-[11px] tabular-nums text-ink-muted">
                   {t.board.subtasksCompleted(stats.subDone, stats.subTotal)}
                 </span>
               )}
@@ -260,9 +261,9 @@ export function BoardProgressPanel({
           </div>
         </div>
 
-        <div className="min-w-0 flex-1 space-y-2 md:max-w-[660px]">
+        <div className="min-w-0 flex-1 space-y-1.5 md:max-w-[660px]">
           {/* Multi-segment stacked bar */}
-          <div className="flex h-2.5 w-full overflow-hidden rounded-full bg-surface-subtle ring-1 ring-inset ring-line/60">
+          <div className="flex h-2 w-full overflow-hidden rounded-full bg-surface-subtle ring-1 ring-inset ring-line/60">
             {stats.total > 0 &&
               ORDERED_BAR_STATUSES.map(({ status, color }) => {
                 const count = stats.counts[status];
@@ -283,7 +284,7 @@ export function BoardProgressPanel({
           </div>
 
           {/* 5-state breakdown legend */}
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[12px] sm:gap-x-4">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] sm:gap-x-3.5">
             {ORDERED_BAR_STATUSES.map(({ status, dotClass }) => {
               const count = stats.counts[status];
               return (
@@ -293,7 +294,7 @@ export function BoardProgressPanel({
                     count > 0 ? 'text-ink-secondary' : 'text-ink-muted/65'
                   }`}
                 >
-                  <span className={`h-2 w-2 rounded-full ${dotClass}`} aria-hidden="true" />
+                  <span className={`h-1.5 w-1.5 rounded-full ${dotClass}`} aria-hidden="true" />
                   <span>{t.status[status]}</span>
                   <span className="font-semibold text-ink-primary">{count}</span>
                 </span>
@@ -303,145 +304,215 @@ export function BoardProgressPanel({
         </div>
       </div>
 
-      {/* Bottom row: Milestone / Project Progress Rings (interactive board filter) */}
+      {/* Bottom row: Compact 1-line Milestone/Project Filter Strip (expandable to full progress ring cards) */}
       {groups.length > 0 && (
-        <div className="space-y-2 border-t border-line/65 pt-3">
+        <div className="space-y-2 border-t border-line/65 pt-2.5">
           <div className="flex items-center justify-between gap-2">
-            <div className="flex items-center gap-1.5 text-[12px] font-medium text-ink-secondary">
-              <Layers className="h-3.5 w-3.5 text-ink-muted" />
-              <span>
-                {groupKind === 'milestone'
-                  ? t.board.milestoneProgressLabel
-                  : t.board.projectProgressLabel}
+            <div className="no-scrollbar flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto">
+              <span className="inline-flex shrink-0 items-center gap-1 text-[11px] font-medium text-ink-muted">
+                <Layers className="h-3 w-3" />
+                <span>
+                  {groupKind === 'milestone'
+                    ? t.board.milestoneProgressLabel
+                    : t.board.projectProgressLabel}
+                </span>
               </span>
-            </div>
-            {activeGroupKey !== null && (
-              <button
-                type="button"
-                onClick={() => onSelectGroupKey(null)}
-                className="text-[12px] font-medium text-accent transition-opacity hover:opacity-80"
-              >
-                {t.board.allGroups}
-              </button>
-            )}
-          </div>
-
-          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-            {groups.map((group) => {
-              const pct = group.total === 0 ? 0 : Math.round((group.done / group.total) * 100);
-              const allDone = group.total > 0 && group.done === group.total;
-              const isActive = activeGroupKey === group.key;
-              const gSafe = Math.max(group.total, 1);
-              const miniSegments: RingSegment[] = [
-                { id: 'done', ratio: group.done / gSafe, color: 'var(--color-done-fg)' },
-                {
-                  id: 'in_review',
-                  ratio: group.inReview / gSafe,
-                  color: 'var(--color-review-fg)',
-                },
-                {
-                  id: 'in_progress',
-                  ratio: group.inProgress / gSafe,
-                  color: 'var(--color-progress-fg)',
-                },
-                { id: 'blocked', ratio: group.blocked / gSafe, color: 'var(--color-blocked-fg)' },
-              ];
-
-              const skillCfg =
-                groupKind === 'milestone' && group.key !== UNGROUPED_BOARD_GROUP_KEY
-                  ? findMilestoneSkillConfig(milestoneSkills, selectedProject, group.label)
-                  : undefined;
-
-              return (
-                <button
-                  key={group.key}
-                  type="button"
-                  aria-pressed={isActive}
-                  onClick={() => onSelectGroupKey(isActive ? null : group.key)}
-                  onContextMenu={(event) => {
-                    if (group.key === UNGROUPED_BOARD_GROUP_KEY) return;
-                    if (groupKind === 'milestone') {
-                      openMilestoneContextMenu(event, {
-                        project: selectedProject ?? undefined,
-                        workItem: group.label,
-                      });
-                    } else {
-                      openProjectContextMenu(event, { project: group.label });
-                    }
-                  }}
-                  className={`flex items-center gap-2.5 rounded-[var(--radius-control)] border px-3 py-2 text-left transition-all ${
-                    isActive
-                      ? 'border-ink-primary/45 bg-surface-hover/85 shadow-[var(--shadow-card)]'
-                      : 'border-line/80 bg-surface-subtle/50 hover:border-line-strong hover:bg-surface-hover/55'
-                  }`}
-                >
-                  <ProgressRing size={30} strokeWidth={3} segments={miniSegments}>
-                    {allDone ? (
-                      <Check className="h-3 w-3 text-done-fg" />
-                    ) : (
-                      <span className="text-[9px] font-semibold tabular-nums text-ink-secondary">
-                        {pct}
-                      </span>
-                    )}
-                  </ProgressRing>
-
-                  <div className="min-w-0 flex-1 space-y-1">
-                    <div className="flex items-center justify-between gap-1.5">
-                      <span className="truncate text-[12px] font-medium text-ink-primary">
-                        {group.label}
-                      </span>
-                      <span className="flex shrink-0 items-center gap-1.5">
-                        {skillCfg && (
-                          <span
-                            title={
-                              skillCfg.skills.map((s) => s.name).join(', ') || t.skills.rulesLabel
-                            }
-                            className="inline-flex items-center gap-0.5 rounded-full border border-accent/25 bg-surface px-1.5 py-px font-mono text-[9px] font-medium text-accent"
-                          >
-                            <Sparkles className="h-2.5 w-2.5" />
-                            <span>{skillCfg.skills.length || 'R'}</span>
-                          </span>
-                        )}
+              {!groupsExpanded && (
+                <>
+                  <button
+                    type="button"
+                    aria-pressed={activeGroupKey === null}
+                    onClick={() => onSelectGroupKey(null)}
+                    className={`inline-flex h-6 shrink-0 items-center whitespace-nowrap rounded-[var(--radius-pill)] px-2 text-[11px] font-medium transition-colors ${
+                      activeGroupKey === null
+                        ? 'bg-ink-primary text-canvas'
+                        : 'border border-line/80 bg-surface-subtle/70 text-ink-secondary hover:border-line-strong hover:text-ink-primary'
+                    }`}
+                  >
+                    {t.board.allGroups}
+                  </button>
+                  {groups.map((group) => {
+                    const isActive = activeGroupKey === group.key;
+                    const allDone = group.total > 0 && group.done === group.total;
+                    return (
+                      <button
+                        key={group.key}
+                        type="button"
+                        aria-pressed={isActive}
+                        onClick={() => onSelectGroupKey(isActive ? null : group.key)}
+                        className={`inline-flex h-6 max-w-[180px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-[var(--radius-pill)] px-2.5 text-[11px] font-medium transition-colors ${
+                          isActive
+                            ? 'bg-ink-primary text-canvas'
+                            : 'border border-line/80 bg-surface-subtle/60 text-ink-primary hover:border-line-strong hover:bg-surface-hover/65'
+                        }`}
+                      >
+                        <span className="truncate">{group.label}</span>
                         <span
-                          className={`text-[11px] font-medium tabular-nums ${
-                            allDone ? 'text-done-fg' : 'text-ink-muted'
+                          className={`tabular-nums text-[10px] ${
+                            isActive
+                              ? 'text-canvas/80'
+                              : allDone
+                                ? 'text-done-fg'
+                                : 'text-ink-muted'
                           }`}
                         >
                           {group.done}/{group.total}
                         </span>
-                      </span>
-                    </div>
-                    <div className="flex h-1 w-full overflow-hidden rounded-full bg-line/70">
-                      {group.done > 0 && (
-                        <div
-                          className="h-full bg-done-fg transition-[width] duration-300"
-                          style={{ width: `${(group.done / gSafe) * 100}%` }}
-                        />
-                      )}
-                      {group.inReview > 0 && (
-                        <div
-                          className="h-full bg-review-fg transition-[width] duration-300"
-                          style={{ width: `${(group.inReview / gSafe) * 100}%` }}
-                        />
-                      )}
-                      {group.inProgress > 0 && (
-                        <div
-                          className="h-full bg-progress-fg transition-[width] duration-300"
-                          style={{ width: `${(group.inProgress / gSafe) * 100}%` }}
-                        />
-                      )}
-                      {group.blocked > 0 && (
-                        <div
-                          className="h-full bg-blocked-fg transition-[width] duration-300"
-                          style={{ width: `${(group.blocked / gSafe) * 100}%` }}
-                        />
-                      )}
-                    </div>
-                  </div>
+                      </button>
+                    );
+                  })}
+                </>
+              )}
+            </div>
+
+            <div className="flex shrink-0 items-center gap-2">
+              {groupsExpanded && activeGroupKey !== null && (
+                <button
+                  type="button"
+                  onClick={() => onSelectGroupKey(null)}
+                  className="text-[11px] font-medium text-accent transition-opacity hover:opacity-80"
+                >
+                  {t.board.allGroups}
                 </button>
-              );
-            })}
+              )}
+              <button
+                type="button"
+                aria-expanded={groupsExpanded}
+                onClick={() => setGroupsExpanded((prev) => !prev)}
+                className="inline-flex h-6 shrink-0 items-center gap-1 whitespace-nowrap rounded-[var(--radius-control)] px-1.5 text-[11px] font-medium text-ink-muted transition-colors hover:bg-surface-hover hover:text-ink-primary"
+              >
+                <span>{groupsExpanded ? t.list.collapse : t.list.expand}</span>
+                <ChevronDown
+                  className={`h-3 w-3 transition-transform duration-150 ${
+                    groupsExpanded ? 'rotate-180' : ''
+                  }`}
+                />
+              </button>
+            </div>
           </div>
+
+          {groupsExpanded && (
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+              {groups.map((group) => {
+                const pct = group.total === 0 ? 0 : Math.round((group.done / group.total) * 100);
+                const allDone = group.total > 0 && group.done === group.total;
+                const isActive = activeGroupKey === group.key;
+                const gSafe = Math.max(group.total, 1);
+                const miniSegments: RingSegment[] = [
+                  { id: 'done', ratio: group.done / gSafe, color: 'var(--color-done-fg)' },
+                  {
+                    id: 'in_review',
+                    ratio: group.inReview / gSafe,
+                    color: 'var(--color-review-fg)',
+                  },
+                  {
+                    id: 'in_progress',
+                    ratio: group.inProgress / gSafe,
+                    color: 'var(--color-progress-fg)',
+                  },
+                  {
+                    id: 'blocked',
+                    ratio: group.blocked / gSafe,
+                    color: 'var(--color-blocked-fg)',
+                  },
+                ];
+
+                const skillCfg =
+                  groupKind === 'milestone' && group.key !== UNGROUPED_BOARD_GROUP_KEY
+                    ? findMilestoneSkillConfig(milestoneSkills, selectedProject, group.label)
+                    : undefined;
+
+                return (
+                  <button
+                    key={group.key}
+                    type="button"
+                    aria-pressed={isActive}
+                    onClick={() => onSelectGroupKey(isActive ? null : group.key)}
+                    onContextMenu={(event) => {
+                      if (group.key === UNGROUPED_BOARD_GROUP_KEY) return;
+                      if (groupKind === 'milestone') {
+                        openMilestoneContextMenu(event, {
+                          project: selectedProject ?? undefined,
+                          workItem: group.label,
+                        });
+                      } else {
+                        openProjectContextMenu(event, { project: group.label });
+                      }
+                    }}
+                    className={`flex items-center gap-2.5 rounded-[var(--radius-control)] border px-3 py-2 text-left transition-all ${
+                      isActive
+                        ? 'border-ink-primary/45 bg-surface-hover/85 shadow-[var(--shadow-card)]'
+                        : 'border-line/80 bg-surface-subtle/50 hover:border-line-strong hover:bg-surface-hover/55'
+                    }`}
+                  >
+                    <ProgressRing size={30} strokeWidth={3} segments={miniSegments}>
+                      {allDone ? (
+                        <Check className="h-3 w-3 text-done-fg" />
+                      ) : (
+                        <span className="text-[9px] font-semibold tabular-nums text-ink-secondary">
+                          {pct}
+                        </span>
+                      )}
+                    </ProgressRing>
+
+                    <div className="min-w-0 flex-1 space-y-1">
+                      <div className="flex items-center justify-between gap-1.5">
+                        <span className="truncate text-[12px] font-medium text-ink-primary">
+                          {group.label}
+                        </span>
+                        <span className="flex shrink-0 items-center gap-1.5">
+                          {skillCfg && (
+                            <span
+                              title={
+                                skillCfg.skills.map((s) => s.name).join(', ') || t.skills.rulesLabel
+                              }
+                              className="inline-flex items-center gap-0.5 rounded-full border border-accent/25 bg-surface px-1.5 py-px font-mono text-[9px] font-medium text-accent"
+                            >
+                              <Sparkles className="h-2.5 w-2.5" />
+                              <span>{skillCfg.skills.length || 'R'}</span>
+                            </span>
+                          )}
+                          <span
+                            className={`text-[11px] font-medium tabular-nums ${
+                              allDone ? 'text-done-fg' : 'text-ink-muted'
+                            }`}
+                          >
+                            {group.done}/{group.total}
+                          </span>
+                        </span>
+                      </div>
+                      <div className="flex h-1 w-full overflow-hidden rounded-full bg-line/70">
+                        {group.done > 0 && (
+                          <div
+                            className="h-full bg-done-fg transition-[width] duration-300"
+                            style={{ width: `${(group.done / gSafe) * 100}%` }}
+                          />
+                        )}
+                        {group.inReview > 0 && (
+                          <div
+                            className="h-full bg-review-fg transition-[width] duration-300"
+                            style={{ width: `${(group.inReview / gSafe) * 100}%` }}
+                          />
+                        )}
+                        {group.inProgress > 0 && (
+                          <div
+                            className="h-full bg-progress-fg transition-[width] duration-300"
+                            style={{ width: `${(group.inProgress / gSafe) * 100}%` }}
+                          />
+                        )}
+                        {group.blocked > 0 && (
+                          <div
+                            className="h-full bg-blocked-fg transition-[width] duration-300"
+                            style={{ width: `${(group.blocked / gSafe) * 100}%` }}
+                          />
+                        )}
+                      </div>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          )}
         </div>
       )}
     </section>

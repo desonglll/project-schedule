@@ -623,26 +623,14 @@ export function TaskQuickOrganizeButton({
 }: TaskQuickOrganizeButtonProps) {
   const { t } = useI18n();
   const triggerRef = useRef<HTMLButtonElement>(null);
-  const {
-    open,
-    pos,
-    popoverRef,
-    handleMouseEnterTrigger,
-    scheduleClose,
-    handleMouseEnterPopover,
-    toggleNow,
-    syncDraftState,
-    closeAndCommit,
-    closeAndDiscard,
-  } = useHoverQuickOrganize(triggerRef, 'right', false, onOpenChange);
+  const { open, pos, popoverRef, toggleNow, syncDraftState, closeAndCommit, closeAndDiscard } =
+    useHoverQuickOrganize(triggerRef, 'right', false, onOpenChange);
 
   return (
     <>
       <button
         ref={triggerRef}
         type="button"
-        onMouseEnter={handleMouseEnterTrigger}
-        onMouseLeave={scheduleClose}
         onClick={(event) => {
           event.stopPropagation();
           toggleNow();
@@ -666,8 +654,8 @@ export function TaskQuickOrganizeButton({
           pos={pos}
           popoverRef={popoverRef}
           onUpdateTask={onUpdateTask}
-          onMouseEnter={handleMouseEnterPopover}
-          onMouseLeave={scheduleClose}
+          onMouseEnter={() => {}}
+          onMouseLeave={() => {}}
           onDraftSync={syncDraftState}
           onConfirmAndClose={closeAndCommit}
           onDiscardAndClose={closeAndDiscard}
